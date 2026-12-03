@@ -1,0 +1,5259 @@
+{
+  "models": [
+    {
+      "display_name": "Chat Model",
+      "group_name": "chat",
+      "has_secret": null,
+      "hidden": false,
+      "model_id": "chat-model",
+      "type": "openai"
+    }
+  ],
+  "responses": [
+    {
+      "body": {
+        "length": 5,
+        "undecodable": true
+      },
+      "content_type": "proto",
+      "status": 200
+    },
+    {
+      "body": [
+        {
+          "field": 6,
+          "text": "cursor_byok_local_agent_v1",
+          "wire": "length"
+        },
+        {
+          "field": 7,
+          "value": 1,
+          "wire": "varint"
+        },
+        {
+          "field": 28,
+          "value": 1,
+          "wire": "varint"
+        }
+      ],
+      "content_type": "proto",
+      "status": 200
+    },
+    {
+      "body": [
+        {
+          "field": 1,
+          "text": "<MODEL_ID>",
+          "wire": "length"
+        },
+        {
+          "field": 2,
+          "message": [
+            {
+              "field": 1,
+              "text": "<MODEL_ID>",
+              "wire": "length"
+            },
+            {
+              "field": 2,
+              "value": 1,
+              "wire": "varint"
+            },
+            {
+              "field": 5,
+              "value": 1,
+              "wire": "varint"
+            },
+            {
+              "field": 6,
+              "value": 0,
+              "wire": "varint"
+            },
+            {
+              "field": 8,
+              "message": [
+                {
+                  "field": 7,
+                  "text": "differential fixture",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 9,
+              "value": 1,
+              "wire": "varint"
+            },
+            {
+              "field": 10,
+              "value": 1,
+              "wire": "varint"
+            },
+            {
+              "field": 14,
+              "value": 1,
+              "wire": "varint"
+            },
+            {
+              "field": 17,
+              "text": "Chat Model",
+              "wire": "length"
+            },
+            {
+              "field": 18,
+              "text": "<MODEL_ID>",
+              "wire": "length"
+            },
+            {
+              "field": 19,
+              "value": 1,
+              "wire": "varint"
+            },
+            {
+              "field": 20,
+              "message": [
+                {
+                  "field": 7,
+                  "text": "differential fixture",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 21,
+              "value": 0,
+              "wire": "varint"
+            },
+            {
+              "field": 22,
+              "value": 1,
+              "wire": "varint"
+            },
+            {
+              "field": 24,
+              "text": "Chat Model",
+              "wire": "length"
+            },
+            {
+              "field": 25,
+              "value": 1,
+              "wire": "varint"
+            },
+            {
+              "field": 26,
+              "value": 0,
+              "wire": "varint"
+            },
+            {
+              "field": 29,
+              "message": [
+                {
+                  "field": 1,
+                  "text": "context",
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Context",
+                  "wire": "length"
+                },
+                {
+                  "field": 3,
+                  "text": "Context size used to trigger conversation compaction.",
+                  "wire": "length"
+                },
+                {
+                  "field": 4,
+                  "message": [
+                    {
+                      "field": 2,
+                      "message": [
+                        {
+                          "field": 1,
+                          "message": [
+                            {
+                              "field": 1,
+                              "text": "200k",
+                              "wire": "length"
+                            },
+                            {
+                              "field": 2,
+                              "text": "200K",
+                              "wire": "length"
+                            }
+                          ],
+                          "wire": "length"
+                        },
+                        {
+                          "field": 1,
+                          "message": [
+                            {
+                              "field": 1,
+                              "text": "356k",
+                              "wire": "length"
+                            },
+                            {
+                              "field": 2,
+                              "text": "356K",
+                              "wire": "length"
+                            }
+                          ],
+                          "wire": "length"
+                        },
+                        {
+                          "field": 1,
+                          "message": [
+                            {
+                              "field": 1,
+                              "text": "500k",
+                              "wire": "length"
+                            },
+                            {
+                              "field": 2,
+                              "text": "500K",
+                              "wire": "length"
+                            }
+                          ],
+                          "wire": "length"
+                        },
+                        {
+                          "field": 1,
+                          "message": [
+                            {
+                              "field": 1,
+                              "message": [
+                                {
+                                  "field": 7,
+                                  "value": 48,
+                                  "wire": "varint"
+                                },
+                                {
+                                  "field": 6,
+                                  "value": 107,
+                                  "wire": "varint"
+                                }
+                              ],
+                              "wire": "length"
+                            },
+                            {
+                              "field": 2,
+                              "message": [
+                                {
+                                  "field": 7,
+                                  "value": 48,
+                                  "wire": "varint"
+                                },
+                                {
+                                  "field": 6,
+                                  "value": 75,
+                                  "wire": "varint"
+                                }
+                              ],
+                              "wire": "length"
+                            }
+                          ],
+                          "wire": "length"
+                        },
+                        {
+                          "field": 1,
+                          "message": [
+                            {
+                              "field": 1,
+                              "text": "1m",
+                              "wire": "length"
+                            },
+                            {
+                              "field": 2,
+                              "text": "1M",
+                              "wire": "length"
+                            }
+                          ],
+                          "wire": "length"
+                        }
+                      ],
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 5,
+                  "value": 0,
+                  "wire": "varint"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 29,
+              "message": [
+                {
+                  "field": 1,
+                  "text": "reasoning",
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Effort",
+                  "wire": "length"
+                },
+                {
+                  "field": 3,
+                  "text": "Effort the model uses to generate its response.",
+                  "wire": "length"
+                },
+                {
+                  "field": 4,
+                  "message": [
+                    {
+                      "field": 2,
+                      "message": [
+                        {
+                          "field": 1,
+                          "message": [
+                            {
+                              "field": 1,
+                              "text": "low",
+                              "wire": "length"
+                            },
+                            {
+                              "field": 2,
+                              "text": "Low",
+                              "wire": "length"
+                            }
+                          ],
+                          "wire": "length"
+                        },
+                        {
+                          "field": 1,
+                          "message": [
+                            {
+                              "field": 1,
+                              "text": "medium",
+                              "wire": "length"
+                            },
+                            {
+                              "field": 2,
+                              "text": "Medium",
+                              "wire": "length"
+                            }
+                          ],
+                          "wire": "length"
+                        },
+                        {
+                          "field": 1,
+                          "message": [
+                            {
+                              "field": 1,
+                              "text": "high",
+                              "wire": "length"
+                            },
+                            {
+                              "field": 2,
+                              "text": "High",
+                              "wire": "length"
+                            }
+                          ],
+                          "wire": "length"
+                        },
+                        {
+                          "field": 1,
+                          "message": [
+                            {
+                              "field": 1,
+                              "text": "xhigh",
+                              "wire": "length"
+                            },
+                            {
+                              "field": 2,
+                              "text": "Extra High",
+                              "wire": "length"
+                            }
+                          ],
+                          "wire": "length"
+                        },
+                        {
+                          "field": 1,
+                          "message": [
+                            {
+                              "field": 1,
+                              "text": "max",
+                              "wire": "length"
+                            },
+                            {
+                              "field": 2,
+                              "text": "Max",
+                              "wire": "length"
+                            }
+                          ],
+                          "wire": "length"
+                        }
+                      ],
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 5,
+                  "value": 1,
+                  "wire": "varint"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 29,
+              "message": [
+                {
+                  "field": 1,
+                  "text": "fast",
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Fast",
+                  "wire": "length"
+                },
+                {
+                  "field": 3,
+                  "text": "Significantly faster but consumes more usage",
+                  "wire": "length"
+                },
+                {
+                  "field": 4,
+                  "message": [
+                    {
+                      "field": 1,
+                      "message": [
+                        {
+                          "field": 1,
+                          "message": [
+                            {
+                              "field": 1,
+                              "text": "false",
+                              "wire": "length"
+                            }
+                          ],
+                          "wire": "length"
+                        },
+                        {
+                          "field": 1,
+                          "message": [
+                            {
+                              "field": 1,
+                              "text": "true",
+                              "wire": "length"
+                            },
+                            {
+                              "field": 2,
+                              "text": "Fast",
+                              "wire": "length"
+                            },
+                            {
+                              "field": 3,
+                              "value": 1,
+                              "wire": "varint"
+                            }
+                          ],
+                          "wire": "length"
+                        }
+                      ],
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 5,
+                  "value": 0,
+                  "wire": "varint"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "200k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "low",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "false",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">Low</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">Low</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=200k,reasoning=low,fast=false]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-200k-low",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "200k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "low",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "true",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">Low Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">Low Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=200k,reasoning=low,fast=true]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-200k-low-fast",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "200k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "medium",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "false",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">Medium</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">Medium</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=200k,reasoning=medium,fast=false]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-200k-medium",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "200k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "medium",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "true",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">Medium Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">Medium Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=200k,reasoning=medium,fast=true]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-200k-medium-fast",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "200k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "high",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "false",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">High</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 4,
+                  "value": 1,
+                  "wire": "varint"
+                },
+                {
+                  "field": 5,
+                  "value": 1,
+                  "wire": "varint"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">High</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=200k,reasoning=high,fast=false]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-200k-high",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "200k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "high",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "true",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">High Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">High Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=200k,reasoning=high,fast=true]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-200k-high-fast",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "200k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "xhigh",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "false",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">Extra High</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">Extra High</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=200k,reasoning=xhigh,fast=false]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-200k-xhigh",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "200k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "xhigh",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "true",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">Extra High Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">Extra High Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=200k,reasoning=xhigh,fast=true]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-200k-xhigh-fast",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "200k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "max",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "false",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">Max</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">Max</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=200k,reasoning=max,fast=false]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-200k-max",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "200k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "max",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "true",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">Max Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">Max Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=200k,reasoning=max,fast=true]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-200k-max-fast",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "356k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "low",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "false",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">356K Low</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">356K Low</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=356k,reasoning=low,fast=false]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-356k-low",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "356k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "low",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "true",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">356K Low Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">356K Low Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=356k,reasoning=low,fast=true]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-356k-low-fast",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "356k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "medium",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "false",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">356K Medium</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">356K Medium</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=356k,reasoning=medium,fast=false]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-356k-medium",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "356k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "medium",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "true",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">356K Medium Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">356K Medium Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=356k,reasoning=medium,fast=true]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-356k-medium-fast",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "356k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "high",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "false",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">356K High</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">356K High</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=356k,reasoning=high,fast=false]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-356k-high",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "356k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "high",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "true",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">356K High Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">356K High Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=356k,reasoning=high,fast=true]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-356k-high-fast",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "356k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "xhigh",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "false",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">356K Extra High</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">356K Extra High</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=356k,reasoning=xhigh,fast=false]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-356k-xhigh",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "356k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "xhigh",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "true",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">356K Extra High Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">356K Extra High Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=356k,reasoning=xhigh,fast=true]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-356k-xhigh-fast",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "356k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "max",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "false",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">356K Max</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">356K Max</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=356k,reasoning=max,fast=false]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-356k-max",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "356k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "max",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "true",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">356K Max Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">356K Max Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=356k,reasoning=max,fast=true]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-356k-max-fast",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "500k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "low",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "false",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">500K Low</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">500K Low</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=500k,reasoning=low,fast=false]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-500k-low",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "500k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "low",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "true",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">500K Low Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">500K Low Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=500k,reasoning=low,fast=true]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-500k-low-fast",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "500k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "medium",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "false",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">500K Medium</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">500K Medium</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=500k,reasoning=medium,fast=false]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-500k-medium",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "500k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "medium",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "true",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">500K Medium Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">500K Medium Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=500k,reasoning=medium,fast=true]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-500k-medium-fast",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "500k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "high",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "false",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">500K High</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">500K High</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=500k,reasoning=high,fast=false]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-500k-high",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "500k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "high",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "true",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">500K High Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">500K High Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=500k,reasoning=high,fast=true]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-500k-high-fast",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "500k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "xhigh",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "false",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">500K Extra High</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">500K Extra High</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=500k,reasoning=xhigh,fast=false]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-500k-xhigh",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "500k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "xhigh",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "true",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">500K Extra High Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">500K Extra High Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=500k,reasoning=xhigh,fast=true]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-500k-xhigh-fast",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "500k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "max",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "false",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">500K Max</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">500K Max</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=500k,reasoning=max,fast=false]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-500k-max",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "500k",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "max",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "true",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">500K Max Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">500K Max Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=500k,reasoning=max,fast=true]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-500k-max-fast",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "message": [
+                        {
+                          "field": 7,
+                          "value": 48,
+                          "wire": "varint"
+                        },
+                        {
+                          "field": 6,
+                          "value": 107,
+                          "wire": "varint"
+                        }
+                      ],
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "low",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "false",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">800K Low</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">800K Low</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=800k,reasoning=low,fast=false]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-800k-low",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "message": [
+                        {
+                          "field": 7,
+                          "value": 48,
+                          "wire": "varint"
+                        },
+                        {
+                          "field": 6,
+                          "value": 107,
+                          "wire": "varint"
+                        }
+                      ],
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "low",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "true",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">800K Low Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">800K Low Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=800k,reasoning=low,fast=true]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-800k-low-fast",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "message": [
+                        {
+                          "field": 7,
+                          "value": 48,
+                          "wire": "varint"
+                        },
+                        {
+                          "field": 6,
+                          "value": 107,
+                          "wire": "varint"
+                        }
+                      ],
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "medium",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "false",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">800K Medium</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">800K Medium</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=800k,reasoning=medium,fast=false]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-800k-medium",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "message": [
+                        {
+                          "field": 7,
+                          "value": 48,
+                          "wire": "varint"
+                        },
+                        {
+                          "field": 6,
+                          "value": 107,
+                          "wire": "varint"
+                        }
+                      ],
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "medium",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "true",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">800K Medium Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">800K Medium Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=800k,reasoning=medium,fast=true]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-800k-medium-fast",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "message": [
+                        {
+                          "field": 7,
+                          "value": 48,
+                          "wire": "varint"
+                        },
+                        {
+                          "field": 6,
+                          "value": 107,
+                          "wire": "varint"
+                        }
+                      ],
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "high",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "false",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">800K High</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">800K High</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=800k,reasoning=high,fast=false]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-800k-high",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "message": [
+                        {
+                          "field": 7,
+                          "value": 48,
+                          "wire": "varint"
+                        },
+                        {
+                          "field": 6,
+                          "value": 107,
+                          "wire": "varint"
+                        }
+                      ],
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "high",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "true",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">800K High Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">800K High Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=800k,reasoning=high,fast=true]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-800k-high-fast",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "message": [
+                        {
+                          "field": 7,
+                          "value": 48,
+                          "wire": "varint"
+                        },
+                        {
+                          "field": 6,
+                          "value": 107,
+                          "wire": "varint"
+                        }
+                      ],
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "xhigh",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "false",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">800K Extra High</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">800K Extra High</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=800k,reasoning=xhigh,fast=false]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-800k-xhigh",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "message": [
+                        {
+                          "field": 7,
+                          "value": 48,
+                          "wire": "varint"
+                        },
+                        {
+                          "field": 6,
+                          "value": 107,
+                          "wire": "varint"
+                        }
+                      ],
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "xhigh",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "true",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">800K Extra High Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">800K Extra High Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=800k,reasoning=xhigh,fast=true]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-800k-xhigh-fast",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "message": [
+                        {
+                          "field": 7,
+                          "value": 48,
+                          "wire": "varint"
+                        },
+                        {
+                          "field": 6,
+                          "value": 107,
+                          "wire": "varint"
+                        }
+                      ],
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "max",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "false",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">800K Max</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">800K Max</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=800k,reasoning=max,fast=false]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-800k-max",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "message": [
+                        {
+                          "field": 7,
+                          "value": 48,
+                          "wire": "varint"
+                        },
+                        {
+                          "field": 6,
+                          "value": 107,
+                          "wire": "varint"
+                        }
+                      ],
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "max",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "true",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">800K Max Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">800K Max Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=800k,reasoning=max,fast=true]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-800k-max-fast",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "1m",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "low",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "false",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">1M Low</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">1M Low</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=1m,reasoning=low,fast=false]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-1m-low",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "1m",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "low",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "true",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">1M Low Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">1M Low Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=1m,reasoning=low,fast=true]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-1m-low-fast",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "1m",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "medium",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "false",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">1M Medium</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">1M Medium</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=1m,reasoning=medium,fast=false]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-1m-medium",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "1m",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "medium",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "true",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">1M Medium Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">1M Medium Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=1m,reasoning=medium,fast=true]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-1m-medium-fast",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "1m",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "high",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "false",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">1M High</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">1M High</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=1m,reasoning=high,fast=false]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-1m-high",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "1m",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "high",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "true",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">1M High Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">1M High Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=1m,reasoning=high,fast=true]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-1m-high-fast",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "1m",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "xhigh",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "false",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">1M Extra High</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">1M Extra High</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=1m,reasoning=xhigh,fast=false]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-1m-xhigh",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "1m",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "xhigh",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "true",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">1M Extra High Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">1M Extra High Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=1m,reasoning=xhigh,fast=true]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-1m-xhigh-fast",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "1m",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "max",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "false",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">1M Max</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">1M Max</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=1m,reasoning=max,fast=false]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-1m-max",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 30,
+              "message": [
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "context",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "1m",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "reasoning",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "max",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 1,
+                  "message": [
+                    {
+                      "field": 1,
+                      "text": "fast",
+                      "wire": "length"
+                    },
+                    {
+                      "field": 2,
+                      "text": "true",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">1M Max Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 6,
+                  "message": [
+                    {
+                      "field": 7,
+                      "text": "differential fixture",
+                      "wire": "length"
+                    }
+                  ],
+                  "wire": "length"
+                },
+                {
+                  "field": 8,
+                  "text": "Chat Model <span style=\"color: var(--cursor-text-tertiary);\">1M Max Fast</span>",
+                  "wire": "length"
+                },
+                {
+                  "field": 9,
+                  "text": "<MODEL_ID>[context=1m,reasoning=max,fast=true]",
+                  "wire": "length"
+                },
+                {
+                  "field": 11,
+                  "text": "<MODEL_ID>-1m-max-fast",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-200k-low",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-200k-low-fast",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-200k-medium",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-200k-medium-fast",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-200k-high",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-200k-high-fast",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-200k-xhigh",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-200k-xhigh-fast",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-200k-max",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-200k-max-fast",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-356k-low",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-356k-low-fast",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-356k-medium",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-356k-medium-fast",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-356k-high",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-356k-high-fast",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-356k-xhigh",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-356k-xhigh-fast",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-356k-max",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-356k-max-fast",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-500k-low",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-500k-low-fast",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-500k-medium",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-500k-medium-fast",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-500k-high",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-500k-high-fast",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-500k-xhigh",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-500k-xhigh-fast",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-500k-max",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-500k-max-fast",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-800k-low",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-800k-low-fast",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-800k-medium",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-800k-medium-fast",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-800k-high",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-800k-high-fast",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-800k-xhigh",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-800k-xhigh-fast",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-800k-max",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-800k-max-fast",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-1m-low",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-1m-low-fast",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-1m-medium",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-1m-medium-fast",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-1m-high",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-1m-high-fast",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-1m-xhigh",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-1m-xhigh-fast",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-1m-max",
+              "wire": "length"
+            },
+            {
+              "field": 36,
+              "text": "<MODEL_ID>-1m-max-fast",
+              "wire": "length"
+            },
+            {
+              "field": 38,
+              "value": 1,
+              "wire": "varint"
+            },
+            {
+              "field": 41,
+              "text": "cursor",
+              "wire": "length"
+            },
+            {
+              "field": 42,
+              "message": [
+                {
+                  "field": 1,
+                  "value": 6,
+                  "wire": "varint"
+                },
+                {
+                  "field": 2,
+                  "text": "Cursor",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            },
+            {
+              "field": 48,
+              "message": [
+                {
+                  "field": 1,
+                  "text": "chat",
+                  "wire": "length"
+                },
+                {
+                  "field": 2,
+                  "value": 1,
+                  "wire": "varint"
+                }
+              ],
+              "wire": "length"
+            }
+          ],
+          "wire": "length"
+        }
+      ],
+      "content_type": "proto",
+      "status": 200
+    },
+    {
+      "body": [
+        {
+          "field": 1,
+          "message": [
+            {
+              "field": 1,
+              "text": "<MODEL_ID>",
+              "wire": "length"
+            },
+            {
+              "field": 2,
+              "wire": "length"
+            },
+            {
+              "field": 3,
+              "text": "<MODEL_ID>",
+              "wire": "length"
+            },
+            {
+              "field": 4,
+              "text": "Chat Model",
+              "wire": "length"
+            },
+            {
+              "field": 5,
+              "text": "Chat Model",
+              "wire": "length"
+            },
+            {
+              "field": 8,
+              "message": [
+                {
+                  "field": 1,
+                  "text": "cursor-byok-local",
+                  "wire": "length"
+                }
+              ],
+              "wire": "length"
+            }
+          ],
+          "wire": "length"
+        }
+      ],
+      "content_type": "proto",
+      "status": 200
+    },
+    {
+      "body": {
+        "code": "unauthenticated",
+        "details": [
+          {
+            "debug": {
+              "details": {
+                "analyticsMetadata": {
+                  "actionRequired": "login"
+                },
+                "detail": "If you are logged in, try logging out and back in.",
+                "isRetryable": false,
+                "title": "Authentication error"
+              },
+              "error": "ERROR_NOT_LOGGED_IN",
+              "isExpected": true
+            },
+            "type": "aiserver.v1.ErrorDetails",
+            "value": "CAISVQoUQXV0aGVudGljYXRpb24gZXJyb3ISMklmIHlvdSBhcmUgbG9nZ2VkIGluLCB0cnkgbG9nZ2luZyBvdXQgYW5kIGJhY2sgaW4uIABSBwoFbG9naW4YAQ"
+          }
+        ],
+        "message": "Error"
+      },
+      "content_type": "json",
+      "status": 401
+    },
+    {
+      "body": {
+        "code": "unauthenticated",
+        "details": [
+          {
+            "debug": {
+              "details": {
+                "analyticsMetadata": {
+                  "actionRequired": "login"
+                },
+                "detail": "If you are logged in, try logging out and back in.",
+                "isRetryable": false,
+                "title": "Authentication error"
+              },
+              "error": "ERROR_NOT_LOGGED_IN",
+              "isExpected": true
+            },
+            "type": "aiserver.v1.ErrorDetails",
+            "value": "CAISVQoUQXV0aGVudGljYXRpb24gZXJyb3ISMklmIHlvdSBhcmUgbG9nZ2VkIGluLCB0cnkgbG9nZ2luZyBvdXQgYW5kIGJhY2sgaW4uIABSBwoFbG9naW4YAQ"
+          }
+        ],
+        "message": "Error"
+      },
+      "content_type": "json",
+      "status": 401
+    }
+  ],
+  "scenario": "04-cursor-routes",
+  "terminal_state": {
+    "external_api": {
+      "api_key": "",
+      "enabled": false
+    },
+    "run_mode": {
+      "active_run_mode": "lite",
+      "restart_required": true,
+      "run_mode": "standard"
+    }
+  },
+  "upstream": []
+}

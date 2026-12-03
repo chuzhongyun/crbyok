@@ -1,0 +1,22 @@
+:root {
+  // Control height scale
+  --oa-control-height-sm: 26px;
+  --oa-control-height-md: 32px;
+  --oa-control-height-lg: 36px;
+
+  // Layout spacing & radii
+  --oa-space-card: 16px;
+  --oa-radius-control: 5px;
+  --oa-radius-pill: 999px;
+
+  // Unified stacking layers (sticky < header < toolbar < ad < modal < popover < tooltip < toast)
+  --oa-z-sticky: 20;
+  --oa-z-header: 100;
+  --oa-z-toolbar: 110;
+  --oa-z-ad: 150;
+  --oa-z-modal: 200;
+  --oa-z-popover: 300;
+  --oa-z-popover-nested: 310;
+  --oa-z-tooltip: 400;
+  --oa-z-toast: 500;
+}

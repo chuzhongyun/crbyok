@@ -1,0 +1,264 @@
+@use "../../styles/typography" as type;
+
+.page {
+  display: grid;
+  gap: 16px;
+}
+
+.expertStack {
+  display: grid;
+  gap: 16px;
+}
+
+.quotaSection {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+.quotaHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+
+  small {
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-xs;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.quotaValue {
+  font-size: type.$font-size-base;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.barTrack {
+  width: 100%;
+  height: 6px;
+  border-radius: var(--oa-radius-pill);
+  background: var(--vscode-sideBar-border);
+  overflow: hidden;
+}
+
+.barFill {
+  height: 100%;
+  border-radius: var(--oa-radius-pill);
+  background: var(--vscode-progressBar-background);
+  transition: width 180ms ease;
+}
+
+.barFillActive {
+  min-width: 4px;
+}
+
+.barFillHigh {
+  background: var(--oa-status-warning);
+}
+
+.barFillCritical {
+  background: var(--oa-status-danger);
+}
+
+.categories {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.categoriesThree {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 16px;
+}
+
+.category {
+  padding: 12px 14px;
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-sideBar-border);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+
+  small {
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-xs;
+    line-height: 1.35;
+  }
+
+  strong {
+    font-size: type.$font-size-base;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 16px;
+  border-top: 1px solid var(--vscode-sideBar-border);
+
+  &:first-child {
+    border-top: none;
+  }
+}
+
+.copy {
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+
+  strong {
+    font-size: type.$font-size-base;
+    font-weight: 550;
+  }
+
+  small {
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-xs;
+    line-height: 1.5;
+  }
+}
+
+.actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.selectControl {
+  width: 160px;
+  flex: 0 0 auto;
+}
+
+.quotaInput {
+  width: 88px;
+  height: var(--oa-control-height-sm);
+  padding: 0 8px;
+  font-size: type.$font-size-xs;
+  font-variant-numeric: tabular-nums;
+}
+
+.list {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+}
+
+.conversationRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-sideBar-border);
+  border-radius: 8px;
+}
+
+.conversationMeta {
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+
+  code {
+    font-family: var(--oa-code-font);
+    font-size: type.$font-size-xs;
+    word-break: break-all;
+  }
+
+  small {
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-xs;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tableWrap {
+  overflow-x: auto;
+  border-top: 1px solid var(--vscode-sideBar-border);
+
+  &:first-child {
+    border-top: none;
+  }
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: type.$font-size-xs;
+  font-variant-numeric: tabular-nums;
+
+  th,
+  td {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--vscode-sideBar-border);
+    text-align: left;
+  }
+
+  tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  th {
+    color: var(--vscode-descriptionForeground);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  code {
+    font-family: var(--oa-code-font);
+  }
+}
+
+.empty {
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+  padding: 20px 16px;
+}
+
+.hiddenInput {
+  display: none;
+}
+
+@media (max-width: 780px) {
+  .categories {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .categoriesThree {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .row,
+  .conversationRow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .actions {
+    justify-content: flex-start;
+  }
+
+  .selectControl {
+    width: 100%;
+  }
+}

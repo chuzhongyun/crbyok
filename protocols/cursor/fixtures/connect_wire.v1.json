@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "samples": {
+    "end_stream": {
+      "encoding": "hex",
+      "payload": "02000000027b7d"
+    },
+    "error_details": {
+      "encoding": "base64_standard_no_pad",
+      "protobuf_type": "aiserver.v1.ErrorDetails",
+      "payload": "CAISVQoUQXV0aGVudGljYXRpb24gZXJyb3ISMklmIHlvdSBhcmUgbG9nZ2VkIGluLCB0cnkgbG9nZ2luZyBvdXQgYW5kIGJhY2sgaW4uIABSBwoFbG9naW4YAQ"
+    },
+    "kv_ack": {
+      "encoding": "hex",
+      "protobuf_type": "agent.v1.AgentClientMessage",
+      "payload": "1a0408011a00"
+    }
+  }
+}

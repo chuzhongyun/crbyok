@@ -1,0 +1,2 @@
+openai>=3.59,<4
+anthropic>=2.14,<3

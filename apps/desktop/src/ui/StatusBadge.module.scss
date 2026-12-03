@@ -1,0 +1,51 @@
+@use "../styles/typography" as type;
+
+.badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--oa-radius-pill);
+  font-size: type.$font-size-xs;
+  font-weight: 550;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.sm {
+  padding: 2px 7px;
+  font-size: type.$font-size-2xs;
+  font-weight: 500;
+}
+
+.neutral {
+  color: var(--vscode-descriptionForeground);
+  background: color-mix(in srgb, var(--vscode-foreground) 6%, transparent);
+  border-color: var(--vscode-sideBar-border);
+}
+
+.info {
+  color: var(--oa-status-info);
+  background: var(--oa-status-info-bg);
+  border-color: var(--oa-status-info-border);
+}
+
+.success {
+  color: var(--oa-status-success);
+  background: var(--oa-status-success-bg);
+  border-color: var(--oa-status-success-border);
+}
+
+.warning {
+  color: var(--oa-status-warning);
+  background: var(--oa-status-warning-bg);
+  border-color: var(--oa-status-warning-border);
+}
+
+.danger {
+  color: var(--oa-status-danger);
+  background: var(--oa-status-danger-bg);
+  border-color: var(--oa-status-danger-border);
+}

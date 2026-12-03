@@ -1,0 +1,16 @@
+{
+  "description": "Unauthenticated model read on a fresh install. Establishes the empty-state control surface both builds must agree on.",
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/__byok-api__/healthz"
+    },
+    {
+      "headers": {
+        "x-byok-token": "differential-control-token"
+      },
+      "method": "GET",
+      "path": "/__byok-api__/api/models"
+    }
+  ]
+}

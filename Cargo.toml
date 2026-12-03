@@ -1,0 +1,31 @@
+[workspace]
+members = [
+    "server",
+    "apps/desktop/src-tauri",
+    "crates/control-api",
+    "crates/cursor-wire",
+    "crates/run-core",
+    "crates/semble-core",
+    "support/benchmarks/semble",
+]
+resolver = "2"
+
+[workspace.package]
+rust-version = "1.98.1"
+
+# Keep local Rust builds compact. Full dependency debug info and incremental
+# object caches dominate target/ in this workspace, while line tables for our
+# own crates are enough for normal backtraces and source-level debugging.
+[profile.dev]
+debug = 1
+incremental = false
+
+[profile.dev.package."*"]
+debug = 0
+
+[profile.test]
+debug = 1
+incremental = false
+
+[profile.test.package."*"]
+debug = 0

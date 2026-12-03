@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node", "vite/client"]
+  },
+  "include": [
+    "tests",
+    "e2e",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "src/i18n/global.d.ts"
+  ]
+}

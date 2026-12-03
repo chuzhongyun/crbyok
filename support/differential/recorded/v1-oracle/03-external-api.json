@@ -1,0 +1,457 @@
+{
+  "models": [
+    {
+      "display_name": "Chat Model",
+      "group_name": "chat",
+      "has_secret": null,
+      "hidden": false,
+      "model_id": "chat-model",
+      "type": "openai"
+    },
+    {
+      "display_name": "Messages Model",
+      "group_name": "messages",
+      "has_secret": null,
+      "hidden": false,
+      "model_id": "messages-model",
+      "type": "anthropic"
+    },
+    {
+      "display_name": "Responses Model",
+      "group_name": "responses",
+      "has_secret": null,
+      "hidden": false,
+      "model_id": "responses-model",
+      "type": "openai"
+    }
+  ],
+  "responses": [
+    {
+      "body": {
+        "choices": [
+          {
+            "finish_reason": "stop",
+            "index": 0,
+            "message": {
+              "content": "fixture reply",
+              "role": "assistant"
+            }
+          }
+        ],
+        "created": 0,
+        "id": "chatcmpl-fixture",
+        "model": "fixture",
+        "object": "chat.completion",
+        "usage": {
+          "completion_tokens": 2,
+          "prompt_tokens": 3,
+          "total_tokens": 5
+        }
+      },
+      "content_type": "json",
+      "status": 200
+    },
+    {
+      "body": [
+        {
+          "data": {
+            "choices": [
+              {
+                "delta": {
+                  "content": "fixture ",
+                  "role": "assistant"
+                },
+                "finish_reason": null,
+                "index": 0
+              }
+            ],
+            "created": 0,
+            "id": "chatcmpl-fixture",
+            "model": "fixture",
+            "object": "chat.completion.chunk"
+          },
+          "event": null
+        },
+        {
+          "data": {
+            "choices": [
+              {
+                "delta": {
+                  "content": "reply"
+                },
+                "finish_reason": null,
+                "index": 0
+              }
+            ],
+            "created": 0,
+            "id": "chatcmpl-fixture",
+            "model": "fixture",
+            "object": "chat.completion.chunk"
+          },
+          "event": null
+        },
+        {
+          "data": {
+            "choices": [
+              {
+                "delta": {},
+                "finish_reason": "stop",
+                "index": 0
+              }
+            ],
+            "created": 0,
+            "id": "chatcmpl-fixture",
+            "model": "fixture",
+            "object": "chat.completion.chunk",
+            "usage": {
+              "completion_tokens": 2,
+              "prompt_tokens": 3,
+              "total_tokens": 5
+            }
+          },
+          "event": null
+        },
+        {
+          "data": "[DONE]",
+          "event": null
+        }
+      ],
+      "content_type": "event-stream",
+      "status": 200
+    },
+    {
+      "body": {
+        "id": "resp_fixture",
+        "object": "response",
+        "output": [
+          {
+            "content": [
+              {
+                "annotations": [],
+                "text": "fixture reply",
+                "type": "output_text"
+              }
+            ],
+            "id": "msg_fixture",
+            "role": "assistant",
+            "status": "completed",
+            "type": "message"
+          }
+        ],
+        "status": "completed",
+        "usage": {
+          "input_tokens": 3,
+          "output_tokens": 2,
+          "total_tokens": 5
+        }
+      },
+      "content_type": "json",
+      "status": 200
+    },
+    {
+      "body": [
+        {
+          "data": {
+            "response": {
+              "id": "resp_fixture",
+              "object": "response",
+              "status": "in_progress"
+            },
+            "type": "response.created"
+          },
+          "event": null
+        },
+        {
+          "data": {
+            "item": {
+              "content": [],
+              "id": "msg_fixture",
+              "role": "assistant",
+              "type": "message"
+            },
+            "output_index": 0,
+            "type": "response.output_item.added"
+          },
+          "event": null
+        },
+        {
+          "data": {
+            "content_index": 0,
+            "delta": "fixture ",
+            "item_id": "msg_fixture",
+            "output_index": 0,
+            "type": "response.output_text.delta"
+          },
+          "event": null
+        },
+        {
+          "data": {
+            "content_index": 0,
+            "delta": "reply",
+            "item_id": "msg_fixture",
+            "output_index": 0,
+            "type": "response.output_text.delta"
+          },
+          "event": null
+        },
+        {
+          "data": {
+            "content_index": 0,
+            "item_id": "msg_fixture",
+            "output_index": 0,
+            "text": "fixture reply",
+            "type": "response.output_text.done"
+          },
+          "event": null
+        },
+        {
+          "data": {
+            "item": {
+              "content": [
+                {
+                  "annotations": [],
+                  "text": "fixture reply",
+                  "type": "output_text"
+                }
+              ],
+              "id": "msg_fixture",
+              "role": "assistant",
+              "status": "completed",
+              "type": "message"
+            },
+            "output_index": 0,
+            "type": "response.output_item.done"
+          },
+          "event": null
+        },
+        {
+          "data": {
+            "response": {
+              "id": "resp_fixture",
+              "object": "response",
+              "output": [
+                {
+                  "content": [
+                    {
+                      "annotations": [],
+                      "text": "fixture reply",
+                      "type": "output_text"
+                    }
+                  ],
+                  "id": "msg_fixture",
+                  "role": "assistant",
+                  "status": "completed",
+                  "type": "message"
+                }
+              ],
+              "status": "completed",
+              "usage": {
+                "input_tokens": 3,
+                "output_tokens": 2,
+                "total_tokens": 5
+              }
+            },
+            "type": "response.completed"
+          },
+          "event": null
+        }
+      ],
+      "content_type": "event-stream",
+      "status": 200
+    },
+    {
+      "body": {
+        "content": [
+          {
+            "text": "fixture reply",
+            "type": "text"
+          }
+        ],
+        "id": "msg_fixture",
+        "model": "fixture",
+        "role": "assistant",
+        "stop_reason": "end_turn",
+        "stop_sequence": null,
+        "type": "message",
+        "usage": {
+          "input_tokens": 3,
+          "output_tokens": 2
+        }
+      },
+      "content_type": "json",
+      "status": 200
+    },
+    {
+      "body": [
+        {
+          "data": {
+            "message": {
+              "content": [],
+              "id": "msg_fixture",
+              "model": "fixture",
+              "role": "assistant",
+              "stop_reason": null,
+              "stop_sequence": null,
+              "type": "message",
+              "usage": {
+                "input_tokens": 3,
+                "output_tokens": 1
+              }
+            },
+            "type": "message_start"
+          },
+          "event": "message_start"
+        },
+        {
+          "data": {
+            "content_block": {
+              "text": "",
+              "type": "text"
+            },
+            "index": 0,
+            "type": "content_block_start"
+          },
+          "event": "content_block_start"
+        },
+        {
+          "data": {
+            "delta": {
+              "text": "fixture reply",
+              "type": "text_delta"
+            },
+            "index": 0,
+            "type": "content_block_delta"
+          },
+          "event": "content_block_delta"
+        },
+        {
+          "data": {
+            "index": 0,
+            "type": "content_block_stop"
+          },
+          "event": "content_block_stop"
+        },
+        {
+          "data": {
+            "delta": {
+              "stop_reason": "end_turn",
+              "stop_sequence": null
+            },
+            "type": "message_delta",
+            "usage": {
+              "output_tokens": 2
+            }
+          },
+          "event": "message_delta"
+        },
+        {
+          "data": {
+            "type": "message_stop"
+          },
+          "event": "message_stop"
+        }
+      ],
+      "content_type": "event-stream",
+      "status": 200
+    }
+  ],
+  "scenario": "03-external-api",
+  "terminal_state": {
+    "external_api": {
+      "api_key": "<SET>",
+      "enabled": true
+    },
+    "run_mode": {
+      "active_run_mode": "lite",
+      "restart_required": true,
+      "run_mode": "standard"
+    }
+  },
+  "upstream": [
+    {
+      "anthropic_version": null,
+      "authorization": "bearer",
+      "body": {
+        "messages": [
+          {
+            "content": "hi",
+            "role": "user"
+          }
+        ],
+        "model": "chat-model"
+      },
+      "path": "/v1/chat/completions",
+      "x_api_key": null
+    },
+    {
+      "anthropic_version": null,
+      "authorization": "bearer",
+      "body": {
+        "messages": [
+          {
+            "content": "hi",
+            "role": "user"
+          }
+        ],
+        "model": "chat-model",
+        "stream": true
+      },
+      "path": "/v1/chat/completions",
+      "x_api_key": null
+    },
+    {
+      "anthropic_version": null,
+      "authorization": "bearer",
+      "body": {
+        "input": "hi",
+        "model": "responses-model"
+      },
+      "path": "/v1/responses",
+      "x_api_key": null
+    },
+    {
+      "anthropic_version": null,
+      "authorization": "bearer",
+      "body": {
+        "input": "hi",
+        "model": "responses-model",
+        "stream": true
+      },
+      "path": "/v1/responses",
+      "x_api_key": null
+    },
+    {
+      "anthropic_version": "2023-06-01",
+      "authorization": null,
+      "body": {
+        "max_tokens": 64,
+        "messages": [
+          {
+            "content": "hi",
+            "role": "user"
+          }
+        ],
+        "model": "messages-model"
+      },
+      "path": "/v1/messages",
+      "x_api_key": "header"
+    },
+    {
+      "anthropic_version": "2023-06-01",
+      "authorization": null,
+      "body": {
+        "max_tokens": 64,
+        "messages": [
+          {
+            "content": "hi",
+            "role": "user"
+          }
+        ],
+        "model": "messages-model",
+        "stream": true
+      },
+      "path": "/v1/messages",
+      "x_api_key": "header"
+    }
+  ]
+}

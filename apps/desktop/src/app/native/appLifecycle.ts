@@ -1,0 +1,77 @@
+import { getVersion } from "@tauri-apps/api/app";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
+import { relaunch } from "@tauri-apps/plugin-process";
+import { check, type Update } from "@tauri-apps/plugin-updater";
+import { controlApi } from "../../api/client";
+import type { DesktopSettings } from "../../api/generated";
+import { desktopPlatform } from "./platform";
+
+export function hasNativeAppLifecycle(): boolean {
+  return isTauri();
+}
+
+export function hasDockVisibilitySetting(): boolean {
+  return hasNativeAppLifecycle() && desktopPlatform() === "macos";
+}
+
+export async function currentAppVersion(): Promise<string> {
+  return hasNativeAppLifecycle() ? getVersion() : "dev";
+}
+
+export async function readAutostart(): Promise<boolean> {
+  return isEnabled();
+}
+
+export async function writeAutostart(enabled: boolean): Promise<void> {
+  await (enabled ? enable() : disable());
+}
+
+export async function readDesktopSettings(): Promise<DesktopSettings> {
+  return controlApi.settingsDesktopGet();
+}
+
+export async function writeSilentStart(silentStart: boolean): Promise<void> {
+  await controlApi.settingsDesktopUpdate({ silent_start: silentStart });
+}
+
+export async function writeDockIconVisibility(visible: boolean): Promise<void> {
+  await invoke("set_dock_icon_visibility", { visible });
+}
+
+export type AppUpdate = {
+  version: string;
+  install(): Promise<void>;
+  close(): Promise<void>;
+};
+
+type PortableUpdateInfo = {
+  version: string;
+};
+
+export async function checkForUpdate(): Promise<AppUpdate | null> {
+  if (desktopPlatform() === "windows") {
+    const update = await invoke<PortableUpdateInfo | null>("check_portable_update");
+    if (!update) return null;
+    return {
+      version: update.version,
+      install: () => invoke("install_portable_update", { expectedVersion: update.version }),
+      close: async () => {},
+    };
+  }
+
+  const update: Update | null = await check();
+  if (!update) return null;
+  return {
+    version: update.version,
+    install: async () => {
+      await update.downloadAndInstall();
+      await relaunch();
+    },
+    close: () => update.close(),
+  };
+}
+
+export async function installUpdate(update: AppUpdate): Promise<void> {
+  await update.install();
+}

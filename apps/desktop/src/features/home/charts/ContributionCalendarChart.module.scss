@@ -1,0 +1,81 @@
+@use "../../../styles/typography" as type;
+
+.root {
+  width: 100%;
+}
+
+.scroller {
+  width: 100%;
+  overflow: hidden;
+}
+
+.canvas {
+  width: 100%;
+  flex: 0 0 auto;
+}
+
+.axis {
+  position: relative;
+  width: 100%;
+  height: 18px;
+  margin-top: 10px;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-2xs;
+
+  span {
+    position: absolute;
+    top: 0;
+    width: 28px;
+    white-space: nowrap;
+  }
+}
+
+.tooltipContent {
+  display: flex;
+  flex-direction: column;
+}
+
+.toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 6px;
+}
+
+.toggle {
+  padding: 2px 8px;
+  border: 1px solid var(--vscode-widget-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--vscode-foreground);
+    background: var(--vscode-list-hoverBackground);
+  }
+}
+
+.tableWrap {
+  max-height: 160px;
+  overflow: auto;
+  border: 1px solid var(--vscode-widget-border);
+  border-radius: 8px;
+}
+
+.dataTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: type.$font-size-xs;
+
+  th,
+  td {
+    padding: 5px 10px;
+    border-bottom: 1px solid var(--vscode-widget-border);
+  }
+
+  th:last-child,
+  td:last-child {
+    text-align: right;
+  }
+}

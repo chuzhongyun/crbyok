@@ -1,0 +1,38 @@
+@use "../styles/typography" as type;
+
+.group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  background: color-mix(in srgb, var(--vscode-foreground) 6%, transparent);
+  border-radius: 7px;
+
+  button {
+    height: var(--oa-control-height-sm);
+    padding: 0 10px;
+    color: var(--vscode-descriptionForeground);
+    background: transparent;
+    border: 0;
+    border-radius: 5px;
+    font-size: type.$font-size-xs;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+
+    &:hover:not(:disabled) {
+      color: var(--vscode-foreground);
+    }
+
+    &[aria-pressed="true"] {
+      color: var(--vscode-foreground);
+      background: var(--vscode-editorWidget-background);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+}

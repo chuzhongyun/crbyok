@@ -1,0 +1,77 @@
+import { useEffect, useRef } from "react";
+import { HashRouter, useLocation } from "react-router-dom";
+import { ErrorBoundary } from "./app/ErrorBoundary";
+import { mark } from "./app/performance";
+import { updateStore } from "./app/updateStore";
+import { AppRoutes } from "./routes";
+import { ConnectionGate } from "./shell/ConnectionGate";
+import { MessageProvider } from "./ui/MessageProvider";
+import { TooltipProvider } from "./ui/Tooltip";
+import { useMessage } from "./ui/message";
+
+const AUTO_UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1_000;
+
+export function App() {
+  return (
+    <ConnectionGate>
+      <TooltipProvider>
+        <HashRouter>
+          <ShellBoundary />
+        </HashRouter>
+        <AppMessages />
+      </TooltipProvider>
+    </ConnectionGate>
+  );
+}
+
+function ShellBoundary() {
+  const location = useLocation();
+  useEffect(() => {
+    mark("app.ready");
+  }, []);
+  return (
+    <ErrorBoundary resetKey={location.pathname}>
+      <AppRoutes />
+    </ErrorBoundary>
+  );
+}
+
+function AppMessages() {
+  const lastAutomaticUpdateCheckAt = useRef(0);
+  const showMessage = useMessage();
+
+  useEffect(() => {
+    let disposed = false;
+    const checkAutomatically = () => {
+      const now = Date.now();
+      if (now - lastAutomaticUpdateCheckAt.current < AUTO_UPDATE_CHECK_INTERVAL_MS) return;
+      lastAutomaticUpdateCheckAt.current = now;
+      const previousVersion = updateStore.getSnapshot().availableVersion;
+      void updateStore.check().then((version) => {
+        if (disposed || !version || version === previousVersion) return;
+        showMessage(t("发现新版本 {version}，可在设置中安装", { version }), { duration: 6_000 });
+      }).catch(() => {
+        if (!disposed) lastAutomaticUpdateCheckAt.current = 0;
+        // Automatic checks are best-effort; manual checks in Settings report errors.
+      });
+    };
+    const checkWhenVisible = () => {
+      if (document.visibilityState === "visible") checkAutomatically();
+    };
+
+    checkAutomatically();
+    window.addEventListener("focus", checkAutomatically);
+    window.addEventListener("online", checkAutomatically);
+    document.addEventListener("visibilitychange", checkWhenVisible);
+    const timer = window.setInterval(checkAutomatically, AUTO_UPDATE_CHECK_INTERVAL_MS);
+    return () => {
+      disposed = true;
+      window.removeEventListener("focus", checkAutomatically);
+      window.removeEventListener("online", checkAutomatically);
+      document.removeEventListener("visibilitychange", checkWhenVisible);
+      window.clearInterval(timer);
+    };
+  }, [showMessage]);
+
+  return <MessageProvider />;
+}

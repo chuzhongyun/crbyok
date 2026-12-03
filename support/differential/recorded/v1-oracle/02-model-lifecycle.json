@@ -1,0 +1,127 @@
+{
+  "models": [
+    {
+      "display_name": "Chat Model",
+      "group_name": "chat",
+      "has_secret": null,
+      "hidden": false,
+      "model_id": "chat-model",
+      "type": "openai"
+    },
+    {
+      "display_name": "Messages Model",
+      "group_name": "messages",
+      "has_secret": null,
+      "hidden": false,
+      "model_id": "messages-model",
+      "type": "anthropic"
+    },
+    {
+      "display_name": "Responses Model",
+      "group_name": "responses",
+      "has_secret": null,
+      "hidden": false,
+      "model_id": "responses-model",
+      "type": "openai"
+    }
+  ],
+  "responses": [
+    {
+      "body": [
+        {
+          "anthropic_extra_params": {},
+          "anthropic_extra_params_enabled": false,
+          "anthropic_max_tokens": null,
+          "anthropic_thinking_effort": null,
+          "api_key": "upstream-key",
+          "base_url": "http://127.0.0.1:<PORT>",
+          "context_window_tokens": null,
+          "custom_headers": {},
+          "custom_headers_enabled": false,
+          "display_name": "Chat Model",
+          "group_name": "chat",
+          "hidden": false,
+          "max_completion_tokens": null,
+          "model_hash": "<MODEL_ID>",
+          "model_id": "chat-model",
+          "openai_endpoint": "/v1/chat/completions",
+          "openai_extra_params": {},
+          "openai_extra_params_enabled": false,
+          "reasoning_effort": null,
+          "sort_order": 0,
+          "thinking_budget_tokens": null,
+          "tooltip_data": "differential fixture",
+          "type": "openai",
+          "use_full_url": false
+        },
+        {
+          "anthropic_extra_params": {},
+          "anthropic_extra_params_enabled": false,
+          "anthropic_max_tokens": null,
+          "anthropic_thinking_effort": null,
+          "api_key": "upstream-key",
+          "base_url": "http://127.0.0.1:<PORT>",
+          "context_window_tokens": null,
+          "custom_headers": {},
+          "custom_headers_enabled": false,
+          "display_name": "Responses Model",
+          "group_name": "responses",
+          "hidden": false,
+          "max_completion_tokens": null,
+          "model_hash": "<MODEL_ID>",
+          "model_id": "responses-model",
+          "openai_endpoint": "/v1/responses",
+          "openai_extra_params": {},
+          "openai_extra_params_enabled": false,
+          "reasoning_effort": null,
+          "sort_order": 1,
+          "thinking_budget_tokens": null,
+          "tooltip_data": "differential fixture",
+          "type": "openai",
+          "use_full_url": false
+        },
+        {
+          "anthropic_extra_params": {},
+          "anthropic_extra_params_enabled": false,
+          "anthropic_max_tokens": null,
+          "anthropic_thinking_effort": "xhigh",
+          "api_key": "upstream-key",
+          "base_url": "http://127.0.0.1:<PORT>",
+          "context_window_tokens": null,
+          "custom_headers": {},
+          "custom_headers_enabled": false,
+          "display_name": "Messages Model",
+          "group_name": "messages",
+          "hidden": false,
+          "max_completion_tokens": null,
+          "model_hash": "<MODEL_ID>",
+          "model_id": "messages-model",
+          "openai_endpoint": "",
+          "openai_extra_params": {},
+          "openai_extra_params_enabled": false,
+          "reasoning_effort": null,
+          "sort_order": 2,
+          "thinking_budget_tokens": null,
+          "tooltip_data": "differential fixture",
+          "type": "anthropic",
+          "use_full_url": false
+        }
+      ],
+      "content_type": "json",
+      "status": 200
+    }
+  ],
+  "scenario": "02-model-lifecycle",
+  "terminal_state": {
+    "external_api": {
+      "api_key": "",
+      "enabled": false
+    },
+    "run_mode": {
+      "active_run_mode": "lite",
+      "restart_required": true,
+      "run_mode": "standard"
+    }
+  },
+  "upstream": []
+}

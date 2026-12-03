@@ -1,0 +1,11 @@
+{
+  "imports": {
+    "crbyok:plugin": "./plugin.ts",
+    "crbyok:provider": "./provider.ts",
+    "crbyok:model": "./model.ts",
+    "crbyok:resource": "./resource.ts",
+    "crbyok:protocol/openai-responses": "./protocol/openai_responses.ts",
+    "crbyok:protocol/openai-chat": "./protocol/openai_chat.ts",
+    "crbyok:protocol/anthropic-messages": "./protocol/anthropic_messages.ts"
+  }
+}

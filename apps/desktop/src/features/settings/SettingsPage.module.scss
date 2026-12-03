@@ -1,0 +1,72 @@
+@use "../../styles/typography" as type;
+
+.page {
+  display: grid;
+  gap: 16px;
+}
+
+.themeActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: var(--oa-space-card);
+}
+
+.selected {
+  border-color: var(--vscode-focusBorder);
+}
+
+.languageControl {
+  width: 180px;
+  flex: 0 0 auto;
+}
+
+.portSettings {
+  display: grid;
+  gap: 14px;
+  padding: var(--oa-space-card);
+}
+
+.portFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.portFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+
+  small {
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-xs;
+  }
+}
+
+.portValue {
+  min-width: 0;
+  min-height: var(--oa-control-height-md);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+
+  span {
+    color: var(--vscode-descriptionForeground);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.cardActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 680px) {
+  .portFields {
+    grid-template-columns: 1fr;
+  }
+}

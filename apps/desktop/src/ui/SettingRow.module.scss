@@ -1,0 +1,46 @@
+@use "../styles/typography" as type;
+
+.row {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: var(--oa-space-card);
+
+  & + & {
+    border-top: 1px solid var(--vscode-sideBar-border);
+  }
+}
+
+.copy {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+
+.title {
+  color: var(--vscode-foreground);
+  font-size: type.$font-size-base;
+}
+
+.description {
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+  line-height: 1.5;
+}
+
+.control {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 680px) {
+  .stackOnNarrow {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+  }
+}

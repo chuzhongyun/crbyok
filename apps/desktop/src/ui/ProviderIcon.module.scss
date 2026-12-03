@@ -1,0 +1,71 @@
+@use "../styles/typography" as type;
+
+.root {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  user-select: none;
+}
+
+.sm {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  font-size: 10px;
+}
+
+.md {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  font-size: type.$font-size-xs;
+}
+
+.lg {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  font-size: type.$font-size-base;
+}
+
+.imageWrap,
+.svgWrap,
+.emojiWrap {
+  background: color-mix(in srgb, var(--vscode-foreground) 5%, transparent);
+  color: var(--vscode-foreground);
+}
+
+.sm.imageWrap,
+.sm.svgWrap,
+.sm.emojiWrap {
+  background: transparent;
+}
+
+.image {
+  width: 72%;
+  height: 72%;
+  object-fit: contain;
+  display: block;
+}
+
+.sm .image {
+  width: 15px;
+  height: 15px;
+  border-radius: 3px;
+}
+
+.emojiWrap {
+  line-height: 1;
+  font-size: 1.15em;
+}
+
+.sm.emojiWrap {
+  font-size: 13px;
+}
+
+.monogram {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}

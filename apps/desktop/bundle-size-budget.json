@@ -1,0 +1,16 @@
+{
+  "baseline": {
+    "entryStaticJsBytes": 413191,
+    "allJsBytes": 5926580,
+    "allCssBytes": 249883,
+    "allFontBytes": 140956,
+    "totalRawBytes": 6334037
+  },
+  "limits": {
+    "entryStaticJsBytes": 417323,
+    "allJsBytes": 5985846,
+    "allCssBytes": 252382,
+    "allFontBytes": 142365,
+    "totalRawBytes": 6397378
+  }
+}

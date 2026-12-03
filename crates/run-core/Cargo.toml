@@ -1,0 +1,12 @@
+# Pure Conversation/Run/tool domain types and reducers. No IO, database, HTTP, or protobuf.
+[package]
+name = "run-core"
+version = "2.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+thiserror = "2"

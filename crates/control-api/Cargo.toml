@@ -1,0 +1,18 @@
+# Defines the pure v2 control API contract crate.
+[package]
+name = "control-api"
+version = "2.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+hex = "0.4"
+schemars = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+
+[[bin]]
+name = "control-api-generate"
+path = "src/bin/generate.rs"

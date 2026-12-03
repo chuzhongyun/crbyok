@@ -1,0 +1,51 @@
+{
+  "description": "Differences that are deliberate, reviewed decisions rather than regressions. Every entry names what changed, why, and which commit made it. The comparator fails on any difference not listed here, so adding one is a deliberate act.",
+  "schema_version": 1,
+  "allowed_differences": [
+    {
+      "id": "secret-returned-in-clear-v1",
+      "matches": {
+        "path_suffix": [
+          ".api_key",
+          ".model_hash"
+        ],
+        "where": "only in control API model listings and external-api settings"
+      },
+      "v1": "returns the plaintext credential (api_key) and the content-derived model_hash",
+      "v2": "returns only has_secret; the credential lives in the OS credential vault and the model is identified by a UUID",
+      "reason": "Stage 2 credential slice (commit 2a0dd5b): a local Control API response must never echo a stored secret back to the frontend.",
+      "approved_by": "docs/2.0-credential-slice.md"
+    },
+    {
+      "id": "model-identity-field-renamed",
+      "matches": {
+        "path_suffix": [
+          ".id",
+          ".model_hash"
+        ],
+        "where": "only in model objects"
+      },
+      "v1": "the model's primary key is a truncated content hash of the credential, exposed as model_hash",
+      "v2": "the primary key is a random UUID exposed as id, with no model_hash",
+      "reason": "Stage 2 credential slice (commit 2a0dd5b): a content hash over a credential is a brute-forceable fingerprint and is not a stable identity once the key changes.",
+      "approved_by": "docs/2.0-credential-slice.md"
+    },
+    {
+      "id": "secret-presence-flag-added",
+      "matches": {
+        "path_suffix": [
+          ".has_secret"
+        ],
+        "where": "only in model objects and external-api settings"
+      },
+      "v1": "the field does not exist",
+      "v2": "booleans report whether a credential is stored, replacing the plaintext field",
+      "reason": "Stage 2 credential slice (commit 2a0dd5b): the UI still needs to distinguish 'saved' from 'not saved' without receiving the value.",
+      "approved_by": "docs/2.0-credential-slice.md"
+    }
+  ],
+  "notes": [
+    "Normalization (timestamps, ports, UUIDs, temp paths, legacy 16-hex model hashes) happens before this list is consulted, so nothing here should be needed for run-to-run noise.",
+    "An allowed difference is a contract decision with a document behind it; a difference without an entry is a regression until proven otherwise."
+  ]
+}

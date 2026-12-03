@@ -1,0 +1,57 @@
+{
+  "description": "Cursor Connect routes outside the Agent Run stream. These are the always-local protobuf endpoints whose exact bytes Cursor 3.x depends on.",
+  "models": [
+    {
+      "display_name": "Chat Model",
+      "group_name": "chat",
+      "model_id": "chat-model",
+      "openai_endpoint": "/v1/chat/completions",
+      "sort_order": 0,
+      "type": "openai"
+    }
+  ],
+  "requests": [
+    {
+      "body": "",
+      "headers": {
+        "content-type": "application/proto"
+      },
+      "path": "/aiserver.v1.NetworkService/IsConnected"
+    },
+    {
+      "body": "",
+      "headers": {
+        "content-type": "application/proto"
+      },
+      "path": "/aiserver.v1.AiService/GetServerConfig"
+    },
+    {
+      "body": "",
+      "headers": {
+        "content-type": "application/proto"
+      },
+      "path": "/aiserver.v1.AiService/AvailableModels"
+    },
+    {
+      "body": "",
+      "headers": {
+        "content-type": "application/proto"
+      },
+      "path": "/agent.v1.AgentService/GetUsableModels"
+    },
+    {
+      "body": "",
+      "headers": {
+        "content-type": "application/proto"
+      },
+      "path": "/aiserver.v1.AuthService/GetEmail"
+    },
+    {
+      "body": "",
+      "headers": {
+        "content-type": "application/proto"
+      },
+      "path": "/aiserver.v1.DashboardService/GetMe"
+    }
+  ]
+}

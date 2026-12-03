@@ -1,0 +1,28 @@
+{
+  "models": [],
+  "responses": [
+    {
+      "body": null,
+      "content_type": "none",
+      "status": 204
+    },
+    {
+      "body": [],
+      "content_type": "json",
+      "status": 200
+    }
+  ],
+  "scenario": "01-empty-state",
+  "terminal_state": {
+    "external_api": {
+      "api_key": "",
+      "enabled": false
+    },
+    "run_mode": {
+      "active_run_mode": "lite",
+      "restart_required": true,
+      "run_mode": "standard"
+    }
+  },
+  "upstream": []
+}

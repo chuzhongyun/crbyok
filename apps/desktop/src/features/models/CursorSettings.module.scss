@@ -1,0 +1,739 @@
+@use "../../styles/typography" as type;
+
+.page {
+  display: grid;
+  gap: 16px;
+}
+
+.takeoverActions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.takeoverStatus {
+  min-width: 39px;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.gateActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gate {
+  min-height: 250px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: var(--vscode-descriptionForeground);
+  text-align: center;
+  border: 1px dashed var(--vscode-sideBar-border);
+  border-radius: var(--oa-overlay-radius);
+
+  strong {
+    color: var(--vscode-foreground);
+    font-size: type.$font-size-base;
+  }
+
+  span {
+    max-width: 440px;
+    font-size: type.$font-size-xs;
+  }
+
+  button {
+    margin-top: 6px;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Breadcrumb & Top Bars
+// ---------------------------------------------------------------------------
+
+.listShell,
+.detailShell {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.listTopBar,
+.detailHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+}
+
+.breadcrumb {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: type.$font-size-base;
+}
+
+.breadcrumbMuted {
+  color: var(--vscode-descriptionForeground);
+}
+
+.breadcrumbSep {
+  color: var(--vscode-descriptionForeground);
+  opacity: 0.6;
+}
+
+.breadcrumbCurrent {
+  color: var(--vscode-foreground);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 6px 2px 2px;
+  margin-left: -4px;
+  color: var(--vscode-descriptionForeground);
+  background: transparent;
+  border: 0;
+  border-radius: var(--oa-radius-control);
+  font-size: type.$font-size-base;
+  transition: color 120ms ease, background-color 120ms ease;
+
+  &:hover {
+    color: var(--vscode-foreground);
+    background: var(--vscode-list-hoverBackground);
+  }
+}
+
+.dirtyHint {
+  margin-left: 4px;
+  color: var(--oa-status-warning);
+  font-size: type.$font-size-2xs;
+  font-weight: 400;
+}
+
+.listTopActions,
+.detailHeaderActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.detailEnableSwitch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 4px;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+}
+
+.providerSearch {
+  width: 220px;
+  max-width: 100%;
+
+  input {
+    height: var(--oa-control-height-sm);
+    font-size: type.$font-size-xs;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Provider List View (Full-width row card)
+// ---------------------------------------------------------------------------
+
+.providerTableCard {
+  overflow: hidden;
+}
+
+.providerRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 18px;
+  border-top: 1px solid var(--vscode-sideBar-border);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+
+  &:first-child {
+    border-top: 0;
+  }
+
+  &:hover {
+    background: var(--vscode-list-hoverBackground);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--vscode-focusBorder);
+    outline-offset: -2px;
+  }
+}
+
+.providerRowDisabled {
+  .providerRowIcon,
+  .providerRowMain {
+    opacity: 0.55;
+  }
+}
+
+.providerRowIcon {
+  flex: 0 0 auto;
+}
+
+.providerPluginAvatar {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--vscode-foreground) 6%, transparent);
+}
+
+.providerRowMain {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.providerRowName {
+  color: var(--vscode-foreground);
+  font-size: type.$font-size-base;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.providerRowMeta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+  font-variant-numeric: tabular-nums;
+}
+
+.providerRowHost {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.providerRowRight {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.providerRowStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+  white-space: nowrap;
+}
+
+.statusDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.statusDotReady {
+  background: var(--oa-status-success);
+}
+
+.statusDotWarn {
+  background: var(--oa-status-warning);
+}
+
+.statusDotDisabled {
+  background: var(--vscode-descriptionForeground);
+  opacity: 0.45;
+}
+
+.providerRowSwitch {
+  display: inline-flex;
+  align-items: center;
+}
+
+.providerRowChevron {
+  color: var(--vscode-descriptionForeground);
+  opacity: 0.65;
+}
+
+.pluginSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sectionHeading {
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+  font-weight: 550;
+}
+
+// ---------------------------------------------------------------------------
+// Detail View Cards & Connection Form
+// ---------------------------------------------------------------------------
+
+.panelCard {
+  overflow: hidden;
+}
+
+.panelBody {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: var(--oa-space-card);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
+.fullWidth {
+  width: 100%;
+  grid-column: 1 / -1;
+}
+
+.urlField {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.advancedBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--vscode-sideBar-border);
+}
+
+.advancedToggle {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 2px;
+  color: var(--vscode-descriptionForeground);
+  background: transparent;
+  border: 0;
+  font-size: type.$font-size-xs;
+
+  &:hover {
+    color: var(--vscode-foreground);
+  }
+}
+
+.advancedFields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.jsonOption {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  > label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-xs;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Provider Models Panel (Left-labeled spacious chip picker)
+// ---------------------------------------------------------------------------
+
+.modelsFieldLayout {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 14px 16px;
+  padding: var(--oa-space-card);
+}
+
+.modelsFieldLabel {
+  padding-top: 6px;
+  color: var(--vscode-foreground);
+  font-size: type.$font-size-base;
+  font-weight: 500;
+}
+
+.modelsFieldMain {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.modelsTopRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.modelsSearch {
+  width: 210px;
+  max-width: 100%;
+
+  input {
+    height: var(--oa-control-height-sm);
+    font-size: type.$font-size-xs;
+  }
+}
+
+.modelsBulkRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.modelsCatalogWrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.modelsCatalog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.modelsCatalogCollapsed {
+  max-height: 256px;
+  overflow: hidden;
+}
+
+.catalogFade {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 56px;
+  background: linear-gradient(to bottom, transparent, var(--vscode-editorWidget-background));
+  pointer-events: none;
+}
+
+.familyGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.familyHeader {
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+  font-weight: 500;
+}
+
+.chipGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.modelChip {
+  max-width: 100%;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 14px;
+  color: var(--vscode-foreground);
+  background: transparent;
+  border: 1px solid var(--vscode-sideBar-border);
+  border-radius: var(--oa-radius-pill);
+  font-size: type.$font-size-xs;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+
+  &:hover:not(:disabled) {
+    background: var(--vscode-list-hoverBackground);
+    border-color: color-mix(in srgb, var(--vscode-foreground) 24%, transparent);
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+
+.modelChipSelected {
+  color: var(--oa-status-info);
+  background: var(--oa-status-info-bg);
+  border-color: var(--oa-status-info-border);
+
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--oa-status-info) 18%, transparent);
+    border-color: var(--oa-status-info);
+  }
+}
+
+.modelChipCheck {
+  flex: 0 0 auto;
+}
+
+.modelChipLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modelChipMeta {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-2xs;
+  font-variant-numeric: tabular-nums;
+}
+
+.modelsEmpty {
+  padding: 20px 12px;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+  text-align: center;
+}
+
+.expandToggleRow {
+  display: flex;
+  justify-content: center;
+  padding-top: 6px;
+}
+
+.expandToggleButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 12px;
+  color: var(--vscode-descriptionForeground);
+  background: transparent;
+  border: 0;
+  border-radius: var(--oa-radius-control);
+  font-size: type.$font-size-xs;
+
+  &:hover {
+    color: var(--vscode-foreground);
+    background: var(--vscode-list-hoverBackground);
+  }
+}
+
+.modelsFooter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.manualAdd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.manualInput {
+  width: 196px;
+  height: var(--oa-control-height-sm);
+  padding: 0 10px;
+  font-size: type.$font-size-xs;
+}
+
+.footerButtons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.discoveredMeta {
+  margin-left: auto;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-2xs;
+  white-space: nowrap;
+}
+
+.providerTestList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--vscode-sideBar-border);
+}
+
+.providerTestRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.providerTestName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: type.$font-size-xs;
+}
+
+// ---------------------------------------------------------------------------
+// Plugin models panel & Model settings modal
+// ---------------------------------------------------------------------------
+
+.pluginModelList {
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--oa-space-card);
+}
+
+.pluginModelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--vscode-sideBar-border);
+
+  &:first-child {
+    border-top: 0;
+  }
+}
+
+.pluginModelName {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  span {
+    font-size: type.$font-size-base;
+  }
+
+  small {
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-2xs;
+  }
+}
+
+.modelSettingsLayout {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.modelSettingsTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.modelSettingsTab {
+  height: var(--oa-control-height-sm);
+  padding: 0 10px;
+  color: var(--vscode-descriptionForeground);
+  background: transparent;
+  border: 1px solid var(--vscode-sideBar-border);
+  border-radius: var(--oa-radius-pill);
+  font-size: type.$font-size-xs;
+
+  &:hover {
+    color: var(--vscode-foreground);
+    background: var(--vscode-list-hoverBackground);
+  }
+}
+
+.modelSettingsTabActive {
+  color: var(--oa-status-info);
+  background: var(--oa-status-info-bg);
+  border-color: var(--oa-status-info-border);
+}
+
+.modelSettingsMeta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--vscode-input-background);
+  font-size: type.$font-size-xs;
+
+  span {
+    color: var(--vscode-descriptionForeground);
+  }
+
+  code {
+    font-family: var(--oa-code-font);
+    color: var(--vscode-foreground);
+  }
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.command {
+  margin: 0;
+  padding: 10px;
+  overflow: auto;
+  color: var(--vscode-textLink-foreground);
+  background: var(--vscode-textCodeBlock-background);
+  border-radius: 4px;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+@media (max-width: 720px) {
+  .grid,
+  .modelsFieldLayout {
+    grid-template-columns: 1fr;
+  }
+
+  .modelsFieldLabel {
+    padding-top: 0;
+  }
+
+  .fullWidth {
+    grid-column: auto;
+  }
+
+  .discoveredMeta {
+    margin-left: 0;
+  }
+}

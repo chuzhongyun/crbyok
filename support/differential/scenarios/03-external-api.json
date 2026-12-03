@@ -1,0 +1,117 @@
+{
+  "description": "External OpenAI/Anthropic compatible surface for all three protocols, complete and streaming. This is the section 6 contract: same model ids, same passthrough semantics, same event ordering.",
+  "enable_external_api": true,
+  "external_api_key": "gateway-key",
+  "models": [
+    {
+      "display_name": "Chat Model",
+      "group_name": "chat",
+      "model_id": "chat-model",
+      "openai_endpoint": "/v1/chat/completions",
+      "sort_order": 0,
+      "type": "openai"
+    },
+    {
+      "display_name": "Responses Model",
+      "group_name": "responses",
+      "model_id": "responses-model",
+      "openai_endpoint": "/v1/responses",
+      "sort_order": 1,
+      "type": "openai"
+    },
+    {
+      "display_name": "Messages Model",
+      "group_name": "messages",
+      "model_id": "messages-model",
+      "sort_order": 2,
+      "type": "anthropic"
+    }
+  ],
+  "requests": [
+    {
+      "body": {
+        "messages": [
+          {
+            "content": "hi",
+            "role": "user"
+          }
+        ],
+        "model": "chat/chat-model"
+      },
+      "headers": {
+        "authorization": "Bearer gateway-key"
+      },
+      "path": "/byok/v1/chat/completions"
+    },
+    {
+      "body": {
+        "messages": [
+          {
+            "content": "hi",
+            "role": "user"
+          }
+        ],
+        "model": "chat/chat-model",
+        "stream": true
+      },
+      "headers": {
+        "authorization": "Bearer gateway-key"
+      },
+      "path": "/byok/v1/chat/completions"
+    },
+    {
+      "body": {
+        "input": "hi",
+        "model": "responses/responses-model"
+      },
+      "headers": {
+        "authorization": "Bearer gateway-key"
+      },
+      "path": "/byok/v1/responses"
+    },
+    {
+      "body": {
+        "input": "hi",
+        "model": "responses/responses-model",
+        "stream": true
+      },
+      "headers": {
+        "authorization": "Bearer gateway-key"
+      },
+      "path": "/byok/v1/responses"
+    },
+    {
+      "body": {
+        "max_tokens": 64,
+        "messages": [
+          {
+            "content": "hi",
+            "role": "user"
+          }
+        ],
+        "model": "messages/messages-model"
+      },
+      "headers": {
+        "x-api-key": "gateway-key"
+      },
+      "path": "/byok/v1/messages"
+    },
+    {
+      "body": {
+        "max_tokens": 64,
+        "messages": [
+          {
+            "content": "hi",
+            "role": "user"
+          }
+        ],
+        "model": "messages/messages-model",
+        "stream": true
+      },
+      "headers": {
+        "x-api-key": "gateway-key"
+      },
+      "path": "/byok/v1/messages"
+    }
+  ]
+}

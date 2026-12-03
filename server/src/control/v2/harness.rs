@@ -1,0 +1,93 @@
+//! Cursor harness, CA trust, self-test, and diagnostics archive endpoints.
+use axum::{extract::State, response::Response, Json};
+use control_api as api;
+
+use crate::control::{diagnostics, selftest, ControlService};
+
+use super::{
+    error::{ApiJson, ApiResult},
+    mapping,
+};
+
+pub(super) async fn status(
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::CursorHarnessStatus>> {
+    Ok(Json(mapping::harness_status(
+        service.cursor_harness().status().await?,
+        service.public_tab_outage_count(),
+    )))
+}
+
+pub(super) async fn initialize_ca(
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::CursorHarnessStatus>> {
+    Ok(Json(mapping::harness_status(
+        service.cursor_harness().initialize_ca().await?,
+        service.public_tab_outage_count(),
+    )))
+}
+
+pub(super) async fn set_enabled(
+    State(service): State<ControlService>,
+    ApiJson(input): ApiJson<api::SetCursorEnabledRequest>,
+) -> ApiResult<Json<api::CursorHarnessStatus>> {
+    Ok(Json(mapping::harness_status(
+        service.cursor_harness().set_enabled(input.enabled).await?,
+        service.public_tab_outage_count(),
+    )))
+}
+
+pub(super) async fn restart_cursor(
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::CursorHarnessStatus>> {
+    Ok(Json(mapping::harness_status(
+        service.cursor_harness().restart_cursor().await?,
+        service.public_tab_outage_count(),
+    )))
+}
+
+pub(super) async fn self_test(
+    State(service): State<ControlService>,
+    ApiJson(input): ApiJson<api::CursorSelfTestInput>,
+) -> ApiResult<Json<api::CursorSelfTestReport>> {
+    let Json(report) = selftest::run(
+        State(service),
+        Json(selftest::SelfTestInput {
+            model_id: input.model_id,
+            paid_model_test: input.paid_model_test,
+        }),
+    )
+    .await?;
+    Ok(Json(mapping::selftest_report(report)))
+}
+
+pub(super) async fn linux_ca_status(
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::LinuxCaTrustStatus>> {
+    Ok(Json(mapping::linux_ca_status(
+        service.cursor_harness().linux_ca_status().await?,
+    )))
+}
+
+pub(super) async fn install_linux_ca(
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::CursorHarnessStatus>> {
+    Ok(Json(mapping::harness_status(
+        service.cursor_harness().install_linux_ca().await?,
+        service.public_tab_outage_count(),
+    )))
+}
+
+pub(super) async fn remove_linux_ca(
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::LinuxCaTrustStatus>> {
+    Ok(Json(mapping::linux_ca_status(
+        service.cursor_harness().remove_linux_ca().await?,
+    )))
+}
+
+pub(super) async fn download_diagnostics(
+    State(service): State<ControlService>,
+) -> ApiResult<Response> {
+    Ok(diagnostics::download(State(service)).await?)
+}

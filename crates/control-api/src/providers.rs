@@ -1,0 +1,167 @@
+//! Provider-first configuration contract types.
+use std::collections::BTreeMap;
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::models::{CredentialMutation, ModelType};
+
+/// Read shape of one enabled model under a provider.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ProviderModel {
+    pub id: String,
+    pub provider_id: String,
+    pub sort_order: i64,
+    pub model_id: String,
+    pub display_name: String,
+    pub tooltip_data: String,
+    pub hidden: bool,
+    pub reasoning_effort: Option<String>,
+    pub context_window_tokens: Option<u64>,
+    pub max_completion_tokens: Option<u64>,
+    pub anthropic_max_tokens: Option<u64>,
+    pub anthropic_thinking_effort: Option<String>,
+    pub thinking_budget_tokens: Option<u64>,
+    pub created_at_ms: i64,
+    pub updated_at_ms: i64,
+}
+
+/// Write shape for enabling one model under a provider.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ProviderModelInput {
+    pub model_id: String,
+    #[serde(default)]
+    pub display_name: Option<String>,
+    #[serde(default)]
+    pub tooltip_data: String,
+    #[serde(default)]
+    pub hidden: bool,
+    #[serde(default)]
+    pub reasoning_effort: Option<String>,
+    #[serde(default)]
+    pub context_window_tokens: Option<u64>,
+    #[serde(default)]
+    pub max_completion_tokens: Option<u64>,
+    #[serde(default)]
+    pub anthropic_max_tokens: Option<u64>,
+    #[serde(default)]
+    pub anthropic_thinking_effort: Option<String>,
+    #[serde(default)]
+    pub thinking_budget_tokens: Option<u64>,
+}
+
+/// Write shape for editing overrides on one enabled provider model.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ProviderModelUpdateInput {
+    pub display_name: String,
+    #[serde(default)]
+    pub tooltip_data: String,
+    #[serde(default)]
+    pub hidden: bool,
+    #[serde(default)]
+    pub reasoning_effort: Option<String>,
+    #[serde(default)]
+    pub context_window_tokens: Option<u64>,
+    #[serde(default)]
+    pub max_completion_tokens: Option<u64>,
+    #[serde(default)]
+    pub anthropic_max_tokens: Option<u64>,
+    #[serde(default)]
+    pub anthropic_thinking_effort: Option<String>,
+    #[serde(default)]
+    pub thinking_budget_tokens: Option<u64>,
+}
+
+/// Read shape of a configured provider and its enabled models.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Provider {
+    pub id: String,
+    pub sort_order: i64,
+    pub name: String,
+    pub icon: String,
+    pub enabled: bool,
+    #[serde(rename = "type")]
+    pub model_type: ModelType,
+    pub base_url: String,
+    pub use_full_url: bool,
+    pub has_secret: bool,
+    pub openai_endpoint: String,
+    pub openai_extra_params_enabled: bool,
+    pub openai_extra_params: BTreeMap<String, Value>,
+    pub custom_headers_enabled: bool,
+    pub custom_headers: BTreeMap<String, String>,
+    pub anthropic_extra_params_enabled: bool,
+    pub anthropic_extra_params: BTreeMap<String, Value>,
+    pub discovered_models: Vec<String>,
+    pub discovered_at_ms: Option<i64>,
+    pub models: Vec<ProviderModel>,
+    pub created_at_ms: i64,
+    pub updated_at_ms: i64,
+}
+
+/// Write shape for creating or updating a provider.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ProviderInput {
+    #[serde(default)]
+    pub sort_order: i64,
+    pub name: String,
+    #[serde(default)]
+    pub icon: String,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(rename = "type")]
+    pub model_type: ModelType,
+    pub base_url: String,
+    #[serde(default)]
+    pub use_full_url: bool,
+    #[serde(default)]
+    pub credential: CredentialMutation,
+    #[serde(default)]
+    pub openai_endpoint: String,
+    #[serde(default)]
+    pub openai_extra_params_enabled: bool,
+    #[serde(default)]
+    pub openai_extra_params: BTreeMap<String, Value>,
+    #[serde(default)]
+    pub custom_headers_enabled: bool,
+    #[serde(default)]
+    pub custom_headers: BTreeMap<String, String>,
+    #[serde(default)]
+    pub anthropic_extra_params_enabled: bool,
+    #[serde(default)]
+    pub anthropic_extra_params: BTreeMap<String, Value>,
+    #[serde(default)]
+    pub discovered_models: Vec<String>,
+    #[serde(default)]
+    pub models: Vec<ProviderModelInput>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+/// Provider list together with the revision it was read at.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ProviderList {
+    pub revision: String,
+    pub items: Vec<Provider>,
+}
+
+/// Body of `PUT /providers/{provider_id}/models`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SyncProviderModelsRequest {
+    pub models: Vec<ProviderModelInput>,
+}
+
+/// Body of `POST /providers/favicon`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct FetchFaviconRequest {
+    pub base_url: String,
+}
+
+/// Response of `POST /providers/favicon`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct FetchFaviconResponse {
+    pub icon: String,
+}

@@ -1,0 +1,294 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST_TOOLCHAIN: "1.98.1"
+
+jobs:
+  rust:
+    name: Rust (Linux)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # The workspace includes apps/desktop/src-tauri, so even `cargo check`
+      # needs the same system libraries the release workflow installs.
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Run tests
+        run: cargo test --workspace --all-targets --locked
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Install dependencies
+        working-directory: apps/desktop
+        run: npm ci
+
+      - name: Check types, unit tests, and production build
+        working-directory: apps/desktop
+        run: npm run check
+
+  frontend-e2e:
+    name: Frontend E2E
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+
+      - name: Install dependencies
+        working-directory: apps/desktop
+        run: npm ci
+
+      # The suite starts the real development server against a temporary data
+      # root and drives the production frontend in Chromium.
+      - name: Install Chromium
+        working-directory: apps/desktop
+        run: npx playwright install --with-deps chromium
+
+      - name: Run browser end-to-end tests
+        working-directory: apps/desktop
+        run: npm run e2e
+
+      - name: Upload failure traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: apps/desktop/test-results
+
+  control-contract:
+    name: Control contract
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+
+      # Fails when the committed OpenAPI document or TypeScript client is
+      # stale relative to crates/control-api.
+      - name: Fail on a generated contract diff
+        run: cargo run --locked --quiet -p control-api --bin control-api-generate -- --check
+
+  supply-chain:
+    name: Supply chain & release scripts
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Scan tracked files for private keys and signing secrets
+        run: node .github/scripts/check-secrets.mjs
+
+      - name: Test CI and release helper scripts
+        run: |
+          node --test .github/scripts/check-secrets.test.mjs
+          node --test .github/scripts/verify-release-assets.test.mjs
+          node --test .github/scripts/generate-portable-update.test.mjs
+
+      - name: Verify npm CycloneDX SBOM generation
+        working-directory: apps/desktop
+        run: |
+          npm ci
+          npm sbom --sbom-format cyclonedx --omit dev > /dev/null
+
+      - name: Audit Rust dependencies with cargo-deny
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          arguments: --all-features check advisories licenses bans sources
+
+  sdk-smoke:
+    name: External API SDK smoke
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+
+      # Only the server package is built: this job never needs webkit2gtk.
+      - name: Build the development server
+        run: cargo build --locked --package crbyok-server --bin crbyok-server
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: support/sdk-smoke/requirements.txt
+
+      - name: Install official SDKs
+        run: pip install -r support/sdk-smoke/requirements.txt
+
+      - name: Run SDK smoke test
+        run: python support/sdk-smoke/run_sdk_smoke.py --server target/debug/crbyok-server
+
+  differential:
+    name: Differential replay
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+
+      - name: Build the development server
+        run: cargo build --locked --package crbyok-server --bin crbyok-server
+
+      # Compares the committed v1.0.5 oracle recording against this checkout,
+      # so a behavior change that is not listed in allowed_differences.json
+      # fails the build.
+      - name: Re-record this checkout and compare with the v1 oracle
+        run: |
+          python3 support/differential/run_differential.py --record candidate target/debug/crbyok-server
+          python3 support/differential/run_differential.py --compare v1-oracle candidate
+
+  protocol-tools:
+    name: Protocol tools
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.25.8"
+          cache-dependency-path: |
+            support/cursor-protocol-extractor/go.sum
+            support/cursor-capture/go.sum
+
+      - uses: arduino/setup-protoc@v3
+        with:
+          version: "35.1"
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install protoc-gen-go
+        run: |
+          mkdir -p "${RUNNER_TEMP}/go-bin"
+          GOBIN="${RUNNER_TEMP}/go-bin" go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11
+          echo "${RUNNER_TEMP}/go-bin" >> "${GITHUB_PATH}"
+          "${RUNNER_TEMP}/go-bin/protoc-gen-go" --version
+          protoc --version
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: "2.9.6"
+
+      - name: Test protocol extractor
+        working-directory: support/cursor-protocol-extractor
+        run: go test ./extractor
+
+      - name: Generate Go protocol bindings
+        working-directory: support/cursor-protocol-extractor
+        run: bash scripts/generate.sh
+
+      - name: Test capture tool
+        working-directory: support/cursor-capture
+        run: go test ./...
+
+      - name: Test Antigravity plugin
+        working-directory: server/plugins/build-in/antigravity-auth
+        run: deno test
+
+      - name: Test Codex plugin
+        working-directory: server/plugins/build-in/codex-auth
+        run: deno test
+
+      - name: Test Grok plugin
+        working-directory: server/plugins/build-in/grok-auth
+        run: deno test
+
+  desktop-rust:
+    name: Desktop Rust (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - windows-latest
+          - macos-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+
+      - name: Run platform Clippy
+        run: cargo clippy --locked --package crbyok-desktop --all-targets -- -D warnings
