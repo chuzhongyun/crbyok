@@ -38,6 +38,22 @@
 - **可视化统计、分层自检与存储管理**：内置调用统计与 Token/缓存分析图表；支持覆盖本地证书、代理、供应商模型与插件模型的一键自检与脱敏诊断导出；提供独立存储管理页，支持磁盘配额、自动清理、置顶对话保护、Markdown 导出及不含密钥的便携归档迁移。
 - **清爽的桌面交互**：重新整理的三段式侧边栏、深浅主题自适应，以及清晰区分重要公告与推广信息的通知卡片。
 
+## 下载安装
+
+当前最新版本：**`v2.0.0`**（也可前往 [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest) 查看全部文件与 [`SHA256SUMS.txt`](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.0/SHA256SUMS.txt) 校验和）。
+
+| 平台 | 架构 / 发行版 | 安装包 | 下载链接 |
+| --- | --- | --- | --- |
+| **macOS** | Apple Silicon（M1/M2/M3/M4） | `.tar.gz` | [crbyok-2.0.0-macos-arm64.tar.gz](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.0/crbyok-2.0.0-macos-arm64.tar.gz) |
+| **macOS** | Intel（x64） | `.tar.gz` | [crbyok-2.0.0-macos-amd64.tar.gz](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.0/crbyok-2.0.0-macos-amd64.tar.gz) |
+| **Windows** | x64（推荐） | 安装向导（`.exe`） | [CR.BYOK_2.0.0_x64-setup.exe](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.0/CR.BYOK_2.0.0_x64-setup.exe) |
+| **Windows** | x64（便携版） | 免安装压缩包（`.zip`） | [crbyok-2.0.0-windows-amd64.zip](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.0/crbyok-2.0.0-windows-amd64.zip) |
+| **Linux** | x64 通用 | `.AppImage` | [CR.BYOK_2.0.0_amd64.AppImage](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.0/CR.BYOK_2.0.0_amd64.AppImage) |
+| **Linux** | Debian / Ubuntu（x64） | `.deb` | [CR.BYOK_2.0.0_amd64.deb](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.0/CR.BYOK_2.0.0_amd64.deb) |
+| **Linux** | Fedora / RHEL（x64） | `.rpm` | [CR.BYOK-2.0.0-1.x86_64.rpm](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.0/CR.BYOK-2.0.0-1.x86_64.rpm) |
+
+> macOS 下载后解压并将 `CR BYOK.app` 移至「应用程序」目录即可运行。
+
 ## 快速开始
 
 1. 从 [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest) 下载适合你系统的安装包并启动 **CR BYOK**。

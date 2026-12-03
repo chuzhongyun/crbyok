@@ -38,6 +38,22 @@ Currently tested and compatible with Grok Build / Cursor **`3.27.0` – `3.32.25
 - **Usage insights, self-test & storage management:** Track token usage and cache hit rates; run layered diagnostics across the local CA, proxy, provider models, and plugin models with sanitized diagnostic export; manage disk quotas, auto-cleanup, pinned conversations, Markdown export, and secret-free portable archive backups.
 - **Refined desktop experience:** Clean three-section sidebar navigation, adaptive light/dark themes, and clear distinction between announcements and promotions.
 
+## Download
+
+Latest release: **`v2.0.0`** (see [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest) for all assets and [`SHA256SUMS.txt`](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.0/SHA256SUMS.txt)).
+
+| Platform | Architecture / Distro | Format | Download |
+| --- | --- | --- | --- |
+| **macOS** | Apple Silicon (M1–M4) | `.tar.gz` | [crbyok-2.0.0-macos-arm64.tar.gz](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.0/crbyok-2.0.0-macos-arm64.tar.gz) |
+| **macOS** | Intel (x64) | `.tar.gz` | [crbyok-2.0.0-macos-amd64.tar.gz](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.0/crbyok-2.0.0-macos-amd64.tar.gz) |
+| **Windows** | x64 (Recommended) | Installer (`.exe`) | [CR.BYOK_2.0.0_x64-setup.exe](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.0/CR.BYOK_2.0.0_x64-setup.exe) |
+| **Windows** | x64 (Portable) | Archive (`.zip`) | [crbyok-2.0.0-windows-amd64.zip](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.0/crbyok-2.0.0-windows-amd64.zip) |
+| **Linux** | x64 Universal | `.AppImage` | [CR.BYOK_2.0.0_amd64.AppImage](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.0/CR.BYOK_2.0.0_amd64.AppImage) |
+| **Linux** | Debian / Ubuntu (x64) | `.deb` | [CR.BYOK_2.0.0_amd64.deb](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.0/CR.BYOK_2.0.0_amd64.deb) |
+| **Linux** | Fedora / RHEL (x64) | `.rpm` | [CR.BYOK-2.0.0-1.x86_64.rpm](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.0/CR.BYOK-2.0.0-1.x86_64.rpm) |
+
+> On macOS, extract the archive and move `CR BYOK.app` into `/Applications`.
+
 ## Quick Start
 
 1. Download the latest release for your OS from [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest) and launch **CR BYOK**.

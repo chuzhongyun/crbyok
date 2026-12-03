@@ -200,20 +200,31 @@ jobs:
             throw "Windows updater archive signature was not generated"
           }
 
-      - name: Package legacy macOS updater asset
+      - name: Package macOS DMG and legacy updater asset
         if: contains(matrix.platform, 'macos')
         shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
+          set -euo pipefail
           mkdir -p legacy-update
-          archive=$(find "target/${{ matrix.target }}/release/bundle/macos" -maxdepth 1 -name '*.app.tar.gz' -print -quit)
+          bundle_dir="target/${{ matrix.target }}/release/bundle/macos"
+          app=$(find "${bundle_dir}" -maxdepth 1 -name '*.app' -print -quit)
+          archive=$(find "${bundle_dir}" -maxdepth 1 -name '*.app.tar.gz' -print -quit)
+          test -d "${app}"
           test -n "${archive}"
           legacy_platform=macos-arm64
           if [[ "${{ matrix.platform }}" = "macos-x86_64" ]]; then
             legacy_platform=macos-amd64
           fi
           cp "${archive}" "legacy-update/crbyok-${VERSION}-${legacy_platform}.tar.gz"
+          stage=$(mktemp -d)
+          trap 'rm -rf "${stage}"' EXIT
+          cp -R "${app}" "${stage}/"
+          ln -s /Applications "${stage}/Applications"
+          dmg="legacy-update/crbyok-${VERSION}-${legacy_platform}.dmg"
+          hdiutil create -volname "CR BYOK" -srcfolder "${stage}" -size 160m -ov -format UDZO "${dmg}"
+          test -f "${dmg}"
 
       - uses: actions/upload-artifact@v4
         with:
