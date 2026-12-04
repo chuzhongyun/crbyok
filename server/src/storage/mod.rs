@@ -30,7 +30,7 @@ pub(crate) use cursor_traces::BufferedCursorTraceChunk;
 pub(crate) use diskspace::{available_bytes, total_bytes};
 pub use export::{
     validate_archive_entry_path, ArchiveImportReport, ArchiveManifest, ArchiveManifestFile,
-    PORTABLE_ARCHIVE_FORMAT_VERSION,
+    PluginModelStateRecord, PORTABLE_ARCHIVE_FORMAT_VERSION,
 };
 pub use jobs::{IntegrityReport, StorageAuditEvent, StorageJob, StorageJobKind, StorageJobStatus};
 pub use leases::*;

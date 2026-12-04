@@ -169,6 +169,10 @@ pub fn schemas() -> Vec<Dto> {
             schema: dto::<overview::OverviewTokenUsageBucket>,
         },
         Dto {
+            name: "OverviewObservedModel",
+            schema: dto::<overview::OverviewObservedModel>,
+        },
+        Dto {
             name: "Overview",
             schema: dto::<overview::Overview>,
         },

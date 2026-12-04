@@ -26,6 +26,7 @@ export const EMPTY_OVERVIEW: Overview = {
   },
   token_usage_granularity: "day",
   token_usage_series: [],
+  observed_models: [],
 };
 
 export function useOverview(filter?: OverviewFilter) {

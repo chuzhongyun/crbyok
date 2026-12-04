@@ -3,6 +3,7 @@ import type { CallRequest, CallResponseChunk, CallSummary, CursorTraceDetail } f
 import { Button } from "../../ui/Button";
 import { JsonEditor } from "../../ui/JsonEditor";
 import { Tabs, type TabItem } from "../../ui/Tabs";
+import { callRouteLabel } from "./CallTable";
 import styles from "./CallDetails.module.scss";
 
 const show = (value: string | number | null | undefined) => value ?? "-";
@@ -75,7 +76,7 @@ export function CallDetails({
   const fields: Array<[string, string | number]> = [
     ["Call ID", call.call_id],
     [t("调用类型"), call.call_kind === "cursor_official" ? t("Cursor 官方") : "LLM"],
-    [t("路由"), call.route === "cursor_official" ? t("Cursor 官方") : "BYOK"],
+    [t("路由"), callRouteLabel(call)],
     ["Run ID", call.run_id],
     ["Conversation ID", call.conversation_id],
     [t("上游调用序号"), call.provider_call_index],

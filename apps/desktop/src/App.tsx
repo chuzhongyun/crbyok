@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { HashRouter, useLocation } from "react-router-dom";
 import { ErrorBoundary } from "./app/ErrorBoundary";
 import { mark } from "./app/performance";
+import { useUpdateMode } from "./app/preferences";
 import { updateStore } from "./app/updateStore";
 import { AppRoutes } from "./routes";
 import { ConnectionGate } from "./shell/ConnectionGate";
@@ -38,18 +39,26 @@ function ShellBoundary() {
 
 function AppMessages() {
   const lastAutomaticUpdateCheckAt = useRef(0);
+  const updateMode = useUpdateMode();
   const showMessage = useMessage();
 
   useEffect(() => {
+    if (updateMode !== "auto") return;
     let disposed = false;
     const checkAutomatically = () => {
       const now = Date.now();
       if (now - lastAutomaticUpdateCheckAt.current < AUTO_UPDATE_CHECK_INTERVAL_MS) return;
       lastAutomaticUpdateCheckAt.current = now;
       const previousVersion = updateStore.getSnapshot().availableVersion;
-      void updateStore.check().then((version) => {
+      void updateStore.check({ autoDownload: true }).then((version) => {
         if (disposed || !version || version === previousVersion) return;
-        showMessage(t("发现新版本 {version}，可在设置中安装", { version }), { duration: 6_000 });
+        const downloaded = updateStore.getSnapshot().downloadedVersion === version;
+        showMessage(
+          downloaded
+            ? t("新版本 {version} 已下载，可重启安装", { version })
+            : t("发现新版本 {version}，可在设置中安装", { version }),
+          { duration: 6_000 },
+        );
       }).catch(() => {
         if (!disposed) lastAutomaticUpdateCheckAt.current = 0;
         // Automatic checks are best-effort; manual checks in Settings report errors.
@@ -71,7 +80,7 @@ function AppMessages() {
       document.removeEventListener("visibilitychange", checkWhenVisible);
       window.clearInterval(timer);
     };
-  }, [showMessage]);
+  }, [showMessage, updateMode]);
 
   return <MessageProvider />;
 }

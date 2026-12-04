@@ -238,3 +238,8 @@
   color: var(--oa-status-danger);
   font-size: type.$font-size-xs;
 }
+
+.accountBlur {
+  filter: blur(4px);
+  user-select: none;
+}

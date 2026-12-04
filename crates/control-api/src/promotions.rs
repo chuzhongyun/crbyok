@@ -1,13 +1,13 @@
-//! Promotion / advertisement slot DTOs.
+//! Announcement and promotion slot DTOs.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum AdKind {
+pub enum AnnouncementDisplay {
     #[default]
-    Promotion,
-    Announcement,
+    Card,
+    Modal,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -22,9 +22,10 @@ pub enum AdActionType {
     OpenBrowser,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AdTarget {
+    #[serde(default)]
     pub title: String,
     #[serde(default)]
     pub description: String,
@@ -61,8 +62,8 @@ pub struct AdContent {
     pub image_url: String,
     #[serde(default)]
     pub details: Vec<AdDetail>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub button: Option<AdButton>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub buttons: Vec<AdButton>,
 }
 
 fn default_dismissible() -> bool {
@@ -71,10 +72,26 @@ fn default_dismissible() -> bool {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+pub struct AnnouncementSlot {
+    pub id: String,
+    pub enabled: bool,
+    #[serde(default)]
+    pub display: AnnouncementDisplay,
+    #[serde(default)]
+    pub keep_in_sidebar: bool,
+    #[serde(default)]
+    pub priority: i32,
+    #[serde(default = "default_dismissible")]
+    pub dismissible: bool,
+    #[serde(default)]
+    pub target: AdTarget,
+    pub content: AdContent,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct AdSlot {
     pub id: String,
-    #[serde(default)]
-    pub kind: AdKind,
     pub enabled: bool,
     pub placement: AdPlacement,
     #[serde(default)]
@@ -87,7 +104,8 @@ pub struct AdSlot {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AdRuntime {
-    pub slots: Vec<AdSlot>,
+    pub announcements: Vec<AnnouncementSlot>,
+    pub promotions: Vec<AdSlot>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

@@ -38,7 +38,7 @@ pub(super) async fn list(
         cursor: cursor
             .as_ref()
             .map(|cursor| (cursor.created_at_ms, cursor.id.clone())),
-        model_id: query.model_id,
+        model_hash: query.model_hash,
         status: query.status,
         from_ms: query.from_ms,
         to_ms: query.to_ms,
@@ -49,7 +49,12 @@ pub(super) async fn list(
 
     let mut items = provider
         .into_iter()
-        .map(|call| mapping::call_summary(service::call_route(&call.run_id), &call))
+        .map(|call| {
+            mapping::call_summary(
+                service::call_route(&call.run_id, &call.provider_type),
+                &call,
+            )
+        })
         .collect::<Vec<_>>();
     items.extend(
         official
@@ -121,7 +126,7 @@ pub(super) async fn trace(
 async fn call_summary(service: &ControlService, call_id: &str) -> ApiResult<CallSummary> {
     if let Some(call) = service.store().llm_call(call_id).await? {
         return Ok(mapping::call_summary(
-            service::call_route(&call.run_id),
+            service::call_route(&call.run_id, &call.provider_type),
             &call,
         ));
     }

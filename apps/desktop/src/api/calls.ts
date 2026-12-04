@@ -26,7 +26,7 @@ export function useCalls(filters: CallListFilters) {
         {
           limit: PAGE_SIZE,
           cursor: pageParam,
-          model_id: filters.model_id || null,
+          model_hash: filters.model_hash || null,
           status: filters.status || null,
           from_ms: filters.from_ms ?? null,
           to_ms: filters.to_ms ?? null,

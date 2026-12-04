@@ -210,13 +210,13 @@ pub async fn fetch_catalog(
         .await?
         .timeout(FETCH_TIMEOUT)
         .build()?;
-    let installed_map: HashMap<String, String> = registry
-        .installed_manifests()
-        .into_iter()
-        .map(|info| (info.manifest.id, info.manifest.version))
+    let installed_infos = registry.installed_manifests();
+    let installed_map: HashMap<String, String> = installed_infos
+        .iter()
+        .map(|info| (info.manifest.id.clone(), info.manifest.version.clone()))
         .collect();
 
-    fetch_catalog_with_client(
+    let mut catalog = fetch_catalog_with_client(
         &client,
         &settings.custom_registry_urls,
         settings
@@ -226,7 +226,19 @@ pub async fn fetch_catalog(
         &installed_map,
         &DEFAULT_NPM_REGISTRIES,
     )
-    .await
+    .await?;
+
+    let existing_ids: std::collections::HashSet<String> =
+        catalog.items.iter().map(|item| item.id.clone()).collect();
+    let direct_items = check_direct_installed_updates(
+        &client,
+        &installed_infos,
+        &existing_ids,
+        &DEFAULT_NPM_REGISTRIES,
+    )
+    .await;
+    catalog.items.extend(direct_items);
+    Ok(catalog)
 }
 
 async fn fetch_catalog_with_client(
@@ -349,6 +361,7 @@ async fn fetch_community_registry(
     }
     let body: CommunityRegistryResponse = response.json().await?;
     let mut items = Vec::new();
+    let mut cached_dist_index: Option<Option<CommunityDistIndex>> = None;
     for entry in body.plugins {
         if entry.kind.as_deref() == Some("middleware")
             || entry.providers.is_empty()
@@ -358,12 +371,26 @@ async fn fetch_community_registry(
         }
         let id = community_plugin_id(&entry.package);
         let installed_version = installed_versions.get(&id).cloned();
-        // Only query npm latest for already-installed community plugins so browsing stays instant.
+        // Query npm latest (with dist/index.json fallback) for installed community plugins.
         let latest_version = if installed_version.is_some() {
-            fetch_npm_latest(client, &entry.package, npm_registries)
-                .await
-                .ok()
-                .map(|meta| meta.version)
+            match fetch_npm_latest(client, &entry.package, npm_registries).await {
+                Ok(meta) => Some(meta.version),
+                Err(_) => {
+                    if cached_dist_index.is_none() {
+                        let loaded = match community_dist_base(Some(url)) {
+                            Some(dist_base) => {
+                                fetch_community_dist_index(client, &dist_base).await.ok()
+                            }
+                            None => None,
+                        };
+                        cached_dist_index = Some(loaded);
+                    }
+                    cached_dist_index
+                        .as_ref()
+                        .and_then(|opt| opt.as_ref())
+                        .and_then(|idx| dist_index_latest_version(idx, &entry.package))
+                }
+            }
         } else {
             None
         };
@@ -783,7 +810,15 @@ async fn install_from_github(
     let install_result = (|| -> Result<InstallRemotePluginResult> {
         extract_tgz_safely(&bytes, &staging)?;
         let search_root = resolve_github_staging_root(&staging, spec.subpath.as_deref())?;
-        let origin = format!("github:{}/{}", spec.owner, spec.repo);
+        let mut origin = format!("github:{}/{}", spec.owner, spec.repo);
+        if spec.git_ref != "HEAD" {
+            origin.push('#');
+            origin.push_str(&spec.git_ref);
+        }
+        if let Some(sub) = &spec.subpath {
+            origin.push('/');
+            origin.push_str(sub);
+        }
         commit_auto_detected_plugin(
             installed_root,
             &search_root,
@@ -1140,11 +1175,10 @@ fn community_dist_base(registry_url: Option<&str>) -> Option<String> {
     Some(DEFAULT_COMMUNITY_DIST_BASE.to_owned())
 }
 
-async fn fetch_community_dist_latest(
+async fn fetch_community_dist_index(
     client: &reqwest::Client,
     dist_base: &str,
-    package_name: &str,
-) -> Result<NpmLatestMetadata> {
+) -> Result<CommunityDistIndex> {
     let index_url = format!("{}/index.json", dist_base.trim_end_matches('/'));
     let response = client
         .get(&index_url)
@@ -1158,7 +1192,23 @@ async fn fetch_community_dist_latest(
             response.status()
         )));
     }
-    let index = response.json::<CommunityDistIndex>().await?;
+    Ok(response.json::<CommunityDistIndex>().await?)
+}
+
+fn dist_index_latest_version(index: &CommunityDistIndex, package_name: &str) -> Option<String> {
+    let pkg = index.packages.get(package_name)?;
+    pkg.latest
+        .as_deref()
+        .or_else(|| pkg.versions.keys().next().map(String::as_str))
+        .map(str::to_owned)
+}
+
+async fn fetch_community_dist_latest(
+    client: &reqwest::Client,
+    dist_base: &str,
+    package_name: &str,
+) -> Result<NpmLatestMetadata> {
+    let index = fetch_community_dist_index(client, dist_base).await?;
     let pkg = index.packages.get(package_name).ok_or_else(|| {
         Error::Provider(format!(
             "package '{package_name}' not found in community dist index"
@@ -1191,6 +1241,121 @@ async fn fetch_community_dist_latest(
             integrity: entry.integrity.clone(),
         },
     })
+}
+
+async fn fetch_github_manifest_version(
+    client: &reqwest::Client,
+    spec: &GithubSpec,
+    kind: PluginKind,
+) -> Option<String> {
+    let file_name = match kind {
+        PluginKind::Native => "plugin.json",
+        PluginKind::Opencode => "package.json",
+    };
+    let subpath = spec
+        .subpath
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| format!("{}/", s.trim_matches('/')))
+        .unwrap_or_default();
+    let url = format!(
+        "https://raw.githubusercontent.com/{}/{}/{}/{}{}",
+        spec.owner, spec.repo, spec.git_ref, subpath, file_name
+    );
+    let response = client
+        .get(&url)
+        .header(reqwest::header::ACCEPT, "application/json")
+        .header(reqwest::header::USER_AGENT, "CR-BYOK")
+        .send()
+        .await
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    let body: serde_json::Value = response.json().await.ok()?;
+    body.get("version")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(str::to_owned)
+}
+
+async fn check_direct_installed_updates(
+    client: &reqwest::Client,
+    installed_infos: &[super::catalog::StaticPluginInfo],
+    existing_ids: &std::collections::HashSet<String>,
+    npm_registries: &[&str],
+) -> Vec<RemotePluginItem> {
+    let mut items = Vec::new();
+    for info in installed_infos {
+        if existing_ids.contains(&info.manifest.id) {
+            continue;
+        }
+        let Some(meta) = PluginSourceMeta::read(&info.directory) else {
+            continue;
+        };
+
+        let github_origin = meta
+            .registry_url
+            .as_deref()
+            .filter(|url| parse_github_spec(url).is_some())
+            .map(str::to_owned);
+
+        let (latest_version, package_name, download_url, registry_url) =
+            if let Some(origin) = github_origin {
+                let spec = parse_github_spec(&origin).unwrap();
+                let latest = fetch_github_manifest_version(client, &spec, info.kind).await;
+                (latest, None, Some(origin.clone()), origin)
+            } else if let Some(pkg) = meta
+                .package_name
+                .as_deref()
+                .map(str::trim)
+                .filter(|v| !v.is_empty())
+            {
+                let latest = fetch_npm_latest(client, pkg, npm_registries)
+                    .await
+                    .ok()
+                    .map(|m| m.version);
+                (
+                    latest,
+                    Some(pkg.to_owned()),
+                    None,
+                    meta.registry_url.clone().unwrap_or_default(),
+                )
+            } else {
+                continue;
+            };
+
+        let Some(latest) = latest_version else {
+            continue;
+        };
+        if !version_greater(&latest, &info.manifest.version) {
+            continue;
+        }
+        items.push(RemotePluginItem {
+            id: info.manifest.id.clone(),
+            name: meta
+                .display_name
+                .unwrap_or_else(|| info.manifest.name.clone()),
+            source: info.source,
+            kind: info.kind,
+            version: Some(latest),
+            installed_version: Some(info.manifest.version.clone()),
+            status: RemotePluginInstallStatus::UpdateAvailable,
+            summary_zh: None,
+            summary_en: None,
+            author: info.manifest.author.clone(),
+            icon_url: meta.icon_url,
+            providers: Vec::new(),
+            package_name,
+            download_url,
+            sha256: None,
+            min_app_version: info.manifest.min_app_version.clone(),
+            registry_url,
+        });
+    }
+    items
 }
 
 fn verify_npm_integrity(bytes: &[u8], dist: &NpmDist) -> Result<()> {
@@ -1835,5 +2000,121 @@ mod tests {
         assert!(installed_root
             .join("community.local-demo-plugin/index.mjs")
             .is_file());
+    }
+
+    #[tokio::test]
+    async fn detects_updates_via_dist_fallback_and_direct_npm_metadata() {
+        let app = Router::new()
+            .route(
+                "/main/registry.json",
+                get(|| async {
+                    axum::Json(serde_json::json!({
+                        "plugins": [{
+                            "package": "@demo/dist-only",
+                            "name": "Dist Only",
+                            "providers": ["demo"]
+                        }]
+                    }))
+                }),
+            )
+            .route(
+                "/dist/index.json",
+                get(|| async {
+                    axum::Json(serde_json::json!({
+                        "packages": {
+                            "@demo/dist-only": {
+                                "latest": "1.2.0",
+                                "versions": {
+                                    "1.2.0": { "file": "dist-only-1.2.0.tgz" }
+                                }
+                            }
+                        }
+                    }))
+                }),
+            )
+            .route(
+                "/npm/direct-npm-plugin/latest",
+                get(|| async {
+                    axum::Json(serde_json::json!({
+                        "version": "2.0.0",
+                        "dist": { "tarball": "https://example.com/direct-2.0.0.tgz" }
+                    }))
+                }),
+            );
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let client = reqwest::Client::new();
+
+        // 1. Community plugin falls back to dist/index.json when npm registries are unavailable.
+        let mut installed = HashMap::new();
+        installed.insert(community_plugin_id("@demo/dist-only"), "1.0.0".to_owned());
+        let catalog = fetch_catalog_with_client(
+            &client,
+            &[],
+            Some(&format!("http://{addr}/main/registry.json")),
+            &installed,
+            &[],
+        )
+        .await
+        .unwrap();
+        let dist_item = catalog
+            .items
+            .iter()
+            .find(|item| item.package_name.as_deref() == Some("@demo/dist-only"))
+            .unwrap();
+        assert_eq!(dist_item.version.as_deref(), Some("1.2.0"));
+        assert_eq!(dist_item.status, RemotePluginInstallStatus::UpdateAvailable);
+
+        // 2. Direct-installed npm plugin outside community registry is checked via npm.
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("community.direct-npm-plugin");
+        fs::create_dir_all(&dir).unwrap();
+        PluginSourceMeta {
+            source: PluginSourceKind::Community,
+            kind: PluginKind::Opencode,
+            package_name: Some("direct-npm-plugin".to_owned()),
+            display_name: Some("Direct NPM".to_owned()),
+            registry_url: None,
+            icon_url: None,
+        }
+        .write(&dir)
+        .unwrap();
+        let info = super::super::catalog::StaticPluginInfo {
+            directory: dir,
+            manifest: PluginManifest {
+                api_version: super::super::manifest::PLUGIN_API_VERSION,
+                id: "community.direct-npm-plugin".to_owned(),
+                name: "Direct NPM".to_owned(),
+                version: "1.0.0".to_owned(),
+                author: None,
+                min_app_version: None,
+                icon: String::new(),
+                entry: "index.mjs".to_owned(),
+                permissions: Default::default(),
+            },
+            icon: String::new(),
+            kind: PluginKind::Opencode,
+            source: PluginSourceKind::Community,
+            can_uninstall: true,
+        };
+        let npm_base = format!("http://{addr}/npm");
+        let direct_updates = check_direct_installed_updates(
+            &client,
+            &[info],
+            &std::collections::HashSet::new(),
+            &[npm_base.as_str()],
+        )
+        .await;
+        assert_eq!(direct_updates.len(), 1);
+        assert_eq!(direct_updates[0].id, "community.direct-npm-plugin");
+        assert_eq!(direct_updates[0].version.as_deref(), Some("2.0.0"));
+        assert_eq!(
+            direct_updates[0].status,
+            RemotePluginInstallStatus::UpdateAvailable
+        );
+
+        server.abort();
     }
 }

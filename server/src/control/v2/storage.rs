@@ -256,7 +256,31 @@ pub(super) async fn reset_runtime(
 }
 
 pub(super) async fn export_archive(State(service): State<ControlService>) -> ApiResult<Response> {
-    let bytes = service.store().export_portable_archive().await?;
+    let plugin_model_states = service
+        .plugin_registry()
+        .plugins()
+        .await
+        .into_iter()
+        .flat_map(|plugin| {
+            let plugin_id = plugin.id;
+            plugin.providers.into_iter().flat_map(move |provider| {
+                let plugin_id = plugin_id.clone();
+                let provider_id = provider.id;
+                provider.models.into_iter().map(move |model| {
+                    crate::storage::PluginModelStateRecord {
+                        plugin_id: plugin_id.clone(),
+                        provider_id: provider_id.clone(),
+                        model_id: model.model_id,
+                        enabled: model.enabled,
+                    }
+                })
+            })
+        })
+        .collect::<Vec<_>>();
+    let bytes = service
+        .store()
+        .export_portable_archive_with_plugins(&plugin_model_states)
+        .await?;
     Ok(Response::builder()
         .header(header::CONTENT_TYPE, "application/zip")
         .header(
@@ -282,10 +306,33 @@ pub(super) async fn import_archive(
     let bytes = to_bytes(body, MAX_ARCHIVE_UPLOAD_BYTES)
         .await
         .map_err(|error| ApiError::invalid(format!("archive upload failed: {error}")))?;
-    let report = service
+    let mut report = service
         .store()
         .import_portable_archive(&bytes, query.overwrite)
         .await?;
+    if !report.plugin_model_states.is_empty() {
+        let mut skipped_plugin_models = 0usize;
+        for state in &report.plugin_model_states {
+            if service
+                .plugin_registry()
+                .set_model_enabled(
+                    &state.plugin_id,
+                    &state.provider_id,
+                    &state.model_id,
+                    state.enabled,
+                )
+                .await
+                .is_err()
+            {
+                skipped_plugin_models += 1;
+            }
+        }
+        if skipped_plugin_models > 0 {
+            report.warnings.push(format!(
+                "{skipped_plugin_models} plugin model state(s) could not be applied because the corresponding plugin or model catalog is not installed yet"
+            ));
+        }
+    }
     Ok(Json(api::ArchiveImportResult {
         models_imported: report.models_imported,
         models_skipped: report.models_skipped,

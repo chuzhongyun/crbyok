@@ -430,6 +430,17 @@ pub(super) fn overview(value: Overview) -> api::Overview {
                 output_tokens: bucket.output_tokens,
             })
             .collect(),
+        observed_models: value
+            .observed_models
+            .into_iter()
+            .map(|model| api::OverviewObservedModel {
+                model_hash: model.model_hash,
+                model_id: model.model_id,
+                display_name: model.display_name,
+                provider_type: model.provider_type,
+                provider_url: model.provider_url,
+            })
+            .collect(),
     }
 }
 

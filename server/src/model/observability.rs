@@ -266,10 +266,20 @@ mod overview {
     }
 
     #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+    pub struct OverviewObservedModel {
+        pub model_hash: String,
+        pub model_id: String,
+        pub display_name: String,
+        pub provider_type: String,
+        pub provider_url: String,
+    }
+
+    #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
     pub struct Overview {
         pub metrics: OverviewMetrics,
         pub token_usage_granularity: TokenUsageGranularity,
         pub token_usage_series: Vec<TokenUsageBucket>,
+        pub observed_models: Vec<OverviewObservedModel>,
     }
 }
 pub use overview::*;

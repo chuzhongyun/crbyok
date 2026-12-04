@@ -43,8 +43,19 @@ pub struct OverviewTokenUsageBucket {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct OverviewObservedModel {
+    pub model_hash: String,
+    pub model_id: String,
+    pub display_name: String,
+    pub provider_type: String,
+    pub provider_url: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Overview {
     pub metrics: OverviewMetrics,
     pub token_usage_granularity: TokenUsageGranularity,
     pub token_usage_series: Vec<OverviewTokenUsageBucket>,
+    #[serde(default)]
+    pub observed_models: Vec<OverviewObservedModel>,
 }

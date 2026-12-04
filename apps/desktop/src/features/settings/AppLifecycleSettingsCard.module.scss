@@ -13,6 +13,7 @@
 
   > div {
     display: grid;
+    min-width: 0;
     gap: 5px;
   }
 
@@ -20,6 +21,11 @@
     color: var(--vscode-descriptionForeground);
     font-size: type.$font-size-xs;
   }
+}
+
+.modeControl {
+  width: 170px;
+  flex: 0 0 auto;
 }
 
 .updateDot {

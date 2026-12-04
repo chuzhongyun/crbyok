@@ -27,7 +27,7 @@ function formatGiB(bytes: number): string {
  * - local CA / Cursor takeover readiness;
  * - that legacy 1.x (`~/.cursor-byok-v3`) data is untouched and not imported.
  */
-export function OnboardingModal() {
+export function OnboardingModal({ onOpenChange }: { onOpenChange?: (open: boolean) => void } = {}) {
   const message = useMessage();
   const quotaQuery = useStorageQuota();
   const harnessQuery = useCursorHarness();
@@ -47,6 +47,11 @@ export function OnboardingModal() {
     && quota.enabled
     && quota.configured_limit_bytes === null,
   );
+
+  useEffect(() => {
+    onOpenChange?.(needsConfirmation);
+    return () => onOpenChange?.(false);
+  }, [needsConfirmation, onOpenChange]);
 
   useEffect(() => {
     if (quota && !quotaGiB) {

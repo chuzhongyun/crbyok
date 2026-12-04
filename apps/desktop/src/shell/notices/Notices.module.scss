@@ -1,11 +1,28 @@
 @use "../../styles/typography" as type;
 
-.menuSlots {
-  flex: 0 0 auto;
+.menuSlots,
+.noticeSection,
+.modalBody {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+}
+
+.menuSlots {
+  flex: 0 0 auto;
+  gap: 8px;
   margin-top: 8px;
+}
+
+.noticeSection {
+  gap: 4px;
+}
+
+.sectionLabel {
+  padding: 0 4px;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-2xs;
+  font-weight: 500;
+  opacity: 0.8;
 }
 
 .menuSlotContainer {
@@ -25,14 +42,17 @@
   color: inherit;
   text-align: left;
   background: color-mix(in srgb, var(--vscode-foreground) 4%, transparent);
-  border: 2px solid #be8d180d;
+  border: 1px solid color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
   border-radius: 6px;
 
   &:hover,
   &[aria-expanded="true"] {
     background: color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
-    border-color: #be8d180d;
   }
+}
+
+.announcementSlot {
+  border-left: 2px solid var(--vscode-focusBorder);
 }
 
 .menuDismiss {
@@ -53,11 +73,6 @@
   &:hover {
     color: color-mix(in srgb, var(--vscode-foreground) 72%, transparent);
     background: color-mix(in srgb, var(--vscode-toolbar-hoverBackground) 55%, transparent);
-  }
-
-  &:focus-visible {
-    outline: 1px solid var(--vscode-focusBorder);
-    outline-offset: 1px;
   }
 }
 
@@ -100,37 +115,6 @@
   text-overflow: ellipsis;
 }
 
-.menuOverflow {
-  flex: 0 0 auto;
-  width: 100%;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.menuMarquee {
-  display: block;
-  flex: 0 0 auto;
-  width: 100%;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.menuMarquee .menuTitle,
-.menuMarquee .menuSubtitle {
-  flex: 0 0 auto;
-  width: max-content;
-  min-width: max-content;
-  max-width: none;
-  overflow: visible;
-  text-overflow: clip;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .menuMarquee [data-rcm-t] {
-    animation-play-state: running !important;
-  }
-}
-
 .menuTitle {
   font-size: type.$font-size-xs;
   font-weight: 500;
@@ -141,15 +125,14 @@
   font-size: type.$font-size-2xs;
 }
 
-.floatingAd {
+.floatingCard {
   position: fixed;
   z-index: var(--oa-z-ad);
   left: 16px;
   bottom: 16px;
   width: 320px;
   max-width: calc(100vw - 32px);
-  height: min(360px, calc(100vh - 32px));
-  max-height: 360px;
+  max-height: min(360px, calc(100vh - 32px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -158,14 +141,10 @@
   border-radius: 15px;
   border: 1px solid color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
   box-shadow: 0 24px 20px rgb(0 0 0 / 28%);
-  animation: ad-enter 180ms ease-out;
-
-  &:focus {
-    outline: none;
-  }
+  outline: none;
 }
 
-:global(:root[data-theme="default-light"]) .floatingAd {
+:global(:root[data-theme="default-light"]) .floatingCard {
   background: var(--vscode-editorWidget-background);
 }
 
@@ -173,30 +152,21 @@
   flex: 0 0 112px;
   position: relative;
   height: 112px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
   overflow: hidden;
 
   img {
-    position: absolute;
-    inset: 0;
     width: 100%;
     height: 100%;
-  }
-
-  img {
     object-fit: cover;
   }
 }
 
-.promotionLabel {
+.badge {
   position: absolute;
   top: 10px;
   left: 10px;
   padding: 3px 7px;
-  color: white;
+  color: #fff;
   font-size: type.$font-size-xs;
   line-height: 1;
   background: rgb(0 0 0 / 48%);
@@ -207,26 +177,24 @@
   position: absolute;
   top: 12px;
   right: 12px;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: white;
-  font-size: type.$font-size-xl;
-  line-height: 1;
-  background: rgb(0 0 0 / 16%);
+  color: #fff;
+  font-size: type.$font-size-lg;
+  background: rgb(0 0 0 / 18%);
   border: 0;
   border-radius: 50%;
 
   &:hover {
-    background: rgb(0 0 0 / 30%);
+    background: rgb(0 0 0 / 32%);
   }
 }
 
 .headerCompact {
-  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -234,28 +202,16 @@
   border-bottom: 1px solid var(--vscode-sideBar-border);
 }
 
-.promotionLabelCompact {
-  padding: 3px 7px;
+.badgeCompact {
+  position: static;
   color: var(--vscode-descriptionForeground);
-  font-size: type.$font-size-xs;
-  line-height: 1;
   background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
-  border-radius: 4px;
 }
 
 .closeCompact {
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  position: static;
   color: var(--vscode-descriptionForeground);
-  font-size: type.$font-size-lg;
-  line-height: 1;
   background: transparent;
-  border: 0;
-  border-radius: 50%;
 
   &:hover {
     color: var(--vscode-foreground);
@@ -264,57 +220,69 @@
 }
 
 .body {
-  --scroll-shadow-bottom-size: 16px;
   flex: 1 1 auto;
   min-height: 0;
-
-  h2,
-  h3,
-  p {
-    margin: 0;
-  }
-}
-
-.bodyContent {
+  overflow-y: auto;
   padding: 14px 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
-.intro {
+.intro,
+.detail,
+.modalBody {
   h2,
-  p {
-    margin: 0;
-  }
-
-  h2 {
-    font-size: type.$font-size-base;
-    font-weight: 600;
-  }
-
-  p {
-    margin-top: 6px;
-    color: var(--vscode-descriptionForeground);
-  }
-}
-
-.detail {
   h3,
   p {
     margin: 0;
   }
+}
 
-  h3 {
-    font-size: type.$font-size-base;
-    font-weight: 500;
-  }
+.intro h2 {
+  font-size: type.$font-size-base;
+  font-weight: 600;
+}
 
-  p {
-    margin-top: 4px;
-    color: var(--vscode-descriptionForeground);
+.detail h3 {
+  font-size: type.$font-size-base;
+  font-weight: 500;
+}
+
+.intro p,
+.detail p,
+.modalDesc {
+  margin-top: 4px;
+  color: var(--vscode-descriptionForeground);
+  white-space: pre-wrap;
+}
+
+.modalBody {
+  gap: 12px;
+}
+
+.modalHero {
+  overflow: hidden;
+  border-radius: 8px;
+
+  img {
+    display: block;
+    width: 100%;
+    max-height: 180px;
+    object-fit: cover;
   }
+}
+
+.modalActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .footer {
-  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   padding: 10px 12px 12px;
   border-top: 1px solid var(--vscode-sideBar-border);
 
@@ -325,23 +293,5 @@
     background: #f2f2f2;
     border: 0;
     border-radius: 8px;
-
-    &:focus-visible {
-      outline: 2px solid var(--vscode-focusBorder);
-      outline-offset: 2px;
-    }
-  }
-}
-
-@keyframes ad-enter {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.985);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .floatingAd {
-    animation: none;
   }
 }

@@ -23,7 +23,7 @@ export function topicKey(instanceId: string, topic: ChangeTopic) {
 }
 
 export type CallListFilters = {
-  model_id?: string | null;
+  model_hash?: string | null;
   status?: string | null;
   from_ms?: number | null;
   to_ms?: number | null;

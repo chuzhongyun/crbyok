@@ -11,9 +11,9 @@ use serde_json::Value;
 pub struct CallListQuery {
     pub limit: Option<u32>,
     pub cursor: Option<String>,
-    /// Filter by the model identifier recorded on the call.
-    pub model_id: Option<String>,
-    /// Filter by run status, e.g. `success` or `error`.
+    /// Filter by the unique model hash recorded on the call (built-in hash or `plugin:...`).
+    pub model_hash: Option<String>,
+    /// Filter by run status, e.g. `completed`, `error`, `running`, or `cancelled`.
     pub status: Option<String>,
     /// Inclusive lower bound on `created_at_ms`.
     pub from_ms: Option<i64>,

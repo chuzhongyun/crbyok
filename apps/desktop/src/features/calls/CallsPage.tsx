@@ -1,25 +1,40 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useCalls } from "../../api/calls";
 import { useModels } from "../../api/models";
+import { usePlugins } from "../../api/plugins";
+import { useI18n } from "../../i18n/store";
+import { buildModelSelectOptions } from "../../shared/utils/modelOptions";
 import { CallTable } from "./CallTable";
 import { PageContent } from "../../shell/layout/PageContent";
 import { PageActions } from "../../shell/PageActions";
 import { Button } from "../../ui/Button";
+import { ModelSelect } from "../../ui/ModelSelect";
 import { Select } from "../../ui/Select";
 import styles from "./CallsPage.module.scss";
 
 export function CallsPage() {
+  const { locale } = useI18n();
   const [statusFilter, setStatusFilter] = useState("");
   const [modelFilter, setModelFilter] = useState("");
   const { data: catalog } = useModels();
+  const { data: plugins = [] } = usePlugins();
   const query = useCalls({
     status: statusFilter || null,
-    model_id: modelFilter || null,
+    model_hash: modelFilter || null,
   });
   const navigate = useNavigate();
   const calls = query.data?.pages.flatMap((page) => page.items) ?? [];
-  const modelIds = [...new Set((catalog?.items ?? []).map((m) => m.model_id))];
+  const modelOptions = useMemo(
+    () => buildModelSelectOptions({
+      models: catalog?.items ?? [],
+      plugins,
+      locale,
+      leading: [{ value: "", label: t("全部模型"), group: "Cursor" }],
+      includeDisabledPlugins: true,
+    }),
+    [catalog?.items, locale, plugins],
+  );
 
   const content = (
     <div className={styles.page}>
@@ -68,23 +83,22 @@ export function CallsPage() {
             value={statusFilter}
             options={[
               { value: "", label: t("全部状态") },
-              { value: "success", label: t("成功") },
+              { value: "completed", label: t("成功") },
               { value: "error", label: t("失败") },
               { value: "running", label: t("进行中") },
               { value: "cancelled", label: t("已取消") },
             ]}
             onChange={setStatusFilter}
           />
-          <Select
-            variant="toolbar"
-            ariaLabel={t("按模型筛选")}
-            value={modelFilter}
-            options={[
-              { value: "", label: t("全部模型") },
-              ...modelIds.map((id) => ({ value: id, label: id })),
-            ]}
-            onChange={setModelFilter}
-          />
+          <div className={styles.modelFilter}>
+            <ModelSelect
+              mode="single"
+              label={t("模型")}
+              value={modelFilter}
+              options={modelOptions}
+              onChange={setModelFilter}
+            />
+          </div>
         </div>
       </PageActions>
       <PageContent

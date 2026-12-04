@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { copyTextToClipboard } from "../../api/client";
-import type { PluginModelDescriptor, ProviderModelInput, ProviderModelUpdateInput } from "../../api/generated";
+import type { PluginDescriptor, PluginModelDescriptor, ProviderModelInput, ProviderModelUpdateInput } from "../../api/generated";
 import {
   useCursorHarness,
   useInitializeCursorCa,
@@ -10,7 +10,8 @@ import {
   useSetCursorEnabled,
 } from "../../api/harness";
 import { useCancelModelTest, useModelTest } from "../../api/models";
-import { configuredPluginModels, usePlugins } from "../../api/plugins";
+import { pluginText, usePlugins } from "../../api/plugins";
+import { useI18n } from "../../i18n/store";
 import {
   useCreateProvider,
   useDeleteProvider,
@@ -76,6 +77,7 @@ export function CursorSettingsPage() {
   const cursorBusy = initializeCaRequest.isPending || installTrustRequest.isPending || setCursorEnabledRequest.isPending;
   const navigate = useNavigate();
   const message = useMessage();
+  const { locale } = useI18n();
 
   const [view, setView] = useState<View>({ kind: "list" });
   const [providerQuery, setProviderQuery] = useState("");
@@ -110,8 +112,7 @@ export function CursorSettingsPage() {
       ? t("正在恢复…")
       : cursorTakenOver ? t("已接管") : t("未接管");
 
-  const pluginModels = configuredPluginModels(plugins);
-  const pluginGroups = useMemo(() => groupPluginModels(pluginModels), [pluginModels]);
+  const pluginGroups = useMemo(() => buildPluginGroups(plugins, locale), [locale, plugins]);
 
   // Return to list if the currently viewed provider or plugin disappears.
   useEffect(() => {
@@ -141,6 +142,23 @@ export function CursorSettingsPage() {
       ))
     ));
   }, [providerQuery, providers]);
+
+  const filteredPluginGroups = useMemo(() => {
+    const needle = providerQuery.trim().toLocaleLowerCase();
+    if (!needle) return pluginGroups;
+    return pluginGroups.filter((group) => (
+      group.pluginName.toLocaleLowerCase().includes(needle)
+      || group.pluginId.toLocaleLowerCase().includes(needle)
+      || group.providers.some((provider) => (
+        provider.providerName.toLocaleLowerCase().includes(needle)
+        || provider.providerId.toLocaleLowerCase().includes(needle)
+      ))
+      || group.models.some((model) => (
+        model.modelId.toLocaleLowerCase().includes(needle)
+        || model.displayName.toLocaleLowerCase().includes(needle)
+      ))
+    ));
+  }, [pluginGroups, providerQuery]);
 
   // Sync draft when opening a provider or after external refresh (unless dirty).
   const loadedProviderRef = useRef<string | null>(null);
@@ -471,12 +489,9 @@ export function CursorSettingsPage() {
     }
   };
 
-  const testSelectedProviderModels = async () => {
-    if (!selectedProvider || selectedProvider.models.length === 0) return;
-    const targets = selectedProvider.models;
-    const results = await Promise.all(
-      targets.map((model) => testModel({ id: model.id, display_name: model.display_name }, false)),
-    );
+  const testModelsBatch = async (targets: Array<{ id: string; display_name: string }>) => {
+    if (targets.length === 0) return;
+    const results = await Promise.all(targets.map((model) => testModel(model, false)));
     const successful = results.filter((r) => r === "success").length;
     const failed = results.filter((r) => r === "failure").length;
     const cancelled = results.filter((r) => r === "cancelled").length;
@@ -490,13 +505,22 @@ export function CursorSettingsPage() {
     );
   };
 
+  const cancelModelsBatch = async (modelIds: string[]) => {
+    await Promise.all(
+      modelIds
+        .filter((id) => activeTests.current.has(id))
+        .map((id) => cancelModelTest(id)),
+    );
+  };
+
+  const testSelectedProviderModels = async () => {
+    if (!selectedProvider) return;
+    await testModelsBatch(selectedProvider.models.map((m) => ({ id: m.id, display_name: m.display_name })));
+  };
+
   const cancelSelectedProviderTests = async () => {
     if (!selectedProvider) return;
-    await Promise.all(
-      selectedProvider.models
-        .filter((model) => activeTests.current.has(model.id))
-        .map((model) => cancelModelTest(model.id)),
-    );
+    await cancelModelsBatch(selectedProvider.models.map((m) => m.id));
   };
 
   const savingProvider = createProviderRequest.isPending || updateProviderRequest.isPending;
@@ -526,11 +550,9 @@ export function CursorSettingsPage() {
         </div>
       </div>
 
-      <Card className={styles.providerTableCard}>
-        {filteredProviders.length === 0 ? (
-          <div className={styles.modelsEmpty}>{t("没有匹配的供应商")}</div>
-        ) : (
-          filteredProviders.map((provider) => {
+      {filteredProviders.length > 0 && (
+        <Card className={styles.providerTableCard}>
+          {filteredProviders.map((provider) => {
             const host = displayHost(provider.base_url);
             const statusClass = !provider.enabled
               ? styles.statusDotDisabled
@@ -591,15 +613,21 @@ export function CursorSettingsPage() {
                 </div>
               </div>
             );
-          })
-        )}
-      </Card>
+          })}
+        </Card>
+      )}
 
-      {pluginGroups.length > 0 && (
+      {filteredProviders.length === 0 && filteredPluginGroups.length === 0 && (
+        <Card className={styles.providerTableCard}>
+          <div className={styles.modelsEmpty}>{t("没有匹配的供应商")}</div>
+        </Card>
+      )}
+
+      {filteredPluginGroups.length > 0 && (
         <div className={styles.pluginSection}>
           <div className={styles.sectionHeading}>{t("插件模型")}</div>
           <Card className={styles.providerTableCard}>
-            {pluginGroups.map((group) => (
+            {filteredPluginGroups.map((group) => (
               <div
                 key={group.pluginId}
                 role="button"
@@ -694,9 +722,30 @@ export function CursorSettingsPage() {
             </>
           )}
 
-          {selectedPluginGroup && (
-            <Button size="small" onClick={() => navigate("/plugins")}>{t("插件设置")}</Button>
-          )}
+          {selectedPluginGroup && (() => {
+            const pluginTestingAny = selectedPluginGroup.models.some((model) => testingIds.has(model.id));
+            return (
+              <>
+                {selectedPluginGroup.models.length > 0 && (
+                  <Button
+                    size="small"
+                    disabled={cursorBusy && !pluginTestingAny}
+                    onClick={() => void (
+                      pluginTestingAny
+                        ? cancelModelsBatch(selectedPluginGroup.models.map((model) => model.id))
+                        : testModelsBatch(selectedPluginGroup.models.map((model) => ({
+                          id: model.id,
+                          display_name: model.displayName,
+                        })))
+                    )}
+                  >
+                    {pluginTestingAny ? t("取消全部测试") : t("测试全部")}
+                  </Button>
+                )}
+                <Button size="small" onClick={() => navigate("/plugins")}>{t("插件设置")}</Button>
+              </>
+            );
+          })()}
         </div>
       </div>
 
@@ -746,32 +795,37 @@ export function CursorSettingsPage() {
         </>
       )}
 
-      {selectedPluginGroup && (
-        <Card className={styles.panelCard}>
-          <div className={styles.pluginModelList}>
-            {selectedPluginGroup.models.map((model) => {
-              const testing = testingIds.has(model.id);
-              const result = testResults.get(model.id);
-              return (
-                <div className={styles.pluginModelRow} key={model.id}>
-                  <div className={styles.pluginModelName}>
-                    <span>{model.displayName}</span>
-                    <small>{model.modelId}</small>
+      {selectedPluginGroup && selectedPluginGroup.providers.map((providerGroup) => (
+        <div className={styles.pluginSection} key={providerGroup.providerId}>
+          {selectedPluginGroup.providers.length > 1 && (
+            <div className={styles.sectionHeading}>{providerGroup.providerName}</div>
+          )}
+          <Card className={styles.panelCard}>
+            <div className={styles.pluginModelList}>
+              {providerGroup.models.map((model) => {
+                const testing = testingIds.has(model.id);
+                const result = testResults.get(model.id);
+                return (
+                  <div className={styles.pluginModelRow} key={model.id}>
+                    <div className={styles.pluginModelName}>
+                      <span>{model.displayName}</span>
+                      <small>{model.modelId}</small>
+                    </div>
+                    <CursorModelTestResult compact state={result} testing={testing} />
+                    <Button
+                      size="small"
+                      disabled={cursorBusy && !testing}
+                      onClick={() => void testModel({ id: model.id, display_name: model.displayName })}
+                    >
+                      {testing ? t("取消测试") : t("测试")}
+                    </Button>
                   </div>
-                  <CursorModelTestResult compact state={result} testing={testing} />
-                  <Button
-                    size="small"
-                    disabled={cursorBusy && !testing}
-                    onClick={() => void testModel({ id: model.id, display_name: model.displayName })}
-                  >
-                    {testing ? t("取消测试") : t("测试")}
-                  </Button>
-                </div>
-              );
-            })}
-          </div>
-        </Card>
-      )}
+                );
+              })}
+            </div>
+          </Card>
+        </div>
+      ))}
     </div>
   );
 
@@ -915,15 +969,42 @@ function displayHost(baseUrl: string): string {
   }
 }
 
-function groupPluginModels(models: PluginModelDescriptor[]) {
-  const groups: { pluginId: string; pluginName: string; icon: string; models: PluginModelDescriptor[] }[] = [];
-  for (const model of models) {
-    let group = groups.find((candidate) => candidate.pluginId === model.pluginId);
-    if (!group) {
-      group = { pluginId: model.pluginId, pluginName: model.pluginName, icon: model.icon, models: [] };
-      groups.push(group);
+type PluginProviderGroup = {
+  providerId: string;
+  providerName: string;
+  models: PluginModelDescriptor[];
+};
+
+type PluginGroup = {
+  pluginId: string;
+  pluginName: string;
+  icon: string;
+  providers: PluginProviderGroup[];
+  models: PluginModelDescriptor[];
+};
+
+function buildPluginGroups(plugins: readonly PluginDescriptor[], locale: string): PluginGroup[] {
+  const groups: PluginGroup[] = [];
+  for (const plugin of plugins) {
+    const providers: PluginProviderGroup[] = [];
+    for (const provider of plugin.providers) {
+      if (!provider.configured) continue;
+      const models = provider.models.filter((model) => model.enabled);
+      if (models.length === 0) continue;
+      providers.push({
+        providerId: provider.id,
+        providerName: pluginText(provider.displayName, locale) || provider.id,
+        models,
+      });
     }
-    group.models.push(model);
+    if (providers.length === 0) continue;
+    groups.push({
+      pluginId: plugin.id,
+      pluginName: plugin.name,
+      icon: plugin.icon,
+      providers,
+      models: providers.flatMap((provider) => provider.models),
+    });
   }
   return groups;
 }

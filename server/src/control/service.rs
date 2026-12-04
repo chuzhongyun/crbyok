@@ -13,7 +13,8 @@ use tokio_util::sync::CancellationToken;
 use url::Url;
 
 use super::ads::{
-    AdDismissalInput, AdRuntime, ADS_ENDPOINTS, APP_VERSION_HEADER, DEVICE_ID_HEADER,
+    AdDismissalInput, AdRuntime, AdSlot, AnnouncementSlot, AnnouncementsPayload, PromotionsPayload,
+    ADS_ENDPOINTS, ANNOUNCEMENT_ENDPOINTS, APP_VERSION_HEADER, DEVICE_ID_HEADER,
     DISABLED_AD_IDS_HEADER, LANGUAGE_HEADER, OS_HEADER,
 };
 
@@ -138,7 +139,7 @@ impl ControlService {
         app_version: String,
     ) -> Result<Self> {
         Ok(Self {
-            cursor_harness: CursorHarness::new(store.clone())?,
+            cursor_harness: CursorHarness::new(store.clone(), Some(plugins.clone()))?,
             store,
             provider,
             plugin_runtime,
@@ -330,19 +331,74 @@ impl ControlService {
         self.plugin_runtime.cancel_initialization()
     }
 
-    pub(super) async fn ads(
+    async fn fetch_announcements(
         &self,
+        client: &reqwest::Client,
+        installation_id: &str,
+        language: &str,
+    ) -> Result<Vec<AnnouncementSlot>> {
+        let mut last_error: Option<Error> = None;
+
+        for endpoint in ANNOUNCEMENT_ENDPOINTS {
+            let response = match client
+                .get(endpoint)
+                .header(DEVICE_ID_HEADER, installation_id)
+                .header(OS_HEADER, std::env::consts::OS)
+                .header(APP_VERSION_HEADER, &self.app_version)
+                .header(LANGUAGE_HEADER, language)
+                .timeout(std::time::Duration::from_secs(8))
+                .send()
+                .await
+            {
+                Ok(response) => response,
+                Err(error) => {
+                    tracing::warn!(%error, endpoint, "announcement endpoint request failed, trying fallback");
+                    last_error = Some(error.into());
+                    continue;
+                }
+            };
+            let status = response.status();
+            if !status.is_success() {
+                let message = response.text().await.unwrap_or_default();
+                tracing::warn!(%status, endpoint, "announcement endpoint returned error status, trying fallback");
+                last_error = Some(Error::Provider(format!(
+                    "announcement service failed ({status}): {}",
+                    message.chars().take(200).collect::<String>()
+                )));
+                continue;
+            }
+            match response.json::<AnnouncementsPayload>().await {
+                Ok(parsed) => match parsed.into_validated_items() {
+                    Ok(valid) => return Ok(valid),
+                    Err(error) => {
+                        tracing::warn!(%error, endpoint, "announcement payload validation failed, trying fallback");
+                        last_error = Some(error);
+                    }
+                },
+                Err(error) => {
+                    tracing::warn!(%error, endpoint, "announcement payload decode failed, trying fallback");
+                    last_error = Some(error.into());
+                }
+            }
+        }
+
+        Err(last_error
+            .unwrap_or_else(|| Error::Provider("all announcement endpoints failed".into())))
+    }
+
+    async fn fetch_promotions(
+        &self,
+        client: &reqwest::Client,
+        installation_id: &str,
         disabled_ad_ids: Option<&str>,
         language: &str,
-    ) -> Result<AdRuntime> {
-        let client = self.clients.default_client().await?;
-        let installation_id = self.store.installation_id().await?;
+    ) -> Result<Vec<AdSlot>> {
         let mut last_error: Option<Error> = None;
 
         for endpoint in ADS_ENDPOINTS {
             let mut request = client
                 .get(endpoint)
-                .header(DEVICE_ID_HEADER, &installation_id)
+                .header(DEVICE_ID_HEADER, installation_id)
                 .header(OS_HEADER, std::env::consts::OS)
                 .header(APP_VERSION_HEADER, &self.app_version)
                 .header(LANGUAGE_HEADER, language)
@@ -368,27 +424,63 @@ impl ControlService {
                 )));
                 continue;
             }
-            let mut runtime = match response.json::<AdRuntime>().await {
+            match response.json::<PromotionsPayload>().await {
                 Ok(parsed) => match parsed.into_menu_slots() {
-                    Ok(valid) => valid,
+                    Ok(valid) => return Ok(valid),
                     Err(error) => {
                         tracing::warn!(%error, endpoint, "advertisement payload validation failed, trying fallback");
                         last_error = Some(error);
-                        continue;
                     }
                 },
                 Err(error) => {
                     tracing::warn!(%error, endpoint, "advertisement payload decode failed, trying fallback");
                     last_error = Some(error.into());
-                    continue;
                 }
-            };
-            runtime.cache_images(&client).await;
-            return Ok(runtime);
+            }
         }
 
         Err(last_error
             .unwrap_or_else(|| Error::Provider("all advertisement endpoints failed".into())))
+    }
+
+    pub(super) async fn ads(
+        &self,
+        disabled_ad_ids: Option<&str>,
+        language: &str,
+    ) -> Result<AdRuntime> {
+        let client = self.clients.default_client().await?;
+        let installation_id = self.store.installation_id().await?;
+        let (announcements_result, promotions_result) = tokio::join!(
+            self.fetch_announcements(&client, &installation_id, language),
+            self.fetch_promotions(&client, &installation_id, disabled_ad_ids, language),
+        );
+
+        let mut runtime = match (announcements_result, promotions_result) {
+            (Ok(announcements), Ok(promotions)) => AdRuntime {
+                announcements,
+                promotions,
+            },
+            (Ok(announcements), Err(error)) => {
+                tracing::warn!(%error, "promotions fetch failed; returning announcements only");
+                AdRuntime {
+                    announcements,
+                    promotions: Vec::new(),
+                }
+            }
+            (Err(error), Ok(promotions)) => {
+                tracing::warn!(%error, "announcements fetch failed; returning promotions only");
+                AdRuntime {
+                    announcements: Vec::new(),
+                    promotions,
+                }
+            }
+            (Err(ann_err), Err(promo_err)) => {
+                tracing::warn!(%ann_err, %promo_err, "both announcements and promotions endpoints failed");
+                return Err(promo_err);
+            }
+        };
+        runtime.cache_images(&client).await;
+        Ok(runtime)
     }
 
     pub(super) async fn dismiss_ad(&self, ad_id: &str, input: &AdDismissalInput) -> Result<()> {
@@ -743,7 +835,7 @@ impl ControlService {
             .await?
             .into_iter()
             .map(|call| {
-                let route = call_route(&call.run_id);
+                let route = call_route(&call.run_id, &call.provider_type);
                 CallSummary {
                     call,
                     call_kind: "provider_llm",
@@ -766,7 +858,7 @@ impl ControlService {
     pub async fn call(&self, call_id: &str) -> Result<CallDetail> {
         if let Some(call) = self.store.llm_call(call_id).await? {
             let cursor_trace = self.cursor_trace_detail(&call.run_id).await?;
-            let route = call_route(&call.run_id);
+            let route = call_route(&call.run_id, &call.provider_type);
             return Ok(CallDetail {
                 request: self.store.llm_call_request(call_id).await?,
                 response_chunks: self.store.llm_call_chunks(call_id).await?,
@@ -987,9 +1079,11 @@ impl ControlService {
     }
 }
 
-pub(crate) fn call_route(run_id: &str) -> &'static str {
+pub(crate) fn call_route(run_id: &str, provider_type: &str) -> &'static str {
     if run_id.starts_with("external-api:") {
         "external_api"
+    } else if provider_type == crate::model::ProviderType::Plugin.as_str() {
+        "plugin"
     } else {
         "local_byok"
     }

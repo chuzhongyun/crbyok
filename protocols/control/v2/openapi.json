@@ -39,15 +39,11 @@
       },
       "AdContent": {
         "properties": {
-          "button": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AdButton"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "buttons": {
+            "items": {
+              "$ref": "#/components/schemas/AdButton"
+            },
+            "type": "array"
           },
           "description": {
             "default": "",
@@ -100,13 +96,6 @@
         "title": "AdDismissalInput",
         "type": "object"
       },
-      "AdKind": {
-        "enum": [
-          "promotion",
-          "announcement"
-        ],
-        "type": "string"
-      },
       "AdPlacement": {
         "enum": [
           "menu"
@@ -115,7 +104,13 @@
       },
       "AdRuntime": {
         "properties": {
-          "slots": {
+          "announcements": {
+            "items": {
+              "$ref": "#/components/schemas/AnnouncementSlot"
+            },
+            "type": "array"
+          },
+          "promotions": {
             "items": {
               "$ref": "#/components/schemas/AdSlot"
             },
@@ -123,7 +118,8 @@
           }
         },
         "required": [
-          "slots"
+          "announcements",
+          "promotions"
         ],
         "title": "AdRuntime",
         "type": "object"
@@ -142,14 +138,6 @@
           },
           "id": {
             "type": "string"
-          },
-          "kind": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/AdKind"
-              }
-            ],
-            "default": "promotion"
           },
           "placement": {
             "$ref": "#/components/schemas/AdPlacement"
@@ -183,11 +171,68 @@
             "type": "string"
           },
           "title": {
+            "default": "",
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "AnnouncementDisplay": {
+        "enum": [
+          "card",
+          "modal"
+        ],
+        "type": "string"
+      },
+      "AnnouncementSlot": {
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/AdContent"
+          },
+          "dismissible": {
+            "default": true,
+            "type": "boolean"
+          },
+          "display": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AnnouncementDisplay"
+              }
+            ],
+            "default": "card"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "keepInSidebar": {
+            "default": false,
+            "type": "boolean"
+          },
+          "priority": {
+            "default": 0,
+            "format": "int32",
+            "type": "integer"
+          },
+          "target": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdTarget"
+              }
+            ],
+            "default": {
+              "description": "",
+              "imageUrl": "",
+              "title": ""
+            }
+          }
+        },
         "required": [
-          "title"
+          "content",
+          "enabled",
+          "id"
         ],
         "type": "object"
       },
@@ -275,15 +320,15 @@
               "null"
             ]
           },
-          "model_id": {
-            "description": "Filter by the model identifier recorded on the call.",
+          "model_hash": {
+            "description": "Filter by the unique model hash recorded on the call (built-in hash or `plugin:...`).",
             "type": [
               "string",
               "null"
             ]
           },
           "status": {
-            "description": "Filter by run status, e.g. `success` or `error`.",
+            "description": "Filter by run status, e.g. `completed`, `error`, `running`, or `cancelled`.",
             "type": [
               "string",
               "null"
@@ -1897,6 +1942,13 @@
           "metrics": {
             "$ref": "#/components/schemas/OverviewMetrics"
           },
+          "observed_models": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/OverviewObservedModel"
+            },
+            "type": "array"
+          },
           "token_usage_granularity": {
             "$ref": "#/components/schemas/TokenUsageGranularity"
           },
@@ -1966,6 +2018,34 @@
           "token_usage"
         ],
         "title": "OverviewMetrics",
+        "type": "object"
+      },
+      "OverviewObservedModel": {
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "model_hash": {
+            "type": "string"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "provider_type": {
+            "type": "string"
+          },
+          "provider_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "display_name",
+          "model_hash",
+          "model_id",
+          "provider_type",
+          "provider_url"
+        ],
+        "title": "OverviewObservedModel",
         "type": "object"
       },
       "OverviewQuery": {
@@ -4803,10 +4883,10 @@
           },
           {
             "in": "query",
-            "name": "model_id",
+            "name": "model_hash",
             "required": false,
             "schema": {
-              "description": "Filter by the model identifier recorded on the call.",
+              "description": "Filter by the unique model hash recorded on the call (built-in hash or `plugin:...`).",
               "type": [
                 "string",
                 "null"
@@ -4818,7 +4898,7 @@
             "name": "status",
             "required": false,
             "schema": {
-              "description": "Filter by run status, e.g. `success` or `error`.",
+              "description": "Filter by run status, e.g. `completed`, `error`, `running`, or `cancelled`.",
               "type": [
                 "string",
                 "null"
@@ -10805,5 +10885,5 @@
     }
   ],
   "x-control-protocol-version": 2,
-  "x-schema-hash": "29f56b8db91dc6ad66bf25dac6afdf6f7aeee1fb192c2c1b265f0450431eb9ac"
+  "x-schema-hash": "6a4e48b77fe2b31255c79afd7e728b7b2b63e6729c58a84bb43b0754b47f9713"
 }

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { maskAccountDisplay, maskAccountText } from "../../src/ui/accountMask";
 
 type PreferencesModule = typeof import("../../src/app/preferences");
 
@@ -12,8 +13,13 @@ beforeEach(async () => {
 });
 
 describe("preferences", () => {
-  it("starts with the dark theme and the simple interface", () => {
-    expect(module.preferences.getSnapshot()).toEqual({ theme: "default-dark", mode: "simple" });
+  it("starts with dark theme, simple interface, auto updates, and partial account masking", () => {
+    expect(module.preferences.getSnapshot()).toEqual({
+      theme: "default-dark",
+      mode: "simple",
+      updateMode: "auto",
+      accountDisplayMode: "partial",
+    });
   });
 
   it("persists and applies a theme change", () => {
@@ -32,16 +38,43 @@ describe("preferences", () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
-  it("persists the expert interface mode without touching the theme", () => {
+  it("persists the expert interface mode without touching other fields", () => {
     module.preferences.setMode("expert");
 
-    expect(module.preferences.getSnapshot()).toEqual({ theme: "default-dark", mode: "expert" });
+    expect(module.preferences.getSnapshot()).toEqual({
+      theme: "default-dark",
+      mode: "expert",
+      updateMode: "auto",
+      accountDisplayMode: "partial",
+    });
     expect(localStorage.getItem("crbyok.interface-mode")).toBe("expert");
+  });
+
+  it("persists update mode choices", () => {
+    module.preferences.setUpdateMode("manual");
+    expect(module.preferences.getSnapshot().updateMode).toBe("manual");
+    expect(localStorage.getItem("crbyok.update-mode")).toBe("manual");
+
+    module.preferences.setUpdateMode("off");
+    expect(module.preferences.getSnapshot().updateMode).toBe("off");
+    expect(localStorage.getItem("crbyok.update-mode")).toBe("off");
+  });
+
+  it("persists plugin account display mode choices", () => {
+    module.preferences.setAccountDisplayMode("full");
+    expect(module.preferences.getSnapshot().accountDisplayMode).toBe("full");
+    expect(localStorage.getItem("crbyok.account-display-mode")).toBe("full");
+
+    module.preferences.setAccountDisplayMode("blur");
+    expect(module.preferences.getSnapshot().accountDisplayMode).toBe("blur");
+    expect(localStorage.getItem("crbyok.account-display-mode")).toBe("blur");
   });
 
   it("restores saved choices on the next module load", async () => {
     localStorage.setItem("crbyok.theme", "default-light");
     localStorage.setItem("crbyok.interface-mode", "expert");
+    localStorage.setItem("crbyok.update-mode", "manual");
+    localStorage.setItem("crbyok.account-display-mode", "blur");
     vi.resetModules();
 
     const restored = await import("../../src/app/preferences");
@@ -49,6 +82,30 @@ describe("preferences", () => {
     expect(restored.preferences.getSnapshot()).toEqual({
       theme: "default-light",
       mode: "expert",
+      updateMode: "manual",
+      accountDisplayMode: "blur",
     });
+  });
+});
+
+describe("accountMask", () => {
+  it("masks emails and IDs in partial mode without double-masking upstream values", () => {
+    expect(maskAccountDisplay("alice@gmail.com", "partial")).toBe("al***@g***.com");
+    expect(maskAccountDisplay("13812346546", "partial")).toBe("*******6546");
+    expect(maskAccountDisplay("*******6546", "partial")).toBe("*******6546");
+  });
+
+  it("returns raw display names in full mode and neutral bullets in blur mode", () => {
+    expect(maskAccountDisplay("alice@gmail.com", "full")).toBe("alice@gmail.com");
+    expect(maskAccountDisplay("*******6546", "blur")).toBe("•••••••••••");
+    expect(maskAccountDisplay("abc", "blur")).toBe("••••••");
+  });
+
+  it("only masks embedded emails in descriptions while keeping plan labels readable", () => {
+    expect(maskAccountText("体验版", "partial")).toBe("体验版");
+    expect(maskAccountText("体验版", "blur")).toBe("体验版");
+    expect(maskAccountText("Google AI Pro · alice@gmail.com", "partial")).toBe("Google AI Pro · al***@g***.com");
+    expect(maskAccountText("Google AI Pro · alice@gmail.com", "blur")).toBe("Google AI Pro · ••••••••••••");
+    expect(maskAccountText("Google AI Pro · alice@gmail.com", "full")).toBe("Google AI Pro · alice@gmail.com");
   });
 });

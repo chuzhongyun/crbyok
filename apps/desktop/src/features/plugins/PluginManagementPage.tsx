@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type {
+  InstallRemotePluginRequest,
   PluginDescriptor,
   PluginImportFile,
+  PluginInstallProgress,
   PluginRuntimePhase,
   PluginRuntimeStatus,
   RemotePluginItem,
@@ -10,6 +12,7 @@ import {
   exportPluginResources,
   importPluginResources,
   pluginText,
+  remotePluginInstallRequest,
   useCancelPluginRuntime,
   useInitializePluginRuntime,
   useInstallRemotePlugin,
@@ -29,7 +32,9 @@ import { Card } from "../../ui/Card";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import controls from "../../ui/Controls.module.scss";
 import { Icon } from "../../ui/Icon";
+import { refreshIcon } from "../../ui/icons";
 import { Modal } from "../../ui/Modal";
+import { formatBytes, ProgressBar } from "../../ui/ProgressBar";
 import { SegmentedGroup } from "../../ui/SegmentedGroup";
 import { TooltipTrigger } from "../../ui/TooltipTrigger";
 import { useMessage } from "../../ui/message";
@@ -38,6 +43,7 @@ import {
   InstallProgressInline,
   PluginMarketplacePanel,
   PluginRegistrySettingsModal,
+  pluginSourceLabel,
 } from "./PluginMarketplacePanel";
 import { PluginAddPanel, PluginSettingsPanel } from "./PluginResourcePanels";
 import styles from "./PluginManagementPage.module.scss";
@@ -50,15 +56,31 @@ const registrySettingsIcon = {
 
 type PluginPageTab = "installed" | "marketplace";
 
+type ActivePluginInstall = {
+  id: string;
+  name: string;
+  mode: "install" | "update";
+  batchIndex?: number;
+  batchTotal?: number;
+};
+
 export function PluginManagementPage() {
+  const message = useMessage();
   const { data: pluginRuntime = null } = usePluginRuntime();
   const { data: plugins = [] } = usePlugins();
   const [tab, setTab] = useState<PluginPageTab>("installed");
   const [registrySettingsOpen, setRegistrySettingsOpen] = useState(false);
+  const [activeInstall, setActiveInstall] = useState<ActivePluginInstall | null>(null);
+  const installSawActiveRef = useRef(false);
   const {
     data: remoteCatalog,
     isFetching: catalogFetching,
+    refetch: refetchCatalog,
   } = usePluginRegistryCatalog({ enabled: pluginRuntime?.state === "ready" });
+  const installRemote = useInstallRemotePlugin();
+  const { data: rawInstallProgress = null } = usePluginInstallProgress({
+    enabled: activeInstall !== null,
+  });
   const initializeRuntime = useInitializePluginRuntime();
   const cancelRuntime = useCancelPluginRuntime();
   const [progressOpen, setProgressOpen] = useState(false);
@@ -66,6 +88,20 @@ export function PluginManagementPage() {
   const [selected, setSelected] = useState<{ pluginId: string; mode: "add" | "settings" } | null>(null);
   const cancelRequested = useRef(false);
   const selectedPlugin = selected ? plugins.find((plugin) => plugin.id === selected.pluginId) ?? null : null;
+
+  const activeProgress = useMemo(() => {
+    if (!activeInstall || !rawInstallProgress) return null;
+    if (activeInstall.id !== "__direct__" && rawInstallProgress.targetId !== activeInstall.id) {
+      return null;
+    }
+    const terminal = rawInstallProgress.phase === "completed" || rawInstallProgress.phase === "failed";
+    if (!terminal) {
+      installSawActiveRef.current = true;
+    } else if (!installSawActiveRef.current) {
+      return null;
+    }
+    return rawInstallProgress;
+  }, [activeInstall, rawInstallProgress]);
 
   const updatesById = useMemo(() => {
     const map = new Map<string, RemotePluginItem>();
@@ -102,27 +138,148 @@ export function PluginManagementPage() {
     if (pluginRuntime?.state === "initializing") cancelRuntime.mutate();
   };
 
+  const checkPluginUpdates = async () => {
+    const result = await refetchCatalog();
+    if (result.error) {
+      const error = result.error instanceof Error ? result.error.message : String(result.error);
+      message(t("检查更新失败：{error}", { error }));
+      return;
+    }
+    const count = (result.data?.items ?? []).filter((item) => item.status === "update_available").length;
+    if (count > 0) {
+      message(t("发现 {count} 个插件可更新", { count }));
+    } else if (result.data?.errors?.length) {
+      message(t("检查更新失败：{error}", { error: result.data.errors[0] }), { duration: 5000 });
+    } else {
+      message(t("当前已是最新版本"));
+    }
+  };
+
+  const executeInstall = async (
+    info: ActivePluginInstall,
+    payload: InstallRemotePluginRequest,
+    toastOnSuccess: boolean,
+  ): Promise<boolean> => {
+    installSawActiveRef.current = false;
+    setActiveInstall(info);
+    try {
+      const result = await installRemote.mutateAsync(payload);
+      if (toastOnSuccess) {
+        message(
+          info.mode === "update"
+            ? t("已更新 {name} 至 v{version}", { name: result.name, version: result.version })
+            : t("已安装 {name} v{version}", { name: result.name, version: result.version }),
+        );
+      }
+      return true;
+    } catch (cause) {
+      message(cause instanceof Error ? cause.message : String(cause), { duration: 5000 });
+      return false;
+    } finally {
+      if (!info.batchTotal) setActiveInstall(null);
+    }
+  };
+
+  const handleInstallItem = async (item: RemotePluginItem): Promise<boolean> => {
+    if (activeInstall !== null) return false;
+    const mode = item.status === "update_available" ? "update" : "install";
+    return executeInstall({ id: item.id, name: item.name, mode }, remotePluginInstallRequest(item), true);
+  };
+
+  const handleDirectInstall = async (spec: string): Promise<boolean> => {
+    if (activeInstall !== null) return false;
+    const isDirectPathOrUrl =
+      /^https?:\/\//i.test(spec) ||
+      /^github:/i.test(spec) ||
+      /^gh:/i.test(spec) ||
+      /^file:\/\//i.test(spec) ||
+      /^(~\/|\/|\.\.?\/|[a-zA-Z]:[\\/])/.test(spec);
+    const payload: InstallRemotePluginRequest = isDirectPathOrUrl
+      ? { source: "custom", downloadUrl: spec }
+      : { source: "community", packageName: spec };
+    return executeInstall({ id: "__direct__", name: spec, mode: "install" }, payload, true);
+  };
+
+  const updateAllInstalled = async () => {
+    const targets = Array.from(updatesById.values());
+    if (targets.length === 0 || activeInstall !== null) return;
+    let updated = 0;
+    try {
+      for (let i = 0; i < targets.length; i += 1) {
+        const item = targets[i];
+        const ok = await executeInstall(
+          {
+            id: item.id,
+            name: item.name,
+            mode: "update",
+            batchIndex: i + 1,
+            batchTotal: targets.length,
+          },
+          remotePluginInstallRequest(item),
+          false,
+        );
+        if (ok) updated += 1;
+      }
+      if (updated > 0) message(t("已完成批量更新：{count} 个插件", { count: updated }));
+    } finally {
+      setActiveInstall(null);
+    }
+  };
+
+  const busy = activeInstall !== null;
+  const batchUpdating = Boolean(activeInstall?.batchTotal);
   const runtimeReady = pluginRuntime?.state === "ready";
+  const activityBanner = runtimeReady
+    ? activeInstall
+      ? (
+        <div className={styles.activityBanner}>
+          <strong>
+            {activeInstall.batchTotal
+              ? `${t("批量更新中…")} (${activeInstall.batchIndex}/${activeInstall.batchTotal}) · ${activeInstall.name}`
+              : `${activeInstall.mode === "update" ? t("更新中…") : t("安装中…")} · ${activeInstall.name}`}
+          </strong>
+          <InstallProgressInline progress={activeProgress} />
+        </div>
+      )
+      : catalogFetching
+        ? (
+          <div className={styles.activityBanner} aria-live="polite">
+            <ProgressBar label={t("检查中…")} />
+            <span>{t("检查中…")}</span>
+          </div>
+        )
+        : null
+    : null;
   const content = !runtimeReady
     ? <RuntimeGate status={pluginRuntime} starting={starting} onInitialize={() => void initialize()} />
-    : tab === "marketplace"
-      ? (
-        <PluginMarketplacePanel
-          catalog={remoteCatalog}
-          installedPlugins={plugins}
-          loading={catalogFetching}
-          onOpenPlugin={(pluginId, mode) => setSelected({ pluginId, mode })}
-          onOpenSettings={() => setRegistrySettingsOpen(true)}
-        />
-      )
-      : (
-        <PluginCards
-          plugins={plugins}
-          updatesById={updatesById}
-          onOpen={(pluginId, mode) => setSelected({ pluginId, mode })}
-          onOpenMarketplace={() => setTab("marketplace")}
-        />
-      );
+    : <>
+      {activityBanner}
+      {tab === "marketplace"
+        ? (
+          <PluginMarketplacePanel
+            catalog={remoteCatalog}
+            installedPlugins={plugins}
+            loading={catalogFetching}
+            busyId={activeInstall?.id ?? null}
+            installProgress={activeProgress}
+            onInstallItem={handleInstallItem}
+            onDirectInstall={handleDirectInstall}
+            onOpenPlugin={(pluginId, mode) => setSelected({ pluginId, mode })}
+            onOpenSettings={() => setRegistrySettingsOpen(true)}
+          />
+        )
+        : (
+          <PluginCards
+            plugins={plugins}
+            updatesById={updatesById}
+            busyId={activeInstall?.id ?? null}
+            installProgress={activeProgress}
+            onUpdateItem={handleInstallItem}
+            onOpen={(pluginId, mode) => setSelected({ pluginId, mode })}
+            onOpenMarketplace={() => setTab("marketplace")}
+          />
+        )}
+    </>;
   const estimatedHeight = tab === "marketplace"
     ? Math.max(420, Math.ceil((remoteCatalog?.items.length ?? 6) / 3) * 200)
     : plugins.length > 0
@@ -152,6 +309,24 @@ export function PluginManagementPage() {
         </SegmentedGroup>
       </PageActions>
       <PageActions>
+        {updatesById.size > 0 && (
+          <Button
+            size="small"
+            variant="primary"
+            disabled={busy || catalogFetching}
+            onClick={() => void updateAllInstalled()}
+          >
+            {batchUpdating ? t("批量更新中…") : t("全部更新 ({count})", { count: updatesById.size })}
+          </Button>
+        )}
+        <Button
+          size="small"
+          disabled={catalogFetching || busy}
+          onClick={() => void checkPluginUpdates()}
+        >
+          <Icon icon={refreshIcon} size="1em" className={catalogFetching ? controls.spin : undefined} />
+          {catalogFetching ? t("检查中…") : t("检查更新")}
+        </Button>
         <TooltipTrigger label={t("配置插件源")}>
           <button
             type="button"
@@ -221,9 +396,12 @@ function RuntimeGate({ status, starting, onInitialize }: { status: PluginRuntime
   </div>;
 }
 
-function PluginCards({ plugins, updatesById, onOpen, onOpenMarketplace }: {
+function PluginCards({ plugins, updatesById, busyId, installProgress, onUpdateItem, onOpen, onOpenMarketplace }: {
   plugins: PluginDescriptor[];
   updatesById: Map<string, RemotePluginItem>;
+  busyId: string | null;
+  installProgress: PluginInstallProgress | null;
+  onUpdateItem: (item: RemotePluginItem) => Promise<boolean>;
   onOpen: (pluginId: string, mode: "add" | "settings") => void;
   onOpenMarketplace: () => void;
 }) {
@@ -242,30 +420,32 @@ function PluginCards({ plugins, updatesById, onOpen, onOpenMarketplace }: {
         key={plugin.id}
         plugin={plugin}
         updateItem={updatesById.get(plugin.id) ?? null}
+        busyId={busyId}
+        installProgress={installProgress}
+        onUpdateItem={onUpdateItem}
         onOpen={onOpen}
       />
     ))}
   </div>;
 }
 
-function PluginCard({ plugin, updateItem, onOpen }: {
+function PluginCard({ plugin, updateItem, busyId, installProgress, onUpdateItem, onOpen }: {
   plugin: PluginDescriptor;
   updateItem: RemotePluginItem | null;
+  busyId: string | null;
+  installProgress: PluginInstallProgress | null;
+  onUpdateItem: (item: RemotePluginItem) => Promise<boolean>;
   onOpen: (pluginId: string, mode: "add" | "settings") => void;
 }) {
   const { locale } = useI18n();
   const message = useMessage();
   const refreshPlugins = useRefreshPlugins();
-  const installRemote = useInstallRemotePlugin();
   const uninstallPlugin = useUninstallPlugin();
   const importInput = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [updating, setUpdating] = useState(false);
   const [confirmUninstall, setConfirmUninstall] = useState(false);
-  const { data: updateProgress = null } = usePluginInstallProgress({
-    enabled: updating,
-  });
+  const updating = busyId === plugin.id;
   const hasError = Boolean(plugin.loadError);
   const configured = plugin.providers.some((provider) => provider.configured);
   const accountCount = plugin.resources.reduce((count, resource) => count + resource.resources.length, 0);
@@ -273,33 +453,7 @@ function PluginCard({ plugin, updateItem, onOpen }: {
   const subtitle = plugin.providers.map((provider) => pluginText(provider.displayName, locale)).join(" · ") || plugin.id;
   const importResource = plugin.resources.find((resource) => resource.import);
   const exportResource = plugin.resources.find((resource) => resource.resources.length > 0);
-  const sourceLabel = plugin.source === "community"
-    ? t("社区 OpenCode")
-    : plugin.source === "custom"
-      ? t("自有源")
-      : t("随包附带");
-
-  const runUpdate = async () => {
-    if (!updateItem || updating) return;
-    setUpdating(true);
-    try {
-      const result = await installRemote.mutateAsync({
-        source: updateItem.source,
-        id: updateItem.id,
-        name: updateItem.name,
-        packageName: updateItem.packageName ?? undefined,
-        downloadUrl: updateItem.downloadUrl ?? undefined,
-        sha256: updateItem.sha256 ?? undefined,
-        iconUrl: updateItem.iconUrl ?? undefined,
-        registryUrl: updateItem.registryUrl,
-      });
-      message(t("已更新 {name} 至 v{version}", { name: result.name, version: result.version }));
-    } catch (cause) {
-      message(cause instanceof Error ? cause.message : String(cause), { duration: 5000 });
-    } finally {
-      setUpdating(false);
-    }
-  };
+  const sourceLabel = pluginSourceLabel(plugin.source);
 
   const runUninstall = async () => {
     try {
@@ -400,7 +554,7 @@ function PluginCard({ plugin, updateItem, onOpen }: {
         </span>
       </div>
       {updating ? (
-        <InstallProgressInline progress={updateProgress} />
+        <InstallProgressInline progress={installProgress} />
       ) : hasError ? (
         <p
           className={styles.marketSummary}
@@ -417,8 +571,12 @@ function PluginCard({ plugin, updateItem, onOpen }: {
               models: modelCount,
             })}
           </span>
-          <span className={styles.pluginAuthor}>
-            {plugin.source === "builtin" ? (plugin.author ?? sourceLabel) : sourceLabel}
+          <span className={styles.metaVersion}>
+            {plugin.version
+              ? updateItem?.version
+                ? `v${plugin.version} → v${updateItem.version}`
+                : `v${plugin.version}`
+              : sourceLabel}
           </span>
         </div>
       )}
@@ -450,13 +608,13 @@ function PluginCard({ plugin, updateItem, onOpen }: {
         {updateItem && (
           <TruncatedButton
             size="small"
-            disabled={updating}
+            disabled={busyId !== null}
             label={updating
               ? t("更新中…")
               : updateItem.version
                 ? t("更新 v{version}", { version: updateItem.version })
                 : t("更新")}
-            onClick={() => void runUpdate()}
+            onClick={() => void onUpdateItem(updateItem)}
           />
         )}
         {moreItems.length > 0 && (
@@ -509,19 +667,7 @@ function RuntimeProgressModal({ open, status, starting, onClose }: { open: boole
     <div className={styles.progressContent} aria-live="polite">
       <strong>{stage}</strong>
       {status?.phase === "downloading" && <>
-        <div
-          className={styles.progressBar}
-          role="progressbar"
-          aria-label={t("下载进度")}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent ?? undefined}
-        >
-          <div
-            className={styles.progressFill}
-            style={{ width: `${percent ?? 100}%` }}
-          />
-        </div>
+        <ProgressBar value={percent} label={t("下载进度")} />
         <span>
           {total ? t("已下载 {downloaded} / {total}", { downloaded: formatBytes(downloaded), total: formatBytes(total) }) : t("已下载 {downloaded}", { downloaded: formatBytes(downloaded) })}
         </span>
@@ -541,16 +687,4 @@ function phaseText(phase: PluginRuntimePhase | null) {
     case "validating": return t("正在验证插件运行时");
     default: return t("正在准备插件运行时");
   }
-}
-
-function formatBytes(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ["KB", "MB", "GB"];
-  let value = bytes / 1024;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  return `${value < 10 ? value.toFixed(1) : value.toFixed(0)} ${units[unit]}`;
 }

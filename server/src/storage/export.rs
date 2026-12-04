@@ -27,8 +27,9 @@ use crate::{
 };
 
 use super::{
-    now_ms, BlobId, CommitSettings, DesktopSettings, ExternalApiSettingsInput, PortSettings,
-    ProxySettingsInput, StorageQuota, StorageRetention, Store, TabSettings, TokenPricingSettings,
+    now_ms, BlobId, CommitSettings, DesktopSettings, ExternalApiSettingsInput,
+    PluginRegistrySettings, PortSettings, ProxySettingsInput, StorageQuota, StorageRetention,
+    Store, TabSettings, TokenPricingSettings,
 };
 
 /// Current portable archive format version.
@@ -54,6 +55,14 @@ pub struct ArchiveManifest {
     pub exported_at_ms: i64,
     pub files: Vec<ArchiveManifestFile>,
     pub archive_sha256: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginModelStateRecord {
+    pub plugin_id: String,
+    pub provider_id: String,
+    pub model_id: String,
+    pub enabled: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -93,6 +102,8 @@ enum ConfigRecord {
         pricing: TokenPricingSettings,
         retention: StorageRetention,
         quota: StorageQuota,
+        #[serde(default)]
+        plugin_registries: Option<PluginRegistrySettings>,
         proxy_mode: super::ProxyMode,
         proxy_address: String,
         proxy_auth_enabled: bool,
@@ -101,6 +112,7 @@ enum ConfigRecord {
         external_api_enabled: bool,
         external_api_credential_required: bool,
     },
+    PluginModelState(PluginModelStateRecord),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -125,12 +137,23 @@ pub struct ArchiveImportReport {
     pub attachments_imported: usize,
     pub credential_required_count: usize,
     pub warnings: Vec<String>,
+    /// Non-secret plugin model enable/disable flags parsed from `config.jsonl`,
+    /// applied by the control layer through `PluginRegistry`.
+    #[serde(skip)]
+    pub plugin_model_states: Vec<PluginModelStateRecord>,
 }
 
 impl Store {
     /// Builds a versioned 2.x portable zip archive containing non-secret
     /// configuration, conversations, messages, and referenced attachments.
     pub async fn export_portable_archive(&self) -> Result<Vec<u8>> {
+        self.export_portable_archive_with_plugins(&[]).await
+    }
+
+    pub async fn export_portable_archive_with_plugins(
+        &self,
+        plugin_model_states: &[PluginModelStateRecord],
+    ) -> Result<Vec<u8>> {
         let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
 
         // 1. Config JSONL (models + settings, never exporting any secret).
@@ -174,6 +197,7 @@ impl Store {
             pricing: self.pricing_settings().await?,
             retention: self.storage_retention().await?,
             quota: self.storage_quota().await?,
+            plugin_registries: Some(self.plugin_registry_settings().await?),
             proxy_mode: proxy.mode,
             proxy_address: proxy.address,
             proxy_auth_enabled: proxy.auth_enabled,
@@ -183,6 +207,11 @@ impl Store {
             external_api_credential_required: external.has_secret,
         };
         config_lines.push(serde_json::to_string(&settings_record)?);
+        for state in plugin_model_states {
+            config_lines.push(serde_json::to_string(&ConfigRecord::PluginModelState(
+                state.clone(),
+            ))?);
+        }
         files.insert(
             "config.jsonl".to_owned(),
             config_lines.join("\n").into_bytes(),
@@ -487,6 +516,7 @@ impl Store {
                         pricing,
                         retention,
                         quota,
+                        plugin_registries,
                         proxy_mode,
                         proxy_address,
                         proxy_auth_enabled,
@@ -504,6 +534,9 @@ impl Store {
                         self.set_storage_retention(retention).await?;
                         if quota.limit_bytes.is_some() {
                             self.set_storage_quota(quota).await?;
+                        }
+                        if let Some(registries) = plugin_registries {
+                            self.set_plugin_registry_settings(registries).await?;
                         }
                         self.set_proxy_settings(ProxySettingsInput {
                             mode: proxy_mode,
@@ -536,6 +569,9 @@ impl Store {
                             );
                         }
                         report.settings_imported = true;
+                    }
+                    ConfigRecord::PluginModelState(state) => {
+                        report.plugin_model_states.push(state);
                     }
                 }
             }
@@ -796,5 +832,49 @@ mod tests {
                 "path should be accepted: {good:?}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn portable_archive_roundtrips_plugin_registries_and_model_states() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = Store::connect(&format!("sqlite://{}", dir.path().join("src.db").display()))
+            .await
+            .unwrap();
+        let dst = Store::connect(&format!("sqlite://{}", dir.path().join("dst.db").display()))
+            .await
+            .unwrap();
+
+        src.set_plugin_registry_settings(PluginRegistrySettings {
+            custom_registry_urls: vec!["https://plugins.example.com/registry.json".into()],
+            community_enabled: false,
+            community_registry_url: "https://community.example.com/registry.json".into(),
+        })
+        .await
+        .unwrap();
+
+        let states = vec![PluginModelStateRecord {
+            plugin_id: "community.demo".into(),
+            provider_id: "demo".into(),
+            model_id: "demo-pro".into(),
+            enabled: false,
+        }];
+        let bytes = src
+            .export_portable_archive_with_plugins(&states)
+            .await
+            .unwrap();
+        let report = dst.import_portable_archive(&bytes, true).await.unwrap();
+
+        assert!(report.settings_imported);
+        assert_eq!(report.plugin_model_states, states);
+        let imported = dst.plugin_registry_settings().await.unwrap();
+        assert_eq!(
+            imported.custom_registry_urls,
+            vec!["https://plugins.example.com/registry.json".to_owned()]
+        );
+        assert!(!imported.community_enabled);
+        assert_eq!(
+            imported.community_registry_url,
+            "https://community.example.com/registry.json"
+        );
     }
 }

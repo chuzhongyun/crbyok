@@ -12,12 +12,15 @@ import type {
   PluginResourceView,
 } from "../../api/generated";
 import { importPluginResources, pluginText, submitPluginForm, useRefreshPlugins } from "../../api/plugins";
+import { preferences, useAccountDisplayMode, type AccountDisplayMode } from "../../app/preferences";
 import { useI18n } from "../../i18n/store";
+import { maskAccountDisplay, maskAccountText } from "../../ui/accountMask";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { FormField, SecretTextInput, TextInput } from "../../ui/FormControls";
 import { Modal } from "../../ui/Modal";
+import { SegmentedGroup } from "../../ui/SegmentedGroup";
 import { Select } from "../../ui/Select";
 import { Switch } from "../../ui/Switch";
 import styles from "./PluginResourcePanels.module.scss";
@@ -687,6 +690,7 @@ function ResourceList({ resource, busy, onAction, onRefresh, onDelete }: {
   onDelete: (item: PluginResourceView) => void;
 }) {
   const { locale } = useI18n();
+  const accountDisplayMode = useAccountDisplayMode();
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const filtered = useMemo(
@@ -695,18 +699,39 @@ function ResourceList({ resource, busy, onAction, onRefresh, onDelete }: {
   );
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const visible = filtered.slice((Math.min(page, pageCount) - 1) * PAGE_SIZE, Math.min(page, pageCount) * PAGE_SIZE);
+  const modes: { value: AccountDisplayMode; label: string }[] = [
+    { value: "partial", label: t("部分打码") },
+    { value: "full", label: t("全部显示") },
+    { value: "blur", label: t("完全打码") },
+  ];
 
   useEffect(() => setPage(1), [query]);
 
   return <FormField label={pluginText(resource.displayName, locale)}>
     <div className={styles.resourceSection}>
-      {resource.resources.length > PAGE_SIZE && <div className={styles.toolbar}>
-        <TextInput aria-label={t("搜索资源")} placeholder={t("搜索资源")} value={query} onChange={(event) => setQuery(event.target.value)} />
+      {resource.resources.length > 0 && <div className={styles.toolbar}>
+        {resource.resources.length > PAGE_SIZE && <TextInput
+          aria-label={t("搜索资源")}
+          placeholder={t("搜索资源")}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />}
+        <SegmentedGroup ariaLabel={t("插件账号显示")}>
+          {modes.map((option) => <button
+            key={option.value}
+            type="button"
+            aria-pressed={accountDisplayMode === option.value}
+            onClick={() => preferences.setAccountDisplayMode(option.value)}
+          >
+            {option.label}
+          </button>)}
+        </SegmentedGroup>
       </div>}
       <div className={styles.resourceList}>
         {visible.map((item) => <ResourceRow
           key={item.id}
           item={item}
+          accountDisplayMode={accountDisplayMode}
           actions={resource.actions.filter((action) => action.target === "resource")}
           canRefresh={resource.canRefresh}
           disabled={busy}
@@ -725,8 +750,9 @@ function ResourceList({ resource, busy, onAction, onRefresh, onDelete }: {
   </FormField>;
 }
 
-function ResourceRow({ item, actions, canRefresh, disabled, onAction, onRefresh, onDelete }: {
+function ResourceRow({ item, accountDisplayMode, actions, canRefresh, disabled, onAction, onRefresh, onDelete }: {
   item: PluginResourceView;
+  accountDisplayMode: AccountDisplayMode;
   actions: PluginResourceAction[];
   canRefresh: boolean;
   disabled: boolean;
@@ -735,10 +761,11 @@ function ResourceRow({ item, actions, canRefresh, disabled, onAction, onRefresh,
   onDelete: () => void;
 }) {
   const { locale } = useI18n();
+  const displayName = maskAccountDisplay(item.displayName, accountDisplayMode);
   return <Card className={styles.resourceRow}>
     <div>
-      <strong>{item.displayName}</strong>
-      {item.description && <span>{pluginText(item.description, locale)}</span>}
+      <strong className={accountDisplayMode === "blur" ? styles.accountBlur : undefined}>{displayName}</strong>
+      {item.description && <span>{maskAccountText(pluginText(item.description, locale), accountDisplayMode)}</span>}
       {item.metrics.map((metric) => <span key={metric.id}>
         {metric.unit === "percent"
           ? t("{label} 剩余 {percent}%", { label: pluginText(metric.label, locale), percent: Math.round(metric.value) })

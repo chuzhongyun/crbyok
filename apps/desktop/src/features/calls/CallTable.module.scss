@@ -9,4 +9,5 @@
 }
 
 .completed { color: var(--oa-status-success); }
+.error,
 .failed { color: var(--oa-status-danger); }

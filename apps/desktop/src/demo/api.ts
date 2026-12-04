@@ -141,7 +141,7 @@ export function installDemoApi() {
         backend_instance_id: "demo-instance",
       });
     }
-    if (path === "/promotions") return json({ slots: [] });
+    if (path === "/promotions") return json({ announcements: [], promotions: [] });
     if (path === "/providers" && (method === "GET" || method === "POST")) {
       return json({
         revision: DEMO_REVISION,

@@ -33,8 +33,8 @@ use super::ControlService;
 const TCP_TIMEOUT: Duration = Duration::from_secs(3);
 const HTTPS_TIMEOUT: Duration = Duration::from_secs(8);
 const UPSTREAM_TIMEOUT: Duration = Duration::from_secs(5);
-const MODEL_TIMEOUT: Duration = Duration::from_secs(15);
-const MODEL_OUTPUT_TOKENS: u64 = 16;
+const MODEL_TIMEOUT: Duration = Duration::from_secs(45);
+const MODEL_OUTPUT_TOKENS: u64 = 256;
 const CONNECTED_URL: &str = "https://api2.cursor.sh/aiserver.v1.NetworkService/IsConnected";
 const EMPTY_CONNECT_MESSAGE: &[u8] = &[0, 0, 0, 0, 0];
 
@@ -477,11 +477,13 @@ async fn minimal_plugin_model_check(plugins: &PluginRegistry, model_id: &str) ->
     };
     let probe = async {
         let mut stream = plugins.stream_model(invocation, cancellation.clone(), None);
-        let mut text_received = false;
+        let mut response_received = false;
         let mut completed = false;
         while let Some(event) = stream.next().await {
             match event? {
-                ModelEvent::TextDelta(text) => text_received |= !text.trim().is_empty(),
+                ModelEvent::TextDelta(text) | ModelEvent::ThinkingDelta(text) => {
+                    response_received |= !text.trim().is_empty();
+                }
                 ModelEvent::Done(_) => {
                     completed = true;
                     break;
@@ -489,7 +491,7 @@ async fn minimal_plugin_model_check(plugins: &PluginRegistry, model_id: &str) ->
                 _ => {}
             }
         }
-        Ok::<_, Error>((completed, text_received))
+        Ok::<_, Error>((completed, response_received))
     };
     let check = match tokio::time::timeout(MODEL_TIMEOUT, probe).await {
         Ok(Ok((true, true))) => {
@@ -642,11 +644,13 @@ async fn minimal_model_check(client: &Client, model: &ModelConfig, api_key: &str
             )),
         };
         let mut stream = provider.stream(invocation, cancellation.clone());
-        let mut text_received = false;
+        let mut response_received = false;
         let mut completed = false;
         while let Some(event) = stream.next().await {
             match event? {
-                ModelEvent::TextDelta(text) => text_received |= !text.trim().is_empty(),
+                ModelEvent::TextDelta(text) | ModelEvent::ThinkingDelta(text) => {
+                    response_received |= !text.trim().is_empty();
+                }
                 ModelEvent::Done(_) => {
                     completed = true;
                     break;
@@ -654,7 +658,7 @@ async fn minimal_model_check(client: &Client, model: &ModelConfig, api_key: &str
                 _ => {}
             }
         }
-        Ok::<_, Error>((completed, text_received))
+        Ok::<_, Error>((completed, response_received))
     };
     let check = match tokio::time::timeout(MODEL_TIMEOUT, probe).await {
         Ok(Ok((true, true))) => {
@@ -799,6 +803,32 @@ mod tests {
         assert!(!serde_json::to_string(&check)
             .unwrap()
             .contains("private-provider-output"));
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn paid_probe_accepts_thinking_only_response_from_reasoning_models() {
+        let router = Router::new().route(
+            "/v1/chat/completions",
+            post(|| async {
+                Response::builder()
+                    .header("content-type", "text/event-stream")
+                    .body(Body::from(
+                        "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"thinking...\"},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n",
+                    ))
+                    .unwrap()
+            }),
+        );
+        let (base, task) = http_fixture(router).await;
+        let client = Client::builder().no_proxy().build().unwrap();
+        let check = minimal_model_check(
+            &client,
+            &model(format!("{base}/v1/chat/completions")),
+            "fixture-api-secret",
+        )
+        .await;
+        assert_eq!(check.status, CheckStatus::Passed);
+        assert_eq!(check.code, "model_call_ok");
         task.abort();
     }
 

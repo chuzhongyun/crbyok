@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import type { Overview } from "../../api/generated";
 import { EMPTY_OVERVIEW, useOverview, useRefreshAll } from "../../api/overview";
 import { useModels } from "../../api/models";
-import { pluginText, usePlugins } from "../../api/plugins";
+import { usePlugins } from "../../api/plugins";
 import { ContributionCalendarChart } from "./charts/ContributionCalendarChart";
 import { DailyTokenUsageChart } from "./charts/DailyTokenUsageChart";
 import { HomeMetrics } from "./metrics/HomeMetrics";
@@ -11,9 +11,7 @@ import type { VirtualPageSection } from "../../shell/layout/VirtualPage";
 import { OverviewTimeRangeFilter, type OverviewRangePreset, type QuickPreset } from "./overview/OverviewTimeRangeFilter";
 import { PageActions } from "../../shell/PageActions";
 import { formatTimeInput, parseTimeInput } from "../../shared/utils/parseTimeInput";
-import { modelProviderName } from "../../shared/utils/modelProvider";
-import { claudeIcon, flatColorOrganizationIcon, geminiIcon, openAiIcon } from "../../ui/icons";
-import { ProviderIcon } from "../../ui/ProviderIcon";
+import { buildModelSelectOptions } from "../../shared/utils/modelOptions";
 import { useI18n } from "../../i18n/store";
 
 type TimeRange = { startMs: number; endMs: number };
@@ -136,28 +134,15 @@ export function HomePage() {
     setRangeAnchor(Date.now());
     await refreshAll();
   };
-  const iconFor = (type: string) => type === "anthropic" ? claudeIcon : type === "gemini" ? geminiIcon : openAiIcon;
-  const modelOptions = [
-    ...models.map((model) => {
-      const group = modelProviderName(model);
-      return {
-        value: model.id,
-        label: model.display_name,
-        group,
-        groupIcon: <ProviderIcon icon={model.provider_icon} baseUrl={model.base_url} name={group} size="sm" />,
-        icon: iconFor(model.type),
-      };
+  const modelOptions = useMemo(
+    () => buildModelSelectOptions({
+      models,
+      plugins,
+      locale,
+      observedModels: filteredOverview.observed_models ?? [],
     }),
-    ...plugins.flatMap((plugin) => plugin.providers.flatMap((provider) =>
-      provider.configured ? provider.models.filter((model) => model.enabled).map((model) => ({
-        value: model.id,
-        label: model.displayName,
-        group: pluginText(provider.displayName, locale) || model.pluginName,
-        iconSrc: model.icon || undefined,
-        icon: model.icon ? undefined : flatColorOrganizationIcon,
-      })) : [],
-    )),
-  ];
+    [filteredOverview.observed_models, locale, models, plugins],
+  );
   const sections: VirtualPageSection[] = [
     {
       key: "daily-token-usage",

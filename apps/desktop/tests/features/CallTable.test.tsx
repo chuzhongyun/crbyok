@@ -78,4 +78,23 @@ describe("CallTable", () => {
     expect(expertHeaders).toContain("TTFB");
     expect(expertHeaders).toContain("Call ID");
   });
+
+  it("distinguishes BYOK, plugin, and official Cursor routes", () => {
+    preferences.setMode("simple");
+    render(
+      <TooltipProvider>
+        <CallTable
+          calls={[
+            sampleCall,
+            { ...sampleCall, call_id: "call-plugin", route: "plugin", provider_type: "plugin" },
+            { ...sampleCall, call_id: "call-official", route: "cursor_official", provider_type: "cursor-official" },
+          ]}
+          onDetails={vi.fn()}
+        />
+      </TooltipProvider>,
+    );
+    expect(screen.getByText("BYOK")).toBeInTheDocument();
+    expect(screen.getByText("插件")).toBeInTheDocument();
+    expect(screen.getByText("Cursor 官方")).toBeInTheDocument();
+  });
 });

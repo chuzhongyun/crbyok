@@ -26,9 +26,13 @@ use super::ControlService;
 // 此广告拉取不涉及用户隐私，用户id随机产生
 // 开源项目广告为作者唯一收入来源，PR时请勿去除此广告
 
+pub(super) const ANNOUNCEMENT_ENDPOINTS: [&str; 2] = [
+    "https://ads.cznova.com/api/v1/announcements",
+    "https://crbyok-ads.caped-bulky-8o.workers.dev/api/v1/announcements",
+];
 pub(super) const ADS_ENDPOINTS: [&str; 2] = [
-    "https://ads.cznova.com/api/v1/ads?placement=menu",
-    "https://crbyok-ads.caped-bulky-8o.workers.dev/api/v1/ads?placement=menu",
+    "https://ads.cznova.com/api/v1/ads?placement=menu&v=2",
+    "https://crbyok-ads.caped-bulky-8o.workers.dev/api/v1/ads?placement=menu&v=2",
 ];
 pub(super) const DEVICE_ID_HEADER: &str = "X-Cursor-Assistant-Device-ID";
 pub(super) const OS_HEADER: &str = "X-Cursor-Assistant-OS";
@@ -39,17 +43,30 @@ const ADS_IMAGE_ROUTE: &str = "/__byok-api__/api/v2/promotions/images";
 const MAX_AD_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "gif", "webp", "avif"];
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct AdRuntime {
+    pub announcements: Vec<AnnouncementSlot>,
+    pub promotions: Vec<AdSlot>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub(super) struct AnnouncementsPayload {
+    #[serde(default)]
+    pub items: Vec<AnnouncementSlot>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub(super) struct PromotionsPayload {
+    #[serde(default)]
     pub slots: Vec<AdSlot>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub enum AdKind {
+pub enum AnnouncementDisplay {
     #[default]
-    Promotion,
-    Announcement,
+    Card,
+    Modal,
 }
 
 fn default_dismissible() -> bool {
@@ -58,10 +75,26 @@ fn default_dismissible() -> bool {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct AnnouncementSlot {
+    pub id: String,
+    pub enabled: bool,
+    #[serde(default)]
+    pub display: AnnouncementDisplay,
+    #[serde(default)]
+    pub keep_in_sidebar: bool,
+    #[serde(default)]
+    pub priority: i32,
+    #[serde(default = "default_dismissible")]
+    pub dismissible: bool,
+    #[serde(default)]
+    pub target: AdTarget,
+    pub content: AdContent,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AdSlot {
     pub id: String,
-    #[serde(default)]
-    pub kind: AdKind,
     pub enabled: bool,
     pub placement: AdPlacement,
     #[serde(default)]
@@ -78,9 +111,10 @@ pub enum AdPlacement {
     Menu,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AdTarget {
+    #[serde(default)]
     pub title: String,
     #[serde(default)]
     pub description: String,
@@ -98,8 +132,8 @@ pub struct AdContent {
     pub image_url: String,
     #[serde(default)]
     pub details: Vec<AdDetail>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub button: Option<AdButton>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub buttons: Vec<AdButton>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -132,33 +166,63 @@ pub enum AdActionType {
     OpenBrowser,
 }
 
-impl AdRuntime {
-    pub(super) fn into_menu_slots(mut self) -> Result<Self> {
+fn validate_slot_media(target: &mut AdTarget, content: &mut AdContent) -> Result<()> {
+    target.image_url = target.image_url.trim().to_owned();
+    content.image_url = content.image_url.trim().to_owned();
+    if !target.image_url.is_empty() {
+        validate_http_url(&target.image_url, "target.imageUrl")?;
+    }
+    if !content.image_url.is_empty() {
+        validate_http_url(&content.image_url, "content.imageUrl")?;
+    }
+    for button in &content.buttons {
+        validate_http_url(&button.action.url, "content.buttons[].action.url")?;
+    }
+    Ok(())
+}
+
+impl AnnouncementsPayload {
+    pub(super) fn into_validated_items(mut self) -> Result<Vec<AnnouncementSlot>> {
+        self.items.retain(|item| item.enabled);
+        self.items
+            .sort_by_key(|item| std::cmp::Reverse(item.priority));
+        for item in &mut self.items {
+            if item.target.title.trim().is_empty() {
+                item.target.title = item.content.title.clone();
+                if item.target.description.trim().is_empty() {
+                    item.target.description = item.content.description.clone();
+                }
+            }
+            validate_slot_media(&mut item.target, &mut item.content)?;
+        }
+        Ok(self.items)
+    }
+}
+
+impl PromotionsPayload {
+    pub(super) fn into_menu_slots(mut self) -> Result<Vec<AdSlot>> {
         self.slots
             .retain(|slot| slot.enabled && slot.placement == AdPlacement::Menu);
         self.slots
             .sort_by_key(|slot| std::cmp::Reverse(slot.priority));
         for slot in &mut self.slots {
-            slot.target.image_url = slot.target.image_url.trim().to_owned();
-            slot.content.image_url = slot.content.image_url.trim().to_owned();
-            if !slot.target.image_url.is_empty() {
-                validate_http_url(&slot.target.image_url, "target.imageUrl")?;
-            }
-            if !slot.content.image_url.is_empty() {
-                validate_http_url(&slot.content.image_url, "content.imageUrl")?;
-            }
-            if let Some(button) = &slot.content.button {
-                validate_http_url(&button.action.url, "content.button.action.url")?;
-            }
+            validate_slot_media(&mut slot.target, &mut slot.content)?;
         }
-        Ok(self)
+        Ok(self.slots)
     }
+}
 
+impl AdRuntime {
     pub(super) async fn cache_images(&mut self, client: &reqwest::Client) {
         let urls = self
-            .slots
+            .announcements
             .iter()
-            .flat_map(|slot| [&slot.target.image_url, &slot.content.image_url])
+            .flat_map(|item| [&item.target.image_url, &item.content.image_url])
+            .chain(
+                self.promotions
+                    .iter()
+                    .flat_map(|slot| [&slot.target.image_url, &slot.content.image_url]),
+            )
             .filter(|url| !url.is_empty())
             .cloned()
             .collect::<BTreeSet<_>>();
@@ -191,7 +255,15 @@ impl AdRuntime {
                 }
             }
         }
-        for slot in &mut self.slots {
+        for item in &mut self.announcements {
+            if let Some(url) = cached_urls.get(item.target.image_url.as_str()) {
+                item.target.image_url.clone_from(url);
+            }
+            if let Some(url) = cached_urls.get(item.content.image_url.as_str()) {
+                item.content.image_url.clone_from(url);
+            }
+        }
+        for slot in &mut self.promotions {
             if let Some(url) = cached_urls.get(slot.target.image_url.as_str()) {
                 slot.target.image_url.clone_from(url);
             }
@@ -393,56 +465,94 @@ mod tests {
     use super::*;
 
     #[test]
-    fn allows_pure_text_ad_slots_without_images_or_button() {
-        let runtime: AdRuntime = serde_json::from_value(serde_json::json!({
-            "slots": [
+    fn validates_and_sorts_separate_announcements_and_promotions() {
+        let announcements: AnnouncementsPayload = serde_json::from_value(serde_json::json!({
+            "items": [
                 {
-                    "id": "low-promo",
-                    "kind": "promotion",
+                    "id": "card-notice",
                     "priority": 10,
                     "enabled": true,
-                    "placement": "menu",
                     "target": {
-                        "title": "低优先级推广",
-                        "description": "排在后面"
-                    },
-                    "content": {
-                        "title": "推广",
-                        "description": "推广说明"
-                    }
-                },
-                {
-                    "id": "text-notice",
-                    "kind": "announcement",
-                    "priority": 100,
-                    "dismissible": false,
-                    "enabled": true,
-                    "placement": "menu",
-                    "target": {
-                        "title": "纯文字公告",
-                        "description": "无需配置图片"
+                        "title": "侧边栏公告",
+                        "description": "默认 card 形态"
                     },
                     "content": {
                         "title": "公告详情",
                         "description": "这是一条纯文字公告内容。"
+                    }
+                },
+                {
+                    "id": "modal-notice",
+                    "display": "modal",
+                    "keepInSidebar": true,
+                    "priority": 100,
+                    "dismissible": false,
+                    "enabled": true,
+                    "content": {
+                        "title": "重要弹窗公告",
+                        "description": "无 target 时自动回退到 content 标题",
+                        "buttons": [
+                            {
+                                "label": "加入交流群",
+                                "action": { "type": "open_browser", "url": "https://example.com/group" }
+                            },
+                            {
+                                "label": "访问 GitHub",
+                                "action": { "type": "open_browser", "url": "https://github.com/chuzhongyun/crbyok" }
+                            }
+                        ]
                     }
                 }
             ]
         }))
         .unwrap();
 
-        let validated = runtime.into_menu_slots().unwrap();
-        assert_eq!(validated.slots.len(), 2);
-        assert_eq!(validated.slots[0].id, "text-notice");
-        assert_eq!(validated.slots[0].kind, AdKind::Announcement);
-        assert_eq!(validated.slots[0].priority, 100);
-        assert!(!validated.slots[0].dismissible);
-        assert_eq!(validated.slots[1].id, "low-promo");
-        assert!(validated.slots[1].dismissible);
-        assert!(validated.slots[0].target.image_url.is_empty());
-        assert!(validated.slots[0].content.image_url.is_empty());
-        assert!(validated.slots[0].content.details.is_empty());
-        assert!(validated.slots[0].content.button.is_none());
+        let validated_announcements = announcements.into_validated_items().unwrap();
+        assert_eq!(validated_announcements.len(), 2);
+        assert_eq!(validated_announcements[0].id, "modal-notice");
+        assert_eq!(
+            validated_announcements[0].display,
+            AnnouncementDisplay::Modal
+        );
+        assert!(validated_announcements[0].keep_in_sidebar);
+        assert!(!validated_announcements[0].dismissible);
+        assert_eq!(validated_announcements[0].target.title, "重要弹窗公告");
+        assert_eq!(validated_announcements[0].content.buttons.len(), 2);
+        assert_eq!(validated_announcements[1].id, "card-notice");
+        assert!(validated_announcements[1].content.buttons.is_empty());
+        assert_eq!(
+            validated_announcements[1].display,
+            AnnouncementDisplay::Card
+        );
+        assert!(validated_announcements[1].dismissible);
+
+        let promotions: PromotionsPayload = serde_json::from_value(serde_json::json!({
+            "slots": [
+                {
+                    "id": "low-promo",
+                    "priority": 5,
+                    "enabled": true,
+                    "placement": "menu",
+                    "target": { "title": "低优先级推广", "description": "" },
+                    "content": { "title": "推广", "description": "推广说明" }
+                },
+                {
+                    "id": "high-promo",
+                    "priority": 20,
+                    "enabled": true,
+                    "placement": "menu",
+                    "target": { "title": "高优先级推广", "description": "" },
+                    "content": { "title": "高优推广", "description": "推广说明" }
+                }
+            ]
+        }))
+        .unwrap();
+
+        let validated_promotions = promotions.into_menu_slots().unwrap();
+        assert_eq!(validated_promotions.len(), 2);
+        assert_eq!(validated_promotions[0].id, "high-promo");
+        assert!(validated_promotions[0].dismissible);
+        assert_eq!(validated_promotions[1].id, "low-promo");
     }
 
     #[test]

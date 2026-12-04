@@ -17,6 +17,9 @@ use zip::{write::SimpleFileOptions, CompressionMethod, ZipWriter};
 use crate::{
     local_app::{CaState, CursorCompatibility, CursorHarnessStatus, IntegrationState},
     model::ModelConfig,
+    plugin::{
+        PluginDescriptor, PluginKind, PluginRuntimeState, PluginRuntimeStatus, PluginSourceKind,
+    },
     storage::ProxySettingsSecret,
     Error, Result,
 };
@@ -42,7 +45,15 @@ pub async fn download(State(service): State<ControlService>) -> Result<Response>
         Error::Store("diagnostics could not load the state required for safe redaction".into())
     })?;
     let redactor = SecretRedactor::from_configuration(&models, &model_keys, &external_key, &proxy);
-    let summary = DiagnosticsSummary::new(service.app_version(), status, &redactor);
+    let plugin_runtime = service.plugin_runtime_status();
+    let plugins = service.plugin_registry().plugins().await;
+    let summary = DiagnosticsSummary::new(
+        service.app_version(),
+        status,
+        &plugin_runtime,
+        &plugins,
+        &redactor,
+    );
     // startup.rs places only the daily crbyok.<date>.log files here.
     let log_directory = crate::config::managed_data_dir()
         .map_err(|_| Error::Store("diagnostics log directory is unavailable".into()))?
@@ -73,7 +84,32 @@ struct DiagnosticsSummary {
     architecture: &'static str,
     network_probes_run: bool,
     harness: SafeHarnessSummary,
+    plugins: SafePluginSummary,
     logs: LogSummary,
+}
+
+#[derive(Serialize)]
+struct SafePluginSummary {
+    runtime_state: PluginRuntimeState,
+    runtime_version: Option<String>,
+    installed_plugins: usize,
+    load_errors: usize,
+    configured_providers: usize,
+    configured_models: usize,
+    enabled_models: usize,
+    plugins: Vec<SafePluginItem>,
+}
+
+#[derive(Serialize)]
+struct SafePluginItem {
+    id: String,
+    version: String,
+    source: PluginSourceKind,
+    kind: PluginKind,
+    has_load_error: bool,
+    configured_providers: usize,
+    total_models: usize,
+    enabled_models: usize,
 }
 
 #[derive(Serialize)]
@@ -101,7 +137,55 @@ struct LogSummary {
 }
 
 impl DiagnosticsSummary {
-    fn new(app_version: &str, status: CursorHarnessStatus, redactor: &SecretRedactor) -> Self {
+    fn new(
+        app_version: &str,
+        status: CursorHarnessStatus,
+        plugin_runtime: &PluginRuntimeStatus,
+        plugins: &[PluginDescriptor],
+        redactor: &SecretRedactor,
+    ) -> Self {
+        let mut load_errors = 0usize;
+        let mut configured_providers = 0usize;
+        let mut configured_models = 0usize;
+        let mut enabled_models = 0usize;
+        let plugin_items = plugins
+            .iter()
+            .map(|plugin| {
+                let has_load_error = plugin.load_error.is_some();
+                if has_load_error {
+                    load_errors += 1;
+                }
+                let item_configured_providers =
+                    plugin.providers.iter().filter(|p| p.configured).count();
+                let item_total_models: usize = plugin
+                    .providers
+                    .iter()
+                    .filter(|p| p.configured)
+                    .map(|p| p.models.len())
+                    .sum();
+                let item_enabled_models: usize = plugin
+                    .providers
+                    .iter()
+                    .filter(|p| p.configured)
+                    .map(|p| p.models.iter().filter(|m| m.enabled).count())
+                    .sum();
+                configured_providers += item_configured_providers;
+                configured_models += item_total_models;
+                enabled_models += item_enabled_models;
+                SafePluginItem {
+                    id: safe_identifier(&plugin.id, redactor),
+                    version: safe_version(&plugin.version, redactor),
+                    source: plugin.source,
+                    kind: plugin.kind,
+                    has_load_error,
+                    configured_providers: item_configured_providers,
+                    total_models: item_total_models,
+                    enabled_models: item_enabled_models,
+                }
+            })
+            .collect();
+        let runtime_version = (!plugin_runtime.version.is_empty())
+            .then(|| safe_version(&plugin_runtime.version, redactor));
         Self {
             format_version: 1,
             generated_at_ms: SystemTime::now()
@@ -128,12 +212,34 @@ impl DiagnosticsSummary {
                 settings_applied: status.settings_applied,
                 proxy_running: status.proxy_url.is_some(),
             },
+            plugins: SafePluginSummary {
+                runtime_state: plugin_runtime.state.clone(),
+                runtime_version,
+                installed_plugins: plugins.len(),
+                load_errors,
+                configured_providers,
+                configured_models,
+                enabled_models,
+                plugins: plugin_items,
+            },
             logs: LogSummary {
                 max_bytes: MAX_LOG_BYTES,
                 ..LogSummary::default()
             },
         }
     }
+}
+
+fn safe_identifier(value: &str, redactor: &SecretRedactor) -> String {
+    if value.is_empty()
+        || value.len() > 128
+        || !value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b".-_".contains(&byte))
+    {
+        return "[OMITTED]".into();
+    }
+    redactor.redact(value)
 }
 
 fn safe_version(value: &str, redactor: &SecretRedactor) -> String {
@@ -610,7 +716,16 @@ mod tests {
             "2026-11-21T10:20:32.123456Z DEBUG crbyok_server::provider: dynamic-private-message payload=private-response\n",
         )).unwrap();
         let redactor = redactor();
-        let summary = DiagnosticsSummary::new("0.1.0", status(), &redactor);
+        let runtime = PluginRuntimeStatus {
+            state: PluginRuntimeState::Ready,
+            version: "2.0.0".into(),
+            target: None,
+            phase: None,
+            downloaded_bytes: 0,
+            total_bytes: None,
+            error: None,
+        };
+        let summary = DiagnosticsSummary::new("0.1.0", status(), &runtime, &[], &redactor);
         let archive = build_archive(summary, &logs, &redactor).unwrap();
         let mut zip = zip::ZipArchive::new(Cursor::new(archive)).unwrap();
         assert_eq!(zip.len(), 2);

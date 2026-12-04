@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import type {
-  InstallRemotePluginRequest,
   PluginDescriptor,
   PluginInstallPhase,
   PluginInstallProgress,
@@ -9,8 +8,6 @@ import type {
   RemotePluginItem,
 } from "../../api/generated";
 import {
-  useInstallRemotePlugin,
-  usePluginInstallProgress,
   usePluginRegistrySettings,
   useUpdatePluginRegistrySettings,
 } from "../../api/plugins";
@@ -23,6 +20,7 @@ import controls from "../../ui/Controls.module.scss";
 import { FormField, TextInput } from "../../ui/FormControls";
 import formStyles from "../../ui/FormControls.module.scss";
 import { Modal } from "../../ui/Modal";
+import { formatBytes, ProgressBar } from "../../ui/ProgressBar";
 import { SegmentedGroup } from "../../ui/SegmentedGroup";
 import { Select } from "../../ui/Select";
 import { Switch } from "../../ui/Switch";
@@ -42,33 +40,38 @@ const STATUS_RANK: Record<RemotePluginItem["status"], number> = {
   not_installed: 2,
 };
 
+export function pluginSourceLabel(source: PluginDescriptor["source"]): string {
+  return source === "community" ? t("社区 OpenCode") : source === "custom" ? t("自有源") : t("随包附带");
+}
+
 export function PluginMarketplacePanel({
   catalog,
   installedPlugins,
   loading,
+  busyId,
+  installProgress,
+  onInstallItem,
+  onDirectInstall,
   onOpenPlugin,
   onOpenSettings,
 }: {
   catalog: RemotePluginCatalog | undefined;
   installedPlugins: PluginDescriptor[];
   loading: boolean;
+  busyId: string | null;
+  installProgress: PluginInstallProgress | null;
+  onInstallItem: (item: RemotePluginItem) => Promise<boolean>;
+  onDirectInstall: (spec: string) => Promise<boolean>;
   onOpenPlugin: (pluginId: string, mode: "add" | "settings") => void;
   onOpenSettings: () => void;
 }) {
   const { locale } = useI18n();
-  const message = useMessage();
-  const installPlugin = useInstallRemotePlugin();
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [keyword, setKeyword] = useState("");
   const [directSpec, setDirectSpec] = useState("");
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [batchUpdating, setBatchUpdating] = useState(false);
   const [confirmCommunity, setConfirmCommunity] = useState<RemotePluginItem | null>(null);
   const [detailItem, setDetailItem] = useState<RemotePluginItem | null>(null);
-  const { data: installProgress = null } = usePluginInstallProgress({
-    enabled: busyId !== null,
-  });
 
   const items = catalog?.items ?? [];
   const errors = catalog?.errors ?? [];
@@ -106,82 +109,19 @@ export function PluginMarketplacePanel({
   const customCount = items.filter((item) => item.source === "custom").length;
   const communityCount = items.filter((item) => item.source === "community").length;
 
-  const runInstall = async (item: RemotePluginItem): Promise<boolean> => {
-    setBusyId(item.id);
-    try {
-      const payload: InstallRemotePluginRequest = {
-        source: item.source,
-        id: item.id,
-        name: item.name,
-        packageName: item.packageName ?? undefined,
-        downloadUrl: item.downloadUrl ?? undefined,
-        sha256: item.sha256 ?? undefined,
-        iconUrl: item.iconUrl ?? undefined,
-        registryUrl: item.registryUrl,
-      };
-      const result = await installPlugin.mutateAsync(payload);
-      message(
-        t("已安装 {name} v{version}", {
-          name: result.name,
-          version: result.version,
-        }),
-      );
-      return true;
-    } catch (cause) {
-      message(cause instanceof Error ? cause.message : String(cause), { duration: 5000 });
-      return false;
-    } finally {
-      setBusyId(null);
-    }
-  };
-
   const handleInstallAction = (item: RemotePluginItem) => {
     if (busyId !== null) return;
     if (item.source === "community" && item.status === "not_installed") {
       setConfirmCommunity(item);
       return;
     }
-    void runInstall(item);
-  };
-
-  const handleUpdateAll = async () => {
-    if (busyId !== null || batchUpdating || updatableItems.length === 0) return;
-    setBatchUpdating(true);
-    let updated = 0;
-    try {
-      for (const item of updatableItems) {
-        if (await runInstall(item)) updated += 1;
-      }
-      if (updated > 0) {
-        message(t("已完成批量更新：{count} 个插件", { count: updated }));
-      }
-    } finally {
-      setBatchUpdating(false);
-    }
+    void onInstallItem(item);
   };
 
   const handleDirectInstall = async () => {
     const trimmed = directSpec.trim();
     if (!trimmed || busyId !== null) return;
-    setBusyId("__direct__");
-    try {
-      const isDirectPathOrUrl =
-        /^https?:\/\//i.test(trimmed) ||
-        /^github:/i.test(trimmed) ||
-        /^gh:/i.test(trimmed) ||
-        /^file:\/\//i.test(trimmed) ||
-        /^(~\/|\/|\.\.?\/|[a-zA-Z]:[\\/])/.test(trimmed);
-      const payload: InstallRemotePluginRequest = isDirectPathOrUrl
-        ? { source: "custom", downloadUrl: trimmed }
-        : { source: "community", packageName: trimmed };
-      const result = await installPlugin.mutateAsync(payload);
-      message(t("已安装 {name} v{version}", { name: result.name, version: result.version }));
-      setDirectSpec("");
-    } catch (cause) {
-      message(cause instanceof Error ? cause.message : String(cause), { duration: 5000 });
-    } finally {
-      setBusyId(null);
-    }
+    if (await onDirectInstall(trimmed)) setDirectSpec("");
   };
 
   const summaryOf = (item: RemotePluginItem): string => {
@@ -227,18 +167,6 @@ export function PluginMarketplacePanel({
           </button>
         </SegmentedGroup>
         <div className={styles.communityUrlRow}>
-          {updatableItems.length > 1 && (
-            <Button
-              size="small"
-              variant="primary"
-              disabled={busyId !== null || batchUpdating}
-              onClick={() => void handleUpdateAll()}
-            >
-              {batchUpdating
-                ? t("批量更新中…")
-                : t("全部更新 ({count})", { count: updatableItems.length })}
-            </Button>
-          )}
           <Select
             variant="toolbar"
             ariaLabel={t("按安装状态筛选")}
@@ -333,11 +261,7 @@ export function PluginMarketplacePanel({
             const loadFailed = Boolean(installed?.loadError);
             const configured = !loadFailed && (installed?.providers.some((provider) => provider.configured) ?? false);
             const summary = summaryOf(item);
-            const sourceLabel = item.source === "builtin"
-              ? t("随包附带")
-              : item.source === "community"
-                ? t("社区")
-                : t("自有源");
+            const sourceLabel = pluginSourceLabel(item.source);
             const badgeText = loadFailed
               ? t("加载失败")
               : item.status === "update_available"
@@ -511,13 +435,7 @@ export function PluginMarketplacePanel({
                   {detailItem.packageName ?? detailItem.id}
                 </span>
               </div>
-              <span className={styles.stateBadge}>
-                {detailItem.source === "builtin"
-                  ? t("随包附带")
-                  : detailItem.source === "community"
-                    ? t("社区 OpenCode")
-                    : t("自有源")}
-              </span>
+              <span className={styles.stateBadge}>{pluginSourceLabel(detailItem.source)}</span>
             </div>
 
             {summaryOf(detailItem) && (
@@ -545,11 +463,9 @@ export function PluginMarketplacePanel({
                 </span>
               )}
               <span>
-                {detailItem.source === "builtin"
-                  ? t("权限说明：随包附带的原生插件离线打包在应用内，运行在严格 Deno 沙箱中，可按需安装或随时卸载。")
-                  : detailItem.source === "community"
-                    ? t("权限说明：社区 OpenCode 插件运行时具备网络、环境变量、本地凭证与本机 CLI 访问权限。")
-                    : t("权限说明：自有原生插件运行在严格 Deno 沙箱内，仅允许声明的域名通信。")}
+                {detailItem.source === "community"
+                  ? t("权限说明：社区 OpenCode 插件运行时具备网络、环境变量、本地凭证与本机 CLI 访问权限。")
+                  : t("权限说明：自有原生插件运行在严格 Deno 沙箱内，仅允许声明的域名通信。")}
               </span>
             </div>
 
@@ -562,7 +478,7 @@ export function PluginMarketplacePanel({
                   disabled={busyId !== null}
                   onClick={() => handleInstallAction(detailItem)}
                 >
-                  {busyId === detailItem.id ? t("安装中…") : t("安装插件")}
+                  {busyId === detailItem.id ? t("安装中…") : t("安装")}
                 </Button>
               ) : detailItem.status === "update_available" ? (
                 <Button
@@ -570,7 +486,7 @@ export function PluginMarketplacePanel({
                   disabled={busyId !== null}
                   onClick={() => handleInstallAction(detailItem)}
                 >
-                  {busyId === detailItem.id ? t("更新中…") : t("更新插件")}
+                  {busyId === detailItem.id ? t("更新中…") : t("更新")}
                 </Button>
               ) : detailInstalled ? (
                 <Button
@@ -604,7 +520,7 @@ export function PluginMarketplacePanel({
         onConfirm={() => {
           const target = confirmCommunity;
           setConfirmCommunity(null);
-          if (target) void runInstall(target);
+          if (target) void onInstallItem(target);
         }}
       >
         <div className={styles.confirmCopy}>
@@ -615,9 +531,7 @@ export function PluginMarketplacePanel({
             })}
           </p>
           <p>
-            {t(
-              "社区 OpenCode 插件来自第三方生态，运行时将获得网络访问、环境变量读取、本地凭证读取及调用本机 CLI 的扩展权限（不同于严格沙箱化的内置原生插件）。请仅安装你信任的插件。",
-            )}
+            {t("权限说明：社区 OpenCode 插件运行时具备网络、环境变量、本地凭证与本机 CLI 访问权限。")}
           </p>
         </div>
       </ConfirmDialog>
@@ -632,26 +546,39 @@ export function InstallProgressInline({
 }) {
   const downloaded = progress?.downloadedBytes ?? 0;
   const total = progress?.totalBytes ?? null;
-  const percent =
-    progress?.phase === "downloading" && total && total > 0
-      ? Math.min(100, Math.round((downloaded / total) * 100))
-      : null;
+  const percent = installPercent(progress);
   const label = installPhaseLabel(progress?.phase ?? null, downloaded, total);
   return (
     <div className={styles.progressContent} aria-live="polite">
-      <div
-        className={styles.progressBar}
-        role="progressbar"
-        aria-label={label}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={percent ?? undefined}
-      >
-        <div className={styles.progressFill} style={{ width: `${percent ?? 100}%` }} />
-      </div>
+      <ProgressBar value={percent} label={label} />
       <span>{label}</span>
     </div>
   );
+}
+
+function installPercent(progress: PluginInstallProgress | null): number {
+  const downloaded = progress?.downloadedBytes ?? 0;
+  const total = progress?.totalBytes ?? null;
+  switch (progress?.phase) {
+    case "resolving":
+      return 14;
+    case "downloading":
+      return total && total > 0
+        ? 18 + Math.round(Math.min(1, downloaded / total) * 60)
+        : 48;
+    case "verifying":
+      return 82;
+    case "extracting":
+      return 88;
+    case "validating":
+      return 94;
+    case "reloading":
+      return 97;
+    case "completed":
+      return 100;
+    default:
+      return 8;
+  }
 }
 
 function installPhaseLabel(
@@ -664,13 +591,14 @@ function installPhaseLabel(
       return t("正在解析插件包信息…");
     case "downloading":
       if (total && total > 0) {
-        return t("正在下载 {downloaded} / {total}", {
-          downloaded: formatProgressBytes(downloaded),
-          total: formatProgressBytes(total),
-        });
+        const pct = Math.min(100, Math.round((downloaded / total) * 100));
+        return `${t("正在下载 {downloaded} / {total}", {
+          downloaded: formatBytes(downloaded),
+          total: formatBytes(total),
+        })} (${pct}%)`;
       }
       return downloaded > 0
-        ? t("正在下载 {downloaded}", { downloaded: formatProgressBytes(downloaded) })
+        ? t("正在下载 {downloaded}", { downloaded: formatBytes(downloaded) })
         : t("正在下载插件包…");
     case "verifying":
       return t("正在校验完整性…");
@@ -687,18 +615,6 @@ function installPhaseLabel(
     default:
       return t("正在准备安装…");
   }
-}
-
-function formatProgressBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ["KB", "MB", "GB"];
-  let value = bytes / 1024;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  return `${value < 10 ? value.toFixed(1) : value.toFixed(0)} ${units[unit]}`;
 }
 
 function RemotePluginIcon({ name, iconUrl }: { name: string; iconUrl?: string | null }) {

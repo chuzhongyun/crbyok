@@ -19,6 +19,7 @@ use std::net::SocketAddr;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    plugin::PluginRegistry,
     storage::{Store, TabSettings},
     Result,
 };
@@ -91,9 +92,9 @@ pub struct CursorHarness {
 }
 
 impl CursorHarness {
-    pub fn new(store: Store) -> Result<Self> {
+    pub fn new(store: Store, plugins: Option<PluginRegistry>) -> Result<Self> {
         Ok(Self {
-            inner: IntegrationHandle::spawn(store)?,
+            inner: IntegrationHandle::spawn(store, plugins)?,
         })
     }
 

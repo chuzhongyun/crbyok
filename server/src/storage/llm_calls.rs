@@ -61,7 +61,7 @@ const LLM_CALL_SELECT_COLUMNS: &str = "\
 pub struct CallPageQuery {
     pub limit: usize,
     pub cursor: Option<(i64, String)>,
-    pub model_id: Option<String>,
+    pub model_hash: Option<String>,
     pub status: Option<String>,
     /// Inclusive lower bound on the call timestamp.
     pub from_ms: Option<i64>,
@@ -378,8 +378,10 @@ impl Store {
         let mut builder = QueryBuilder::<Sqlite>::new("SELECT ");
         builder.push(LLM_CALL_SELECT_COLUMNS);
         builder.push(" FROM llm_calls WHERE 1 = 1");
-        if let Some(model_id) = &page.model_id {
-            builder.push(" AND model_id = ").push_bind(model_id.clone());
+        if let Some(model_hash) = &page.model_hash {
+            builder
+                .push(" AND model_hash = ")
+                .push_bind(model_hash.clone());
         }
         if let Some(status) = &page.status {
             builder.push(" AND status = ").push_bind(status.clone());
@@ -593,6 +595,47 @@ mod tests {
             .unwrap();
         assert_eq!(overview.metrics.llm_calls, 1);
         assert_eq!(overview.metrics.successful_calls, 1);
+        assert_eq!(overview.observed_models.len(), 1);
+        assert_eq!(overview.observed_models[0].model_hash, plugin_model);
+
+        // An ordinary model with the exact same raw model_id must not collide when filtering by model_hash.
+        store
+            .start_llm_call(&NewLlmCall {
+                call_id: "builtin-call".into(),
+                run_id: "run-2".into(),
+                conversation_id: "conversation".into(),
+                provider_call_index: 0,
+                model_hash: "builtin-hash-1".into(),
+                provider_type: ProviderType::OpenAiChat,
+                provider_url: "https://api.example.com".into(),
+                request_type: ProviderType::OpenAiChat,
+                request_url: "https://api.example.com/v1/chat/completions".into(),
+                model_id: "gpt-test".into(),
+                display_name: "GPT Test".into(),
+                reasoning_effort: None,
+                fast: false,
+                message_count: 1,
+                tool_count: 0,
+                detailed: false,
+            })
+            .await
+            .unwrap();
+        store
+            .finish_llm_call("builtin-call", "completed", None, 10, None, None)
+            .await
+            .unwrap();
+
+        let plugin_page = store
+            .llm_calls_page(&CallPageQuery {
+                limit: 10,
+                model_hash: Some(plugin_model.into()),
+                status: Some("completed".into()),
+                ..CallPageQuery::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(plugin_page.len(), 1);
+        assert_eq!(plugin_page[0].call_id, "plugin-call");
     }
 
     #[tokio::test]

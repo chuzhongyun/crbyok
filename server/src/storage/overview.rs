@@ -7,7 +7,9 @@ use chrono::Utc;
 use sqlx::Row;
 
 use crate::{
-    model::{Overview, OverviewMetrics, TokenUsageBucket, TokenUsageGranularity},
+    model::{
+        Overview, OverviewMetrics, OverviewObservedModel, TokenUsageBucket, TokenUsageGranularity,
+    },
     Result,
 };
 
@@ -137,10 +139,45 @@ impl Store {
             })
             .collect();
 
+        let observed_rows = sqlx::query(
+            "SELECT
+                model_hash,
+                model_id,
+                display_name,
+                provider_type,
+                provider_url,
+                MAX(created_at_ms) AS last_used_ms
+             FROM llm_calls
+             WHERE model_hash IS NOT NULL AND model_hash != ''
+               AND (? IS NULL OR created_at_ms >= ?)
+               AND (? IS NULL OR created_at_ms < ?)
+             GROUP BY model_hash
+             ORDER BY last_used_ms DESC",
+        )
+        .bind(start_ms)
+        .bind(start_ms)
+        .bind(end_ms)
+        .bind(end_ms)
+        .fetch_all(&self.pool)
+        .await?;
+        let observed_models = observed_rows
+            .into_iter()
+            .map(|row| {
+                Ok(OverviewObservedModel {
+                    model_hash: row.try_get("model_hash")?,
+                    model_id: row.try_get("model_id")?,
+                    display_name: row.try_get("display_name")?,
+                    provider_type: row.try_get("provider_type")?,
+                    provider_url: row.try_get("provider_url")?,
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+
         Ok(Overview {
             metrics,
             token_usage_granularity,
             token_usage_series,
+            observed_models,
         })
     }
 }

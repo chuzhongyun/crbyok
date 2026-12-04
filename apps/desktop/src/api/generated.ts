@@ -6,7 +6,7 @@ export const CONTROL_PROTOCOL_VERSION = 2 as const;
 export const DEFAULT_PAGE_SIZE = 50 as const;
 export const MAX_PAGE_SIZE = 200 as const;
 
-export const CONTROL_SCHEMA_HASH = "29f56b8db91dc6ad66bf25dac6afdf6f7aeee1fb192c2c1b265f0450431eb9ac" as const;
+export const CONTROL_SCHEMA_HASH = "6a4e48b77fe2b31255c79afd7e728b7b2b63e6729c58a84bb43b0754b47f9713" as const;
 
 export type ChangeTopic = "meta" | "models" | "calls" | "settings" | "storage" | "plugins" | "harness";
 
@@ -123,7 +123,7 @@ export interface AdButton {
 }
 
 export interface AdContent {
-  button?: AdButton | null;
+  buttons?: AdButton[];
   description?: string;
   details?: AdDetail[];
   imageUrl?: string;
@@ -139,12 +139,11 @@ export interface AdDismissalInput {
   reason: string;
 }
 
-export type AdKind = "promotion" | "announcement";
-
 export type AdPlacement = "menu";
 
 export interface AdRuntime {
-  slots: AdSlot[];
+  announcements: AnnouncementSlot[];
+  promotions: AdSlot[];
 }
 
 export interface AdSlot {
@@ -152,7 +151,6 @@ export interface AdSlot {
   dismissible?: boolean;
   enabled: boolean;
   id: string;
-  kind?: AdKind;
   placement: AdPlacement;
   priority?: number;
   target: AdTarget;
@@ -161,7 +159,20 @@ export interface AdSlot {
 export interface AdTarget {
   description?: string;
   imageUrl?: string;
-  title: string;
+  title?: string;
+}
+
+export type AnnouncementDisplay = "card" | "modal";
+
+export interface AnnouncementSlot {
+  content: AdContent;
+  dismissible?: boolean;
+  display?: AnnouncementDisplay;
+  enabled: boolean;
+  id: string;
+  keepInSidebar?: boolean;
+  priority?: number;
+  target?: AdTarget;
 }
 
 export interface ArchiveImportResult {
@@ -180,7 +191,7 @@ export interface CallListQuery {
   cursor?: string | null;
   from_ms?: number | null;
   limit?: number | null;
-  model_id?: string | null;
+  model_hash?: string | null;
   status?: string | null;
   to_ms?: number | null;
 }
@@ -532,6 +543,7 @@ export interface ObservabilitySettings {
 
 export interface Overview {
   metrics: OverviewMetrics;
+  observed_models?: OverviewObservedModel[];
   token_usage_granularity: TokenUsageGranularity;
   token_usage_series: OverviewTokenUsageBucket[];
 }
@@ -546,6 +558,14 @@ export interface OverviewMetrics {
   prompt_tokens: number;
   successful_calls: number;
   token_usage: number;
+}
+
+export interface OverviewObservedModel {
+  display_name: string;
+  model_hash: string;
+  model_id: string;
+  provider_type: string;
+  provider_url: string;
 }
 
 export interface OverviewQuery {

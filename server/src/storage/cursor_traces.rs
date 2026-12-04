@@ -306,12 +306,14 @@ impl Store {
     ) -> Result<Vec<CursorRunTraceSummary>> {
         use sqlx::{QueryBuilder, Sqlite};
 
+        // Official Cursor traces never belong to a configured BYOK or plugin model_hash.
+        if page.model_hash.is_some() {
+            return Ok(Vec::new());
+        }
+
         let mut builder = QueryBuilder::<Sqlite>::new(
             "SELECT * FROM cursor_run_traces WHERE route = 'cursor_official'",
         );
-        if let Some(model_id) = &page.model_id {
-            builder.push(" AND model_id = ").push_bind(model_id.clone());
-        }
         if let Some(status) = &page.status {
             builder.push(" AND status = ").push_bind(status.clone());
         }

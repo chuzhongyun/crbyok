@@ -51,6 +51,7 @@ use tokio::{
 };
 
 use crate::{
+    plugin::PluginRegistry,
     storage::{Store, TabMode, TabSettings},
     Error, Result,
 };
@@ -108,6 +109,7 @@ pub(super) enum Command {
 /// State shared with status readers and with the proxy handler.
 pub(super) struct Context {
     store: Store,
+    plugins: Option<PluginRegistry>,
     ca: CaManager,
     facts: RwLock<Facts>,
 }
@@ -167,15 +169,16 @@ impl Clone for IntegrationHandle {
 }
 
 impl IntegrationHandle {
-    pub(super) fn spawn(store: Store) -> Result<Self> {
-        Self::spawn_with(store, CaManager::managed()?)
+    pub(super) fn spawn(store: Store, plugins: Option<PluginRegistry>) -> Result<Self> {
+        Self::spawn_with(store, CaManager::managed()?, plugins)
     }
 
     /// Shared by production and tests; tests inject a temporary CA directory.
-    fn spawn_with(store: Store, ca: CaManager) -> Result<Self> {
+    fn spawn_with(store: Store, ca: CaManager, plugins: Option<PluginRegistry>) -> Result<Self> {
         let proxy = ProxyRuntime::default();
         let context = Arc::new(Context {
             store,
+            plugins,
             ca,
             facts: RwLock::new(Facts {
                 phase: Phase::Disabled,
@@ -599,8 +602,25 @@ pub(super) async fn snapshot(context: &Context) -> Result<CursorHarnessStatus> {
 
     let proxy_running = facts.proxy_alive.load(Ordering::Acquire);
     let integration = facts.phase.integration(proxy_running, settings_applied);
-    let configured_models = models.len();
-    let enabled_models = models.iter().filter(|model| !model.hidden).count();
+    let (plugin_configured, plugin_enabled) = match &context.plugins {
+        Some(registry) => {
+            let mut configured = 0usize;
+            let mut enabled = 0usize;
+            for plugin in registry.plugins().await {
+                for provider in plugin.providers {
+                    if !provider.configured {
+                        continue;
+                    }
+                    configured += provider.models.len();
+                    enabled += provider.models.iter().filter(|model| model.enabled).count();
+                }
+            }
+            (configured, enabled)
+        }
+        None => (0, 0),
+    };
+    let configured_models = models.len() + plugin_configured;
+    let enabled_models = models.iter().filter(|model| !model.hidden).count() + plugin_enabled;
     Ok(CursorHarnessStatus {
         platform: std::env::consts::OS,
         ca: ca_state,
@@ -708,6 +728,7 @@ mod tests {
         let handle = super::IntegrationHandle::spawn_with(
             store.clone(),
             CaManager::at(directory.path().join("ca")),
+            None,
         )
         .unwrap();
 

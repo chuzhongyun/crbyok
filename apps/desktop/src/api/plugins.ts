@@ -7,12 +7,25 @@ import type {
   PluginImportFile,
   PluginInstallProgress,
   PluginLocalizedText,
-  PluginModelDescriptor,
   PluginRegistrySettings,
   PluginRuntimeStatus,
   RemotePluginCatalog,
+  RemotePluginItem,
 } from "./generated";
 import { apiKeys } from "./keys";
+
+export function remotePluginInstallRequest(item: RemotePluginItem): InstallRemotePluginRequest {
+  return {
+    source: item.source,
+    id: item.id,
+    name: item.name,
+    packageName: item.packageName ?? undefined,
+    downloadUrl: item.downloadUrl ?? undefined,
+    sha256: item.sha256 ?? undefined,
+    iconUrl: item.iconUrl ?? undefined,
+    registryUrl: item.registryUrl,
+  };
+}
 
 export function pluginText(value: PluginLocalizedText | null | undefined, locale: string): string {
   if (!value) return "";
@@ -24,14 +37,6 @@ export function pluginText(value: PluginLocalizedText | null | undefined, locale
     if (normalized === language || normalized.startsWith(`${language}-`)) return text;
   }
   return value["en-US"] ?? value["en"] ?? Object.values(value)[0] ?? "";
-}
-
-export function configuredPluginModels(plugins: PluginDescriptor[]): PluginModelDescriptor[] {
-  return plugins.flatMap((plugin) =>
-    plugin.providers.flatMap((provider) =>
-      provider.configured ? provider.models.filter((model) => model.enabled) : [],
-    ),
-  );
 }
 
 export function usePlugins() {

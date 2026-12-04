@@ -2,21 +2,27 @@ import { useSyncExternalStore } from "react";
 import { applyTheme, isThemeId, type ThemeId } from "../design/theme";
 
 /**
- * Small local preferences: theme and the simple/expert interface mode.
+ * Small local preferences: theme, interface mode, and update mode.
  *
  * Everything that comes from the backend lives in TanStack Query; this module
- * only holds choices the user makes about presentation, so it is deliberately
- * a plain external store instead of a global application state container.
+ * only holds choices the user makes locally, so it is deliberately a plain
+ * external store instead of a global application state container.
  */
 export type InterfaceMode = "simple" | "expert";
+export type UpdateMode = "auto" | "manual" | "off";
+export type AccountDisplayMode = "partial" | "full" | "blur";
 
 type Preferences = {
   theme: ThemeId;
   mode: InterfaceMode;
+  updateMode: UpdateMode;
+  accountDisplayMode: AccountDisplayMode;
 };
 
 const THEME_KEY = "crbyok.theme";
 const MODE_KEY = "crbyok.interface-mode";
+const UPDATE_MODE_KEY = "crbyok.update-mode";
+const ACCOUNT_DISPLAY_MODE_KEY = "crbyok.account-display-mode";
 
 function savedTheme(): ThemeId {
   try {
@@ -35,7 +41,30 @@ function savedMode(): InterfaceMode {
   }
 }
 
-let snapshot: Preferences = { theme: savedTheme(), mode: savedMode() };
+function savedUpdateMode(): UpdateMode {
+  try {
+    const saved = localStorage.getItem(UPDATE_MODE_KEY);
+    return saved === "manual" || saved === "off" ? saved : "auto";
+  } catch {
+    return "auto";
+  }
+}
+
+function savedAccountDisplayMode(): AccountDisplayMode {
+  try {
+    const saved = localStorage.getItem(ACCOUNT_DISPLAY_MODE_KEY);
+    return saved === "full" || saved === "blur" ? saved : "partial";
+  } catch {
+    return "partial";
+  }
+}
+
+let snapshot: Preferences = {
+  theme: savedTheme(),
+  mode: savedMode(),
+  updateMode: savedUpdateMode(),
+  accountDisplayMode: savedAccountDisplayMode(),
+};
 const listeners = new Set<() => void>();
 
 function update(patch: Partial<Preferences>) {
@@ -66,6 +95,22 @@ export const preferences = {
     }
     update({ mode });
   },
+  setUpdateMode(updateMode: UpdateMode) {
+    try {
+      localStorage.setItem(UPDATE_MODE_KEY, updateMode);
+    } catch {
+      // Same as above.
+    }
+    update({ updateMode });
+  },
+  setAccountDisplayMode(accountDisplayMode: AccountDisplayMode) {
+    try {
+      localStorage.setItem(ACCOUNT_DISPLAY_MODE_KEY, accountDisplayMode);
+    } catch {
+      // Same as above.
+    }
+    update({ accountDisplayMode });
+  },
 };
 
 export function usePreferences() {
@@ -74,4 +119,12 @@ export function usePreferences() {
 
 export function useInterfaceMode(): InterfaceMode {
   return usePreferences().mode;
+}
+
+export function useUpdateMode(): UpdateMode {
+  return usePreferences().updateMode;
+}
+
+export function useAccountDisplayMode(): AccountDisplayMode {
+  return usePreferences().accountDisplayMode;
 }

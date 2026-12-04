@@ -10,6 +10,12 @@ import styles from "./CallTable.module.scss";
 const value = (input: string | number | null | undefined) => input ?? "-";
 const milliseconds = (input: number | null | undefined) => input == null ? "-" : `${input} ms`;
 
+export function callRouteLabel(call: Pick<CallSummary, "route" | "provider_type">): string {
+  if (call.route === "cursor_official") return t("Cursor 官方");
+  if (call.route === "plugin" || call.provider_type === "plugin") return t("插件");
+  return "BYOK";
+}
+
 /**
  * Call history table.
  *
@@ -50,7 +56,7 @@ export function CallTable({ calls, onDetails }: { calls: CallSummary[]; onDetail
     {
       key: "route",
       header: t("路由"),
-      render: (call) => call.route === "cursor_official" ? t("Cursor 官方") : "BYOK",
+      render: (call) => callRouteLabel(call),
     },
     {
       key: "http",

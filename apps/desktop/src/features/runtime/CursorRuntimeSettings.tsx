@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { controlApi } from "../../api/client";
 import { downloadDiagnostics } from "../../api/harness";
 import type { Model } from "../../api/models";
-import { pluginText } from "../../api/plugins";
 import type {
   CursorCompatibility,
   CursorHarnessStatus,
@@ -13,17 +12,15 @@ import type {
   RunModeSettings,
 } from "../../api/generated";
 import { useI18n } from "../../i18n/store";
-import { modelProviderName } from "../../shared/utils/modelProvider";
+import { buildModelSelectOptions } from "../../shared/utils/modelOptions";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { FormField } from "../../ui/FormControls";
 import { Modal } from "../../ui/Modal";
-import { ModelSelect, type ModelSelectOption } from "../../ui/ModelSelect";
-import { ProviderIcon } from "../../ui/ProviderIcon";
+import { ModelSelect } from "../../ui/ModelSelect";
 import { Select } from "../../ui/Select";
 import { TitledCard } from "../../ui/TitledCard";
-import { claudeIcon, flatColorOrganizationIcon, geminiIcon, openAiIcon } from "../../ui/icons";
 import { useMessage } from "../../ui/message";
 import styles from "./CursorRuntimeSettings.module.scss";
 
@@ -193,37 +190,16 @@ function CursorSelfTestDialog({ open, models, plugins, onClose }: {
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
 
-  const modelOptions = useMemo<ModelSelectOption[]>(() => {
-    const options: ModelSelectOption[] = [{ value: "", label: t("仅检查本地接管"), group: "Cursor" }];
-    for (const model of models) {
-      const group = modelProviderName(model);
-      options.push({
-        value: model.id,
-        label: model.display_name && model.display_name !== model.model_id
-          ? `${model.display_name}（${model.model_id}）`
-          : model.display_name || model.model_id,
-        group,
-        groupIcon: <ProviderIcon icon={model.provider_icon} baseUrl={model.base_url} name={group} size="sm" />,
-        icon: model.type === "anthropic" ? claudeIcon : model.type === "gemini" ? geminiIcon : openAiIcon,
-      });
-    }
-    for (const plugin of plugins) {
-      for (const provider of plugin.providers) {
-        if (!provider.configured) continue;
-        const group = pluginText(provider.displayName, locale) || plugin.name;
-        for (const model of provider.models.filter((item) => item.enabled)) {
-          options.push({
-            value: model.id,
-            label: model.displayName,
-            group,
-            iconSrc: model.icon || undefined,
-            icon: model.icon ? undefined : flatColorOrganizationIcon,
-          });
-        }
-      }
-    }
-    return options;
-  }, [locale, models, plugins]);
+  const modelOptions = useMemo(
+    () => buildModelSelectOptions({
+      models,
+      plugins,
+      locale,
+      leading: [{ value: "", label: t("仅检查本地接管"), group: "Cursor" }],
+      includeModelIdInLabel: true,
+    }),
+    [locale, models, plugins],
+  );
 
   const selected = modelOptions.some((option) => option.value === modelHash) ? modelHash : "";
 
