@@ -255,7 +255,7 @@ impl ToolDispatcher {
         .await
         {
             Ok(continuation) => continuation,
-            Err(Error::Protocol(message)) => {
+            Err(Error::Protocol(message)) | Err(Error::Provider(message)) => {
                 return Ok(ClientToolEvent::Completed(Box::new(
                     compat::failure_with_message(&call, message),
                 )));

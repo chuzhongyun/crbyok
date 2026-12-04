@@ -39,7 +39,10 @@ impl PromptCompiler {
         let fake_model_name = model
             .display_name
             .as_deref()
-            .unwrap_or(model.model_id.as_str());
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(clean_model_name)
+            .unwrap_or_else(|| clean_model_name(model.model_id.as_str()));
         Ok(PromptSpec {
             instructions: self
                 .assets
@@ -56,6 +59,16 @@ impl PromptCompiler {
             tools.retain(|tool| tool.name != "UpdateCurrentStep");
         }
         tools
+    }
+}
+
+fn clean_model_name(name: &str) -> &str {
+    if let Some(rest) = name.strip_prefix("plugin:") {
+        rest.rsplit('/')
+            .find(|segment| !segment.trim().is_empty())
+            .unwrap_or(name)
+    } else {
+        name
     }
 }
 

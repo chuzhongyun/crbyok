@@ -220,10 +220,30 @@ fn diagnostics(value: &pb::DiagnosticsResult, call: &ToolCall) -> Result<(String
         .ok_or_else(|| missing("diagnostics"))?
     {
         R::Success(value) => Ok((diagnostics_success(value, call), false)),
-        R::Error(value) => Ok((value.error.clone(), true)),
-        R::Rejected(value) => Ok((value.reason.clone(), true)),
-        R::FileNotFound(value) => Ok((format!("file not found: {}", value.path), true)),
-        R::PermissionDenied(value) => Ok((format!("permission denied: {}", value.path), true)),
+        R::Error(value) => Ok((
+            append_unchecked_lint_notice(value.error.clone(), None, call),
+            true,
+        )),
+        R::Rejected(value) => Ok((
+            append_unchecked_lint_notice(value.reason.clone(), None, call),
+            true,
+        )),
+        R::FileNotFound(value) => Ok((
+            append_unchecked_lint_notice(
+                format!("file not found: {}", value.path),
+                Some(&value.path),
+                call,
+            ),
+            true,
+        )),
+        R::PermissionDenied(value) => Ok((
+            append_unchecked_lint_notice(
+                format!("permission denied: {}", value.path),
+                Some(&value.path),
+                call,
+            ),
+            true,
+        )),
     }
 }
 
@@ -246,15 +266,41 @@ fn unchecked_lint_paths(call: &ToolCall) -> Vec<&str> {
         .unwrap_or_default()
 }
 
-fn diagnostics_success(value: &pb::DiagnosticsSuccess, call: &ToolCall) -> String {
+fn unchecked_lint_notice(checked_path: Option<&str>, call: &ToolCall) -> Option<String> {
     let unchecked = unchecked_lint_paths(call);
-    let notice = (!unchecked.is_empty()).then(|| {
-        format!(
-            "[Only {} was checked; ReadLints reads one path per call. Not checked: {}]",
-            value.path,
-            unchecked.join(", ")
-        )
-    });
+    if unchecked.is_empty() {
+        return None;
+    }
+    let checked = checked_path
+        .filter(|path| !path.is_empty())
+        .or_else(|| {
+            call.arguments
+                .get("paths")
+                .and_then(serde_json::Value::as_array)
+                .and_then(|paths| paths.first())
+                .and_then(serde_json::Value::as_str)
+                .filter(|path| !path.is_empty())
+        })
+        .unwrap_or("the first path");
+    Some(format!(
+        "[Only {checked} was checked; ReadLints reads one path per call. Not checked: {}]",
+        unchecked.join(", ")
+    ))
+}
+
+fn append_unchecked_lint_notice(
+    message: String,
+    checked_path: Option<&str>,
+    call: &ToolCall,
+) -> String {
+    match unchecked_lint_notice(checked_path, call) {
+        Some(notice) => format!("{message}\n{notice}"),
+        None => message,
+    }
+}
+
+fn diagnostics_success(value: &pb::DiagnosticsSuccess, call: &ToolCall) -> String {
+    let notice = unchecked_lint_notice(Some(&value.path), call);
     if value.diagnostics.is_empty() {
         let clean = format!("No diagnostics found in {}", value.path);
         return match notice {
@@ -523,5 +569,21 @@ mod tests {
             content.contains("Not checked: b.ts"),
             "unchecked paths must be reported, got: {content}"
         );
+    }
+
+    #[test]
+    fn read_lints_reports_unchecked_paths_on_error_results() {
+        let call = read_lints(json!(["missing.ts", "other.ts"]));
+        let message = pb::exec_client_message::Message::DiagnosticsResult(pb::DiagnosticsResult {
+            result: Some(pb::diagnostics_result::Result::FileNotFound(
+                pb::DiagnosticsFileNotFound {
+                    path: "missing.ts".into(),
+                },
+            )),
+        });
+        let (content, is_error) = output(&message, &call).unwrap();
+        assert!(is_error);
+        assert!(content.contains("file not found: missing.ts"));
+        assert!(content.contains("Not checked: other.ts"));
     }
 }

@@ -415,7 +415,7 @@ impl Time {
         };
         Ok(Self {
             timestamp: format!("{} ({utc})", now.format("%A, %b %-d, %Y, %-I:%M %p")),
-            today: now.format("%A %b %-d,\n%Y").to_string(),
+            today: now.format("%A %b %-d, %Y").to_string(),
         })
     }
 }

@@ -201,18 +201,31 @@ pub fn compile_context(context: &pb::RequestContext, today: &str) -> String {
         let workspace = env
             .workspace_paths
             .first()
-            .map(String::as_str)
-            .unwrap_or("");
-        let repo = context.git_repos.iter().find(|repo| repo.path == workspace);
-        sections.push(format!(
-            "<user_info>\nOS Version: {}\n\nShell: {}\n\nWorkspace Path: {}\n\nIs directory a git repo: {}\n\nTerminals folder: {}\n\nToday's date: {}\n\nNote: Prefer using absolute paths over relative paths as tool call args when possible.\n</user_info>",
+            .map(|value| value.trim())
+            .filter(|value| !value.is_empty())
+            .unwrap_or("unknown");
+        let repo = context
+            .git_repos
+            .iter()
+            .find(|repo| workspace != "unknown" && paths_equivalent(&repo.path, workspace));
+        let mut user_info = format!(
+            "<user_info>\nOS Version: {}\n\nShell: {}\n\nWorkspace Path: {}\n\nIs directory a git repo: {}\n\nTerminals folder: {}",
             env.os_version,
             env.shell,
             workspace,
-            repo.map(|repo| format!("Yes, at {}", repo.path)).unwrap_or_else(|| "No".into()),
+            repo.map(|repo| format!("Yes, at {}", repo.path))
+                .unwrap_or_else(|| "No".into()),
             env.terminals_folder,
+        );
+        if let Some(stores) = compile_mounted_agent_stores(&env.mounted_agent_stores) {
+            user_info.push_str("\n\n");
+            user_info.push_str(&stores);
+        }
+        user_info.push_str(&format!(
+            "\n\nToday's date: {}\n\nNote: Prefer using absolute paths over relative paths as tool call args when possible.\n</user_info>",
             today,
         ));
+        sections.push(user_info);
         if !env.agent_transcripts_folder.is_empty() {
             transcripts = Some(format!(
                 "<agent_transcripts>\nAgent transcripts (past chats) live in {}. They have names like <uuid>.jsonl, cite parent chat transcripts to the user as [<title for chat <=6 words>\n](<uuid excluding .jsonl>). Don't discuss the folder structure.\n</agent_transcripts>",
@@ -233,10 +246,33 @@ pub fn compile_context(context: &pb::RequestContext, today: &str) -> String {
         .map(|skill| skill.content.as_str())
         .filter(|content| !content.is_empty())
         .collect::<HashSet<_>>();
-    let mut rules = context
+    let workspace_rules = context
         .rules
         .iter()
-        .chain(context.non_file_rules.iter())
+        .filter(|rule| {
+            !rule.content.trim().is_empty()
+                && !is_skill_rule(rule)
+                && !skill_contents.contains(rule.content.as_str())
+        })
+        .map(|rule| {
+            let path = rule.full_path.trim();
+            if path.is_empty() {
+                format!(
+                    "<always_applied_workspace_rule>\n{}\n</always_applied_workspace_rule>",
+                    rule.content
+                )
+            } else {
+                format!(
+                    "<always_applied_workspace_rule path=\"{}\">\n{}\n</always_applied_workspace_rule>",
+                    xml(path),
+                    rule.content
+                )
+            }
+        })
+        .collect::<Vec<_>>();
+    let mut user_rules = context
+        .non_file_rules
+        .iter()
         .filter(|rule| {
             !rule.content.trim().is_empty()
                 && !is_skill_rule(rule)
@@ -244,14 +280,28 @@ pub fn compile_context(context: &pb::RequestContext, today: &str) -> String {
         })
         .map(|rule| format!("<user_rule>\n{}\n</user_rule>", rule.content))
         .collect::<Vec<_>>();
-    rules.extend(
+    user_rules.extend(
         context
             .cloud_rule
             .iter()
+            .filter(|rule| !rule.trim().is_empty())
             .map(|rule| format!("<user_rule>\n{rule}\n</user_rule>")),
     );
-    if !rules.is_empty() {
-        sections.push(format!("<rules>\n{}\n</rules>", rules.join("\n")));
+    if !workspace_rules.is_empty() || !user_rules.is_empty() {
+        let mut rule_blocks = Vec::new();
+        if !workspace_rules.is_empty() {
+            rule_blocks.push(format!(
+                "<always_applied_workspace_rules description=\"These are workspace-level rules that the agent must always follow.\">\n{}\n</always_applied_workspace_rules>",
+                workspace_rules.join("\n")
+            ));
+        }
+        if !user_rules.is_empty() {
+            rule_blocks.push(format!(
+                "<user_rules description=\"These are rules set by the user that you should follow if appropriate.\">\n{}\n</user_rules>",
+                user_rules.join("\n")
+            ));
+        }
+        sections.push(format!("<rules>\n{}\n</rules>", rule_blocks.join("\n\n")));
     }
     let skills = context
         .agent_skills
@@ -267,7 +317,7 @@ pub fn compile_context(context: &pb::RequestContext, today: &str) -> String {
         .collect::<Vec<_>>();
     if !skills.is_empty() {
         sections.push(format!(
-            "<agent_skills>\n<available_skills>\n{}\n</available_skills>\n</agent_skills>",
+            "<agent_skills>\nWhen users ask you to perform tasks, check if any of the available skills below can help complete the task more effectively. To use a skill, read the skill file at the provided absolute path using the Read tool, then follow its instructions.\n<available_skills>\n{}\n</available_skills>\n</agent_skills>",
             skills.join("\n")
         ));
     }
@@ -575,6 +625,80 @@ fn prost_value(value: &prost_types::Value) -> Value {
     }
 }
 
+fn paths_equivalent(left: &str, right: &str) -> bool {
+    normalize_path_for_comparison(left) == normalize_path_for_comparison(right)
+}
+
+fn normalize_path_for_comparison(value: &str) -> String {
+    let mut normalized = value.trim().replace('\\', "/");
+    while normalized.len() > 1 && normalized.ends_with('/') {
+        let is_windows_drive_root = normalized.len() == 3
+            && normalized.as_bytes()[1] == b':'
+            && normalized.as_bytes()[0].is_ascii_alphabetic();
+        if is_windows_drive_root {
+            break;
+        }
+        normalized.pop();
+    }
+    if normalized.len() >= 2
+        && normalized.as_bytes()[1] == b':'
+        && normalized.as_bytes()[0].is_ascii_alphabetic()
+    {
+        let mut chars = normalized.chars();
+        if let Some(drive) = chars.next() {
+            normalized = format!("{}{}", drive.to_ascii_lowercase(), chars.as_str());
+        }
+    }
+    normalized
+}
+
+fn compile_mounted_agent_stores(stores: &[pb::MountedAgentStore]) -> Option<String> {
+    let mut lines = Vec::new();
+    let mut personal_store: Option<&str> = None;
+    for store in stores {
+        let path = store.path.trim();
+        if path.is_empty() {
+            continue;
+        }
+        let kind = pb::MountedAgentStoreKind::try_from(store.kind)
+            .unwrap_or(pb::MountedAgentStoreKind::Unspecified);
+        let default_label = match kind {
+            pb::MountedAgentStoreKind::Self_ => "Current agent's store",
+            pb::MountedAgentStoreKind::Principal => {
+                if personal_store.is_none() {
+                    personal_store = Some(path);
+                }
+                "User's personal store"
+            }
+            pb::MountedAgentStoreKind::Peer => "Peer agent's store",
+            pb::MountedAgentStoreKind::Share => "Shared store",
+            pb::MountedAgentStoreKind::Unspecified => "Agent store",
+        };
+        let label = store
+            .alias
+            .as_deref()
+            .map(str::trim)
+            .filter(|alias| !alias.is_empty())
+            .unwrap_or(default_label);
+        let access = if store.read_only { " (read-only)" } else { "" };
+        lines.push(format!("- {label}: {path}{access}"));
+    }
+    if lines.is_empty() {
+        return None;
+    }
+    let mut section = format!("Available persistent agent stores:\n{}", lines.join("\n"));
+    section.push_str(
+        "\nUse normal file tools with these absolute paths to read or write store contents.",
+    );
+    if let Some(path) = personal_store {
+        section.push_str(&format!(
+            " When the user says \"my user store\" or \"my personal store,\" use {path}."
+        ));
+    }
+    section.push_str(" Only use stores listed here; omitted stores are unavailable.");
+    Some(section)
+}
+
 fn xml(value: &str) -> String {
     value
         .replace('&', "&amp;")
@@ -625,5 +749,77 @@ mod tests {
         let mut context = pb::RequestContext::default();
         merge_local_rules(&mut context, &directory.path().join("nested/rules"));
         assert!(context.non_file_rules.is_empty());
+    }
+
+    #[test]
+    fn compile_context_normalizes_paths_stores_rules_and_skill_guidance() {
+        let context = pb::RequestContext {
+            env: Some(pb::RequestContextEnv {
+                os_version: "win32".into(),
+                shell: "powershell".into(),
+                workspace_paths: vec![r"e:\repo\".into()],
+                terminals_folder: "/tmp/terms".into(),
+                mounted_agent_stores: vec![
+                    pb::MountedAgentStore {
+                        path: "/stores/self/files".into(),
+                        kind: pb::MountedAgentStoreKind::Self_ as i32,
+                        alias: None,
+                        read_only: false,
+                    },
+                    pb::MountedAgentStore {
+                        path: "/stores/user/files".into(),
+                        kind: pb::MountedAgentStoreKind::Principal as i32,
+                        alias: None,
+                        read_only: true,
+                    },
+                ],
+                ..Default::default()
+            }),
+            git_repos: vec![pb::GitRepoInfo {
+                path: "E:/repo".into(),
+                status: "clean".into(),
+                ..Default::default()
+            }],
+            rules: vec![pb::CursorRule {
+                full_path: "/repo/.cursor/rules/a.mdc".into(),
+                content: "Always run tests.".into(),
+                ..Default::default()
+            }],
+            non_file_rules: vec![rule("Be concise.")],
+            agent_skills: vec![pb::AgentSkill {
+                full_path: "/skills/demo/SKILL.md".into(),
+                description: "Demo skill".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let compiled = compile_context(&context, "Friday Dec 4, 2026");
+        assert!(compiled.contains("Is directory a git repo: Yes, at E:/repo"));
+        assert!(compiled.contains("Today's date: Friday Dec 4, 2026"));
+        assert!(compiled.contains("Available persistent agent stores:"));
+        assert!(compiled.contains("- Current agent's store: /stores/self/files"));
+        assert!(compiled.contains("- User's personal store: /stores/user/files (read-only)"));
+        assert!(compiled.contains("use /stores/user/files."));
+        assert!(compiled.contains("<always_applied_workspace_rules"));
+        assert!(compiled.contains("Always run tests."));
+        assert!(compiled.contains("<user_rules"));
+        assert!(compiled.contains("<user_rule>\nBe concise.\n</user_rule>"));
+        assert!(compiled
+            .contains("read the skill file at the provided absolute path using the Read tool"));
+    }
+
+    #[test]
+    fn compile_context_uses_unknown_for_empty_workspace() {
+        let context = pb::RequestContext {
+            env: Some(pb::RequestContextEnv {
+                os_version: "darwin".into(),
+                shell: "zsh".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let compiled = compile_context(&context, "Friday Dec 4, 2026");
+        assert!(compiled.contains("Workspace Path: unknown"));
+        assert!(!compiled.contains("Available persistent agent stores:"));
     }
 }

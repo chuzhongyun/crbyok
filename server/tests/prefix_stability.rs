@@ -378,6 +378,10 @@ fn every_captured_mode_owns_and_renders_its_runtime_template() {
     ] {
         let rendered = compiler.runtime_message(mode, &values).unwrap();
         assert!(rendered.contains(marker), "missing {mode:?} marker");
+        assert!(
+            !rendered.contains("EXITED your previous mode"),
+            "{mode:?} runtime template must not unconditionally claim mode exit"
+        );
         assert!(rendered.contains("<user_query>\nquestion\n</user_query>"));
         assert_eq!(rendered.matches("<user_query>").count(), 1);
     }
@@ -499,6 +503,17 @@ fn agent_system_prompt_is_static_and_substitutes_the_model_name() {
     assert!(!prompt.contains("test-model-hash"));
     assert!(!prompt.contains("{{FAKE_MODEL_NAME}}"));
     assert!(!prompt.contains("<user_info>"));
+
+    let plugin_model = ModelSpec::new(
+        "plugin:community.opencode-raccoon-auth/raccoon/sn-deepseek-v4-1-flash-1017",
+    );
+    let plugin_request = compiler
+        .prompt_spec(Mode::Agent, &plugin_model, &[], false)
+        .unwrap();
+    assert!(plugin_request
+        .instructions
+        .contains("powered by sn-deepseek-v4-1-flash-1017"));
+    assert!(!plugin_request.instructions.contains("plugin:community."));
 }
 
 #[test]

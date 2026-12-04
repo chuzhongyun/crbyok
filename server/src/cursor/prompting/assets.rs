@@ -108,10 +108,15 @@ impl PromptAssets {
             Mode::Subagent,
             Mode::Compaction,
         ] {
-            let prompt = asset(&format!("{}/prompt.md", mode.name()))?
-                .ok_or_else(|| Error::Config(format!("missing prompt for {mode:?}")))?;
-            let runtime = asset(&format!("{}/runtime.md", mode.name()))?
-                .ok_or_else(|| Error::Config(format!("missing runtime template for {mode:?}")))?;
+            let prompt = normalize_lf(
+                asset(&format!("{}/prompt.md", mode.name()))?
+                    .ok_or_else(|| Error::Config(format!("missing prompt for {mode:?}")))?,
+            );
+            let runtime = normalize_lf(
+                asset(&format!("{}/runtime.md", mode.name()))?.ok_or_else(|| {
+                    Error::Config(format!("missing runtime template for {mode:?}"))
+                })?,
+            );
             validate_runtime_template(mode, &runtime)?;
             let manifest = asset(&format!("modes/{}.json", mode.name()))?
                 .ok_or_else(|| Error::Config(format!("missing manifest for {mode:?}")))?;
@@ -177,4 +182,12 @@ pub(super) fn runtime_expression() -> &'static regex::Regex {
     EXPRESSION.get_or_init(|| {
         regex::Regex::new(r"\{\{([A-Z_]+)\}\}").expect("valid runtime placeholder expression")
     })
+}
+
+fn normalize_lf(value: String) -> String {
+    if value.contains('\r') {
+        value.replace("\r\n", "\n").replace('\r', "\n")
+    } else {
+        value
+    }
 }
