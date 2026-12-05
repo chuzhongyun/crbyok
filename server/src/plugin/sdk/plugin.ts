@@ -30,6 +30,12 @@ export type NetworkEventStream = {
   lines: AsyncIterable<string>;
 };
 
+export type PluginObservability = {
+  recordRequest(headers?: Record<string, string>, body?: string): Promise<void>;
+  recordResponseHeaders(status: number): Promise<void>;
+  recordResponseChunk(chunk: string): Promise<void>;
+};
+
 /**
  * 每次能力调用收到的宿主服务。网络请求仅限 plugin.json 声明的 HTTPS 主机;
  * 宿主取消本次调用时通过 `signal` 中止。
@@ -39,6 +45,7 @@ export type PluginContext = {
     fetch(url: string, init?: NetworkRequestInit): Promise<NetworkResponse>;
     stream(url: string, init?: NetworkRequestInit): Promise<NetworkEventStream>;
   };
+  observability?: PluginObservability;
   signal: AbortSignal;
 };
 
@@ -123,6 +130,12 @@ export function __descriptor(definition: ProviderPluginDefinition) {
       })),
       canRefresh: resource.refresh !== undefined,
       canRemove: resource.remove !== undefined,
+      defaultMaxConcurrency:
+        typeof resource.defaultMaxConcurrency === "number" &&
+          Number.isInteger(resource.defaultMaxConcurrency) &&
+          resource.defaultMaxConcurrency > 0
+          ? resource.defaultMaxConcurrency
+          : null,
     })),
   };
 }

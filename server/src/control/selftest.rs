@@ -198,8 +198,18 @@ pub async fn run(
                     } else {
                         String::new()
                     };
-                    checks
-                        .extend(model_checks(&client, model, &api_key, input.paid_model_test).await)
+                    let default_headers =
+                        service.default_headers_settings().await.unwrap_or_default();
+                    checks.extend(
+                        model_checks(
+                            &client,
+                            model,
+                            &api_key,
+                            &default_headers,
+                            input.paid_model_test,
+                        )
+                        .await,
+                    )
                 }
                 Err(_) => {
                     checks.push(SelfTestCheck::new(
@@ -513,6 +523,7 @@ async fn model_checks(
     client: &Client,
     model: &ModelConfig,
     api_key: &str,
+    default_headers: &crate::storage::DefaultHeadersSettings,
     paid: bool,
 ) -> [SelfTestCheck; 2] {
     let upstream = match model
@@ -541,7 +552,7 @@ async fn model_checks(
         _ => SelfTestCheck::new("upstream", CheckStatus::Failed, "upstream_endpoint_invalid"),
     };
     let call = if paid {
-        minimal_model_check(client, model, api_key).await
+        minimal_model_check(client, model, api_key, default_headers).await
     } else {
         SelfTestCheck::new(
             "model_call",
@@ -580,7 +591,12 @@ async fn upstream_check(client: &Client, url: Url) -> SelfTestCheck {
     .elapsed(started)
 }
 
-async fn minimal_model_check(client: &Client, model: &ModelConfig, api_key: &str) -> SelfTestCheck {
+async fn minimal_model_check(
+    client: &Client,
+    model: &ModelConfig,
+    api_key: &str,
+    default_headers: &crate::storage::DefaultHeadersSettings,
+) -> SelfTestCheck {
     let started = Instant::now();
     let cancellation = CancellationToken::new();
     let test_id = format!("selftest-{}", uuid::Uuid::new_v4());
@@ -601,11 +617,13 @@ async fn minimal_model_check(client: &Client, model: &ModelConfig, api_key: &str
             kind,
             request_url: model.request_url()?,
             api_key: api_key.to_owned(),
-            custom_headers: if model.custom_headers_enabled {
-                crate::provider::custom_headers(&model.custom_headers, &test_id)?
-            } else {
-                reqwest::header::HeaderMap::new()
-            },
+            custom_headers: crate::provider::effective_custom_headers_for_model(
+                default_headers,
+                model.custom_headers_enabled,
+                &model.custom_headers,
+                &test_id,
+                Some(&model.model_id),
+            )?,
             max_output_tokens: Some(MODEL_OUTPUT_TOKENS),
             request_timeout: MODEL_TIMEOUT,
             allowed_body_fields: None,
@@ -763,10 +781,12 @@ mod tests {
             "model_id": selected.id,
         }))
         .unwrap();
+        let defaults = crate::storage::DefaultHeadersSettings::default();
         let checks = model_checks(
             &client,
             &selected,
             "fixture-api-secret",
+            &defaults,
             input.paid_model_test,
         )
         .await;
@@ -793,10 +813,12 @@ mod tests {
         }));
         let (base, task) = http_fixture(router).await;
         let client = Client::builder().no_proxy().build().unwrap();
+        let defaults = crate::storage::DefaultHeadersSettings::default();
         let check = minimal_model_check(
             &client,
             &model(format!("{base}/v1/chat/completions")),
             "fixture-api-secret",
+            &defaults,
         )
         .await;
         assert_eq!(check.status, CheckStatus::Passed);
@@ -821,10 +843,12 @@ mod tests {
         );
         let (base, task) = http_fixture(router).await;
         let client = Client::builder().no_proxy().build().unwrap();
+        let defaults = crate::storage::DefaultHeadersSettings::default();
         let check = minimal_model_check(
             &client,
             &model(format!("{base}/v1/chat/completions")),
             "fixture-api-secret",
+            &defaults,
         )
         .await;
         assert_eq!(check.status, CheckStatus::Passed);
@@ -864,10 +888,11 @@ mod tests {
             }));
         let (base, task) = http_fixture(router).await;
         let client = Client::builder().no_proxy().build().unwrap();
+        let defaults = crate::storage::DefaultHeadersSettings::default();
         let mut responses = model(format!("{base}/responses"));
         responses.openai_endpoint = crate::model::OPENAI_RESPONSES_ENDPOINT.into();
         assert_eq!(
-            minimal_model_check(&client, &responses, "fixture-api-secret")
+            minimal_model_check(&client, &responses, "fixture-api-secret", &defaults)
                 .await
                 .code,
             "model_call_ok"
@@ -879,7 +904,7 @@ mod tests {
             serde_json::json!({"max_tokens": 999999, "secret_payload": "do not send"});
         anthropic.anthropic_thinking_effort = Some("high".into());
         assert_eq!(
-            minimal_model_check(&client, &anthropic, "fixture-api-secret")
+            minimal_model_check(&client, &anthropic, "fixture-api-secret", &defaults)
                 .await
                 .code,
             "model_call_ok"
@@ -889,7 +914,7 @@ mod tests {
         gemini.use_full_url = false;
         gemini.reasoning_effort = Some("high".into());
         assert_eq!(
-            minimal_model_check(&client, &gemini, "fixture-api-secret")
+            minimal_model_check(&client, &gemini, "fixture-api-secret", &defaults)
                 .await
                 .code,
             "model_call_ok"
@@ -910,8 +935,14 @@ mod tests {
         );
         let (base, task) = http_fixture(router).await;
         let client = Client::builder().no_proxy().build().unwrap();
-        let check =
-            minimal_model_check(&client, &model(format!("{base}/")), "fixture-api-secret").await;
+        let defaults = crate::storage::DefaultHeadersSettings::default();
+        let check = minimal_model_check(
+            &client,
+            &model(format!("{base}/")),
+            "fixture-api-secret",
+            &defaults,
+        )
+        .await;
         assert_eq!(check.code, "model_call_failed");
         let serialized = serde_json::to_string(&check).unwrap();
         assert!(!serialized.contains("secret"));

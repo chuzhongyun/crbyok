@@ -1,0 +1,341 @@
+@use "../../../styles/typography" as type;
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.sectionTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  strong {
+    font-size: type.$font-size-base;
+  }
+
+  span {
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-xs;
+  }
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  input {
+    min-width: 180px;
+    flex: 1 1 200px;
+  }
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.cardMeta {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  strong {
+    font-size: type.$font-size-base;
+    word-break: break-all;
+  }
+}
+
+.statusDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.dotReady {
+  background: var(--oa-status-success);
+}
+
+.dotCooling {
+  background: var(--oa-status-warning);
+}
+
+.dotInvalid {
+  background: var(--oa-status-danger);
+}
+
+.planBadge {
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--vscode-textCodeBlock-background);
+  border: 1px solid var(--vscode-sideBar-border);
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+  white-space: nowrap;
+}
+
+.stateText {
+  font-size: type.$font-size-xs;
+  white-space: nowrap;
+}
+
+.ready {
+  color: var(--oa-status-success);
+}
+
+.cooling {
+  color: var(--oa-status-warning);
+}
+
+.invalid {
+  color: var(--oa-status-danger);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.metricList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--vscode-sideBar-border);
+}
+
+.metricBarRow,
+.metricTextRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: type.$font-size-xs;
+}
+
+.metricLabel {
+  color: var(--vscode-descriptionForeground);
+  white-space: nowrap;
+}
+
+.metricTrack {
+  width: 96px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--vscode-sideBar-border);
+  overflow: hidden;
+}
+
+.metricFill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 160ms ease;
+}
+
+.toneOk {
+  background: var(--oa-status-success);
+}
+
+.toneWarn {
+  background: var(--oa-status-warning);
+}
+
+.toneDanger {
+  background: var(--oa-status-danger);
+}
+
+.metricValue {
+  color: var(--vscode-foreground);
+  word-break: break-word;
+}
+
+.metricMeta {
+  color: var(--vscode-descriptionForeground);
+  white-space: nowrap;
+}
+
+.metricError {
+  color: var(--oa-status-danger);
+  word-break: break-word;
+}
+
+.footerActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--vscode-sideBar-border);
+  border-radius: 8px;
+  background: var(--vscode-sideBar-background);
+}
+
+.drawerHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+
+  strong {
+    font-size: type.$font-size-base;
+  }
+}
+
+.methodCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+
+  > span {
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-xs;
+  }
+}
+
+.deviceCode {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  small {
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-xs;
+  }
+
+  button {
+    padding: 6px 10px;
+    color: var(--vscode-foreground);
+    background: var(--vscode-textCodeBlock-background);
+    border: 1px solid var(--vscode-sideBar-border);
+    border-radius: 4px;
+    font-family: var(--vscode-editor-font-family);
+    letter-spacing: 0.08em;
+    cursor: pointer;
+  }
+
+  button.copy {
+    padding: 6px 2px;
+    color: var(--vscode-textLink-foreground);
+    background: none;
+    border: none;
+    font-family: inherit;
+    letter-spacing: normal;
+    font-size: type.$font-size-xs;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  span {
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-xs;
+  }
+}
+
+.empty {
+  padding: 16px;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+  text-align: center;
+}
+
+.success {
+  color: var(--oa-status-success);
+  font-size: type.$font-size-xs;
+}
+
+.error {
+  color: var(--oa-status-danger);
+  font-size: type.$font-size-xs;
+}
+
+.accountBlur {
+  filter: blur(4px);
+  user-select: none;
+}
+
+.actionBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.actionDescription {
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+}
+
+.actionCardList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.actionCard {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+}
+
+.actionCardMain {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  span {
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-xs;
+  }
+}

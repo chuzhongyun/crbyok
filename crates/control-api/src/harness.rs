@@ -40,6 +40,7 @@ pub struct CursorHarnessStatus {
     pub enabled_models: usize,
     pub integration: IntegrationState,
     pub settings_applied: bool,
+    pub auto_update_enabled: bool,
     pub proxy_url: Option<String>,
     pub ca_install_command: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

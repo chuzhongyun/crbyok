@@ -4,7 +4,11 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 import cursorIconUrl from "../design/assets/icons/cursor.svg";
 import { useCursorHarness } from "../api/harness";
 import { useRefreshAll } from "../api/overview";
-import { usePluginRegistryCatalog, usePluginRuntime } from "../api/plugins";
+import {
+  usePluginRegistryCatalog,
+  usePluginRegistrySettings,
+  usePluginRuntime,
+} from "../api/plugins";
 import { NoticeSidebar } from "./notices/NoticeSidebar";
 import { noticeKey, useNoticesState } from "./notices/state";
 import { PageLayout } from "./layout/PageLayout";
@@ -46,8 +50,19 @@ export function AppLayout() {
   const { availableVersion } = useUpdateStore();
   const updateMode = useUpdateMode();
   const { data: pluginRuntime } = usePluginRuntime({ enabled: updateMode !== "off" });
+  const { data: pluginRegistrySettings } = usePluginRegistrySettings({
+    enabled: updateMode !== "off",
+  });
+  const pluginUpdateInterval = pluginRegistrySettings
+    ? (pluginRegistrySettings.updateCheckInterval ?? "6h")
+    : undefined;
   const { data: pluginCatalog } = usePluginRegistryCatalog({
-    enabled: updateMode === "auto" && pluginRuntime?.state === "ready",
+    enabled:
+      updateMode !== "off"
+      && pluginRuntime?.state === "ready"
+      && pluginUpdateInterval !== undefined
+      && pluginUpdateInterval !== "manual",
+    interval: pluginUpdateInterval,
   });
   const hasPluginUpdates = updateMode !== "off"
     && (pluginCatalog?.items.some((item) => item.status === "update_available") ?? false);
@@ -92,7 +107,7 @@ export function AppLayout() {
       label: t("模型与插件"),
       items: [
         { path: "/harness/cursor", label: "Cursor", icon: cursorIconUrl },
-        { path: "/plugins", label: t("插件配置"), icon: navPluginsIcon },
+        { path: "/plugins", label: t("扩展管理"), icon: navPluginsIcon },
       ],
     },
     {

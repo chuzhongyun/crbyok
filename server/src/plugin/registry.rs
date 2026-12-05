@@ -1,38 +1,40 @@
-//! Orchestrates plugin capabilities: resources, model catalogs, and invocation.
-use std::{collections::HashMap, path::Path, sync::Arc, time::Duration};
+//! Thin facade orchestrating plugin catalog, state, worker pool, OAuth sessions, and invocation.
+use std::{path::Path, sync::Arc};
 
-use async_stream::try_stream;
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use serde::Serialize;
-use sha2::{Digest, Sha256};
-use tokio::sync::{Mutex, RwLock};
+use tokio::sync::RwLock;
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    catalog::{PluginCatalog, PluginEntry},
+    catalog::{PluginCatalog, PluginEntry, StaticPluginInfo},
     data::PluginDataStore,
     descriptor::{
         parse_model_id, PluginDescriptor, PluginModelDescriptor, PluginProviderDescriptor,
         PluginResourceDescriptor, PluginResourceView, ProviderDefinition, ResourceActionResponse,
         ResourceActionResult, ResourceDefinition, ResourcePresentation, FORM_ADD_METHOD,
-        OAUTH2_ADD_METHOD, OAUTH2_AUTHORIZATION_CODE_ADD_METHOD,
     },
+    invoke::{self, PluginInvocationPlan},
     marketplace::PluginInstallProgress,
-    oauth_callback::{self, CallbackHandle, CallbackOutcome, CallbackRequest},
+    oauth_callback::CallbackRequest,
+    oauth_session::{
+        self, OAuth2Poll, OAuthBeginResponse, OAuthPollResponse, OAuthPollWork, OAuthSessionStore,
+    },
     runtime::PluginRuntime,
-    state::{now_ms, PluginStateStore, ResourceDraft, ResourcePatch, ResourceRecord, StoredModel},
-    wire,
-    worker::{PluginWorker, WorkerStreamItem},
+    scheduler::{self, ResourceSlotTracker},
+    state::{
+        PluginStateStore, ResourceConcurrencySetting, ResourceDraft, ResourcePatch, ResourceRecord,
+        StoredModel,
+    },
+    worker::PluginWorker,
+    worker_pool::WorkerPool,
 };
 use crate::{
     model::ModelInvocation,
-    provider::ProviderStream,
-    provider::{CallRecorder, ModelEvent},
+    provider::{CallRecorder, ProviderStream},
     storage::Store,
     Error, Result,
 };
 
-const OAUTH_SLOW_DOWN_STEP_MS: i64 = 5_000;
 const MAX_IMPORT_DRAFTS: usize = 256;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,81 +56,10 @@ struct RegistryInner {
     catalog: PluginCatalog,
     state: PluginStateStore,
     entries: RwLock<Option<Vec<PluginEntry>>>,
-    workers: Mutex<HashMap<String, Arc<PluginWorker>>>,
-    oauth_sessions: Mutex<HashMap<String, OAuthSession>>,
+    workers: WorkerPool,
+    oauth: OAuthSessionStore,
     install_progress: RwLock<Option<PluginInstallProgress>>,
-}
-
-struct OAuthSession {
-    plugin_id: String,
-    resource_type: String,
-    method_id: String,
-    session: serde_json::Value,
-    expires_at_ms: i64,
-    poll_interval_ms: i64,
-    next_poll_at_ms: i64,
-    input_mode: Option<String>,
-    flow: OAuthFlow,
-}
-
-enum OAuthFlow {
-    DeviceCode,
-    AuthorizationCode {
-        redirect_uri: String,
-        code_verifier: String,
-        callback: CallbackHandle,
-    },
-}
-
-enum OAuthPollWork {
-    DeviceCode {
-        plugin_id: String,
-        resource_type: String,
-        method_id: String,
-        session: serde_json::Value,
-        poll_interval_ms: i64,
-    },
-    AuthorizationCode {
-        plugin_id: String,
-        resource_type: String,
-        method_id: String,
-        session: serde_json::Value,
-        redirect_uri: String,
-        code_verifier: String,
-        callback_request: CallbackRequest,
-    },
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct OAuthBeginResponse {
-    pub session_id: String,
-    pub user_code: Option<String>,
-    pub verification_url: String,
-    pub verification_url_complete: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub instructions: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub input_mode: Option<String>,
-    pub expires_at_ms: i64,
-    pub poll_interval_ms: i64,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase", tag = "status")]
-pub enum OAuthPollResponse {
-    #[serde(rename_all = "camelCase")]
-    Pending { poll_interval_ms: i64 },
-    #[serde(rename_all = "camelCase")]
-    Completed {
-        added: usize,
-        updated: usize,
-        model_sync_error: Option<String>,
-    },
-    #[serde(rename_all = "camelCase")]
-    Denied { message: Option<String> },
-    #[serde(rename_all = "camelCase")]
-    Failed { message: String },
+    slots: Arc<ResourceSlotTracker>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -138,13 +69,6 @@ pub struct ImportResponse {
     pub updated: usize,
     pub warnings: Vec<String>,
     pub model_sync_error: Option<String>,
-}
-
-/// 路由分支在建立 Recorder 时需要的插件模型元数据。
-#[derive(Clone, Debug)]
-pub struct PluginInvocationPlan {
-    pub model: PluginModelDescriptor,
-    pub request_url: String,
 }
 
 impl PluginRegistry {
@@ -157,13 +81,15 @@ impl PluginRegistry {
                 catalog: PluginCatalog::managed(app_version)?,
                 state: PluginStateStore::new(data),
                 entries: RwLock::new(None),
-                workers: Mutex::new(HashMap::new()),
-                oauth_sessions: Mutex::new(HashMap::new()),
+                workers: WorkerPool::new(),
+                oauth: OAuthSessionStore::new(),
                 install_progress: RwLock::new(None),
+                slots: Arc::new(ResourceSlotTracker::new()),
             }),
         })
     }
 
+    /// 列表接口：并行拼装静态能力与本地落盘资源摘要，不冷启动任何插件 Worker。
     pub async fn plugins(&self) -> Vec<PluginDescriptor> {
         let Some(executable) = self.inner.runtime.executable() else {
             return self
@@ -171,26 +97,28 @@ impl PluginRegistry {
                 .catalog
                 .manifests()
                 .into_iter()
-                .map(|info| PluginDescriptor {
-                    id: info.manifest.id,
-                    name: info.manifest.name,
-                    version: info.manifest.version,
-                    author: info.manifest.author,
-                    icon: info.icon,
-                    kind: info.kind,
-                    source: info.source,
-                    can_uninstall: info.can_uninstall,
-                    load_error: None,
-                    providers: Vec::new(),
-                    resources: Vec::new(),
-                })
+                .map(static_descriptor)
                 .collect();
         };
-        let mut plugins = Vec::new();
-        for entry in self.entries(&executable).await {
-            plugins.push(self.descriptor(&entry, &executable).await);
-        }
-        plugins
+        let entries = self.entries(&executable).await;
+        futures_util::future::join_all(entries.iter().map(|entry| self.descriptor_summary(entry)))
+            .await
+    }
+
+    /// 单插件详情接口：按需启动该插件 Worker 并执行 `resource.present` 返回完整展示与配额指标。
+    pub async fn plugin(&self, plugin_id: &str) -> Result<PluginDescriptor> {
+        let Some(executable) = self.inner.runtime.executable() else {
+            return self
+                .inner
+                .catalog
+                .manifests()
+                .into_iter()
+                .find(|info| info.manifest.id == plugin_id)
+                .map(static_descriptor)
+                .ok_or_else(|| Error::RunNotFound(format!("plugin {plugin_id}")));
+        };
+        let entry = self.find_entry(&executable, plugin_id).await?;
+        Ok(self.descriptor_detailed(&entry, &executable).await)
     }
 
     pub(crate) fn installed_root(&self) -> &Path {
@@ -201,8 +129,7 @@ impl PluginRegistry {
         self.inner.catalog.app_version()
     }
 
-    /// Returns static manifest metadata for currently installed plugins (works even before Deno initializes).
-    pub(crate) fn installed_manifests(&self) -> Vec<super::catalog::StaticPluginInfo> {
+    pub(crate) fn installed_manifests(&self) -> Vec<StaticPluginInfo> {
         self.inner.catalog.manifests()
     }
 
@@ -214,31 +141,16 @@ impl PluginRegistry {
         *self.inner.install_progress.write().await = progress;
     }
 
-    /// Stops any active worker for the affected plugin and clears the catalog cache so
-    /// installed/updated/uninstalled plugins take effect immediately without restarting.
+    /// 停止受影响插件的 Worker 并清理目录缓存，使安装/更新/卸载立即生效。
     pub async fn reload(&self, plugin_id: Option<&str>) {
-        if let Some(plugin_id) = plugin_id {
-            if let Some(worker) = self.inner.workers.lock().await.remove(plugin_id) {
-                worker.stop().await;
-            }
-        } else {
-            let workers: Vec<_> = self
-                .inner
-                .workers
-                .lock()
-                .await
-                .drain()
-                .map(|(_, worker)| worker)
-                .collect();
-            for worker in workers {
-                worker.stop().await;
-            }
+        match plugin_id {
+            Some(plugin_id) => self.inner.workers.stop_one(plugin_id).await,
+            None => self.inner.workers.stop_all().await,
         }
         *self.inner.entries.write().await = None;
     }
 
-    /// Uninstalls a non-builtin plugin from the managed installed directory, stops its worker,
-    /// clears its persisted plugin state, and refreshes the catalog cache.
+    /// 卸载非内置插件：停止 Worker、清除本地持久化状态、删除插件目录并刷新缓存。
     pub async fn uninstall_plugin(&self, plugin_id: &str) -> Result<()> {
         let target = self
             .inner
@@ -259,16 +171,14 @@ impl PluginRegistry {
                 "plugin '{plugin_id}' is not inside the managed installed directory"
             )));
         }
-        if let Some(worker) = self.inner.workers.lock().await.remove(plugin_id) {
-            worker.stop().await;
-        }
+        self.inner.workers.stop_one(plugin_id).await;
         self.inner.state.clear(plugin_id).await?;
         std::fs::remove_dir_all(&directory)?;
         *self.inner.entries.write().await = None;
         Ok(())
     }
 
-    /// 已满足调用条件的全部插件模型;每个模型独立进入 Cursor 目录。
+    /// 已满足调用条件的全部插件模型；每个模型独立进入 Cursor 目录。
     pub async fn configured_models(&self) -> Vec<PluginModelDescriptor> {
         let Some(executable) = self.inner.runtime.executable() else {
             return Vec::new();
@@ -304,7 +214,7 @@ impl PluginRegistry {
             .ok_or_else(|| Error::Provider(format!("invalid plugin model ID: {model_id}")))?;
         let executable = self.executable()?;
         let entry = self.find_entry(&executable, plugin_id).await?;
-        let provider = find_provider(&entry, provider_id)?;
+        let provider = self.find_provider(&entry, provider_id)?;
         let stored = self
             .inner
             .state
@@ -338,7 +248,7 @@ impl PluginRegistry {
         let Ok(entry) = self.find_entry(&executable, plugin_id).await else {
             return PluginModelReadiness::ModelUnavailable;
         };
-        let Ok(provider) = find_provider(&entry, provider_id) else {
+        let Ok(provider) = self.find_provider(&entry, provider_id) else {
             return PluginModelReadiness::ModelUnavailable;
         };
         let Ok(models) = self.inner.state.models(plugin_id, provider_id).await else {
@@ -351,8 +261,7 @@ impl PluginRegistry {
             return PluginModelReadiness::ModelUnavailable;
         }
         if let Some(resource_type) = &provider.resource_type {
-            if self
-                .select_resource(plugin_id, resource_type)
+            if scheduler::select_resource(&self.inner.state, plugin_id, resource_type)
                 .await
                 .is_err()
             {
@@ -362,80 +271,13 @@ impl PluginRegistry {
         PluginModelReadiness::Ready
     }
 
-    /// 插件模型的统一 Provider 流:选首个可用资源,经 Worker 执行,
-    /// 事件与内置 Provider 走同一管道。未来的负载均衡在这里换资源重试。
     pub fn stream_model(
         &self,
         invocation: ModelInvocation,
         cancellation: CancellationToken,
         recorder: Option<CallRecorder>,
     ) -> ProviderStream {
-        let registry = self.clone();
-        Box::pin(try_stream! {
-            let model_id = invocation.request.model.model_id.clone();
-            let (plugin_id, provider_id, upstream_id) = parse_model_id(&model_id)
-                .map(|(plugin, provider, model)| (plugin.to_owned(), provider.to_owned(), model.to_owned()))
-                .ok_or_else(|| Error::Provider(format!("invalid plugin model ID: {model_id}")))?;
-            let executable = registry.executable()?;
-            let entry = registry.find_entry(&executable, &plugin_id).await?;
-            let provider = find_provider(&entry, &provider_id)?.clone();
-            let stored = registry.inner.state.models(&plugin_id, &provider_id).await?
-                .into_iter()
-                .find(|model| model.id == upstream_id)
-                .ok_or_else(|| Error::RunNotFound(format!("plugin model {model_id}")))?;
-            let resource = match &provider.resource_type {
-                Some(resource_type) => Some((
-                    resource_type.clone(),
-                    registry.select_resource(&plugin_id, resource_type).await?,
-                )),
-                None => None,
-            };
-            let request = wire::llm_request(&invocation)?;
-            let params = serde_json::json!({
-                "providerId": provider_id,
-                "model": stored.snapshot(),
-                "resource": resource.as_ref().map(|(resource_type, record)| record.snapshot(resource_type)),
-                "request": request,
-            });
-            let worker = registry.worker(&entry, &executable).await;
-            let mut items = worker.invoke_streaming("provider.invoke", params, cancellation.clone(), recorder).await?;
-            yield ModelEvent::Start { model_call_id: invocation.call_id.clone() };
-            while let Some(item) = items.recv().await {
-                match item {
-                    WorkerStreamItem::Event(event) => {
-                        yield wire::model_event(&event)?;
-                    }
-                    WorkerStreamItem::Result(result) => {
-                        let value = result?;
-                        let status = value.get("status").and_then(serde_json::Value::as_str).unwrap_or_default();
-                        let patch = value.get("patch")
-                            .filter(|patch| !patch.is_null())
-                            .map(|patch| serde_json::from_value::<ResourcePatch>(patch.clone()))
-                            .transpose()?;
-                        if let (Some(patch), Some((resource_type, record))) = (patch, resource.as_ref()) {
-                            if let Err(error) = registry.inner.state
-                                .apply_patch(&plugin_id, resource_type, &record.id, patch).await
-                            {
-                                tracing::warn!(plugin = %plugin_id, %error, "failed to apply plugin resource patch");
-                            }
-                        }
-                        match status {
-                            "completed" => return,
-                            "resource-error" | "request-error" => {
-                                let message = value.get("message")
-                                    .and_then(serde_json::Value::as_str)
-                                    .unwrap_or("plugin provider call failed");
-                                Err(Error::Provider(message.to_owned()))?;
-                            }
-                            status => {
-                                Err(Error::Protocol(format!("unknown plugin provider result: {status}")))?;
-                            }
-                        }
-                    }
-                }
-            }
-            Err(Error::Provider(format!("plugin '{plugin_id}' worker stopped mid-stream")))?;
-        })
+        invoke::stream_model(self.clone(), invocation, cancellation, recorder)
     }
 
     pub async fn oauth_begin(
@@ -447,161 +289,12 @@ impl PluginRegistry {
     ) -> Result<OAuthBeginResponse> {
         let executable = self.executable()?;
         let entry = self.find_entry(&executable, plugin_id).await?;
-        let resource = find_resource(&entry, resource_type)?;
-        let method = resource
-            .add
-            .iter()
-            .find(|method| method.id == method_id)
-            .ok_or_else(|| {
-                Error::Config(format!(
-                    "plugin '{plugin_id}' does not define OAuth method '{method_id}'"
-                ))
-            })?;
-        // 同一添加入口只有一个活跃生命周期。重新开始时先丢弃旧会话，
-        // Drop 授权码会话中的 CallbackHandle 会立即释放 loopback listener。
-        self.inner.oauth_sessions.lock().await.retain(|_, session| {
-            session.plugin_id != plugin_id
-                || session.resource_type != resource_type
-                || session.method_id != method_id
-        });
+        let resource = self.find_resource(&entry, resource_type)?;
         let worker = self.worker(&entry, &executable).await;
-        let session_id = uuid::Uuid::new_v4().to_string();
-
-        let (
-            session,
-            verification_url,
-            verification_url_complete,
-            expires_at_ms,
-            poll_interval_ms,
-            flow,
-            user_code,
-            instructions,
-            input_mode,
-        ) = match method.method_type.as_str() {
-            OAUTH2_ADD_METHOD => {
-                let value = worker
-                    .invoke(
-                        "oauth.begin",
-                        serde_json::json!({
-                            "resourceType": resource_type,
-                            "methodId": method.id,
-                            "values": values,
-                        }),
-                        CancellationToken::new(),
-                    )
-                    .await?;
-                let begin: OAuth2Begin = serde_json::from_value(value)?;
-                (
-                    begin.session,
-                    begin.verification_url,
-                    begin.verification_url_complete,
-                    begin.expires_at_ms,
-                    begin.poll_interval_ms.max(1_000),
-                    OAuthFlow::DeviceCode,
-                    begin.user_code.filter(|code| !code.trim().is_empty()),
-                    begin.instructions,
-                    begin.input_mode,
-                )
-            }
-            OAUTH2_AUTHORIZATION_CODE_ADD_METHOD => {
-                let state = oauth_random_secret();
-                let code_verifier = oauth_random_secret();
-                let code_challenge =
-                    URL_SAFE_NO_PAD.encode(Sha256::digest(code_verifier.as_bytes()));
-                let callback = method.callback.as_ref();
-                let callback = oauth_callback::bind(
-                    callback.and_then(|value| value.port),
-                    callback
-                        .and_then(|value| value.path.as_deref())
-                        .unwrap_or("/oauth-callback"),
-                    state.clone(),
-                    entry.manifest.name.clone(),
-                    entry.icon.clone(),
-                    serde_json::to_value(&resource.display_name)?,
-                )
-                .await?;
-                let redirect_uri = callback.redirect_uri.clone();
-                let value = worker
-                    .invoke(
-                        "oauth.begin",
-                        serde_json::json!({
-                            "resourceType": resource_type,
-                            "methodId": method.id,
-                            "authorization": {
-                                "redirectUri": redirect_uri,
-                                "state": state,
-                                "codeChallenge": code_challenge,
-                            },
-                        }),
-                        CancellationToken::new(),
-                    )
-                    .await?;
-                let begin: OAuth2AuthorizationCodeBegin = serde_json::from_value(value)?;
-                let poll_interval_ms = begin.poll_interval_ms.unwrap_or(1_000).max(1_000);
-                (
-                    begin.session,
-                    begin.authorization_url,
-                    None,
-                    begin.expires_at_ms,
-                    poll_interval_ms,
-                    OAuthFlow::AuthorizationCode {
-                        redirect_uri,
-                        code_verifier,
-                        callback,
-                    },
-                    None,
-                    None,
-                    None,
-                )
-            }
-            method_type => {
-                return Err(Error::Config(format!(
-                        "plugin '{plugin_id}' OAuth method '{method_id}' uses unsupported type '{method_type}'"
-                    )));
-            }
-        };
-
-        if expires_at_ms <= now_ms() {
-            return Err(Error::Protocol(format!(
-                "plugin '{plugin_id}' OAuth method '{method_id}' returned an expired session"
-            )));
-        }
-        self.inner.oauth_sessions.lock().await.insert(
-            session_id.clone(),
-            OAuthSession {
-                plugin_id: plugin_id.to_owned(),
-                resource_type: resource_type.to_owned(),
-                method_id: method_id.to_owned(),
-                session,
-                expires_at_ms,
-                poll_interval_ms,
-                next_poll_at_ms: now_ms() + poll_interval_ms,
-                input_mode: input_mode.clone(),
-                flow,
-            },
-        );
-        let cleanup = self.clone();
-        let cleanup_session_id = session_id.clone();
-        let cleanup_delay_ms = expires_at_ms.saturating_sub(now_ms()) as u64;
-        tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(cleanup_delay_ms)).await;
-            cleanup
-                .inner
-                .oauth_sessions
-                .lock()
-                .await
-                .remove(&cleanup_session_id);
-        });
-        Ok(OAuthBeginResponse {
-            session_id,
-            user_code,
-            verification_url,
-            verification_url_complete,
-            instructions,
-            input_mode,
-            expires_at_ms,
-            poll_interval_ms,
-        })
+        self.inner
+            .oauth
+            .begin(&entry, resource, method_id, values, worker)
+            .await
     }
 
     pub async fn oauth_poll(
@@ -613,72 +306,10 @@ impl PluginRegistry {
             .as_deref()
             .map(str::trim)
             .is_some_and(|value| !value.is_empty());
-        let (work, is_code_mode) = {
-            let now = now_ms();
-            let mut sessions = self.inner.oauth_sessions.lock().await;
-            let Some(state) = sessions.get_mut(session_id) else {
-                return Ok(OAuthPollResponse::Failed {
-                    message: "authorization session no longer exists".into(),
-                });
-            };
-            if now >= state.expires_at_ms {
-                sessions.remove(session_id);
-                return Ok(OAuthPollResponse::Failed {
-                    message: "authorization expired".into(),
-                });
-            }
-            if !has_code && now < state.next_poll_at_ms {
-                return Ok(OAuthPollResponse::Pending {
-                    poll_interval_ms: state.poll_interval_ms,
-                });
-            }
-            state.next_poll_at_ms = now + state.poll_interval_ms;
-            let is_code_mode = state.input_mode.as_deref() == Some("code");
-
-            let common = (
-                state.plugin_id.clone(),
-                state.resource_type.clone(),
-                state.method_id.clone(),
-                state.session.clone(),
-            );
-            let work = match &mut state.flow {
-                OAuthFlow::DeviceCode => OAuthPollWork::DeviceCode {
-                    plugin_id: common.0,
-                    resource_type: common.1,
-                    method_id: common.2,
-                    session: common.3,
-                    poll_interval_ms: state.poll_interval_ms,
-                },
-                OAuthFlow::AuthorizationCode {
-                    redirect_uri,
-                    code_verifier,
-                    callback,
-                } => match callback.receiver.try_recv() {
-                    Ok(callback_request) => OAuthPollWork::AuthorizationCode {
-                        plugin_id: common.0,
-                        resource_type: common.1,
-                        method_id: common.2,
-                        session: common.3,
-                        redirect_uri: redirect_uri.clone(),
-                        code_verifier: code_verifier.clone(),
-                        callback_request,
-                    },
-                    Err(tokio::sync::oneshot::error::TryRecvError::Empty) => {
-                        return Ok(OAuthPollResponse::Pending {
-                            poll_interval_ms: state.poll_interval_ms,
-                        });
-                    }
-                    Err(tokio::sync::oneshot::error::TryRecvError::Closed) => {
-                        sessions.remove(session_id);
-                        return Ok(OAuthPollResponse::Failed {
-                            message: "authorization callback stopped before completion".into(),
-                        });
-                    }
-                },
-            };
-            (work, is_code_mode)
+        let work = match self.inner.oauth.take_poll_work(session_id, has_code).await {
+            Ok(work) => work,
+            Err(response) => return Ok(response),
         };
-
         match work {
             OAuthPollWork::DeviceCode {
                 plugin_id,
@@ -686,6 +317,7 @@ impl PluginRegistry {
                 method_id,
                 session,
                 poll_interval_ms,
+                is_code_mode,
             } => {
                 self.poll_device_code(
                     session_id,
@@ -754,19 +386,20 @@ impl PluginRegistry {
         let poll: OAuth2Poll = serde_json::from_value(value)?;
         match poll {
             OAuth2Poll::Pending { session } => {
-                self.update_session(session_id, session, None).await;
+                self.inner.oauth.update(session_id, session, None).await;
                 Ok(OAuthPollResponse::Pending { poll_interval_ms })
             }
             OAuth2Poll::SlowDown { session } => {
-                let interval = poll_interval_ms + OAUTH_SLOW_DOWN_STEP_MS;
-                self.update_session(session_id, session, Some(interval))
+                let interval = oauth_session::slow_down_interval(poll_interval_ms);
+                self.inner
+                    .oauth
+                    .update(session_id, session, Some(interval))
                     .await;
                 Ok(OAuthPollResponse::Pending {
                     poll_interval_ms: interval,
                 })
             }
             OAuth2Poll::Completed { resources } => {
-                // 持久化成功后才销毁设备码会话:写盘瞬时失败时下次轮询还能重试。
                 let response = self
                     .persist_oauth_resources(
                         &entry,
@@ -776,16 +409,16 @@ impl PluginRegistry {
                         resources,
                     )
                     .await?;
-                self.inner.oauth_sessions.lock().await.remove(session_id);
+                self.inner.oauth.remove(session_id).await;
                 Ok(response)
             }
             OAuth2Poll::Denied { message } => {
-                self.inner.oauth_sessions.lock().await.remove(session_id);
+                self.inner.oauth.remove(session_id).await;
                 Ok(OAuthPollResponse::Denied { message })
             }
             OAuth2Poll::Failed { message } => {
                 if !is_code_mode {
-                    self.inner.oauth_sessions.lock().await.remove(session_id);
+                    self.inner.oauth.remove(session_id).await;
                 }
                 Ok(OAuthPollResponse::Failed { message })
             }
@@ -808,11 +441,8 @@ impl PluginRegistry {
         let code = match result {
             Ok(code) => code,
             Err(message) => {
-                self.inner.oauth_sessions.lock().await.remove(session_id);
-                let _ = response.send(CallbackOutcome {
-                    success: false,
-                    message: Some(message.clone()),
-                });
+                self.inner.oauth.remove(session_id).await;
+                oauth_session::send_callback_outcome(response, false, Some(message.clone()));
                 return Ok(OAuthPollResponse::Denied {
                     message: Some(message),
                 });
@@ -846,21 +476,15 @@ impl PluginRegistry {
         }
         .await;
 
-        self.inner.oauth_sessions.lock().await.remove(session_id);
+        self.inner.oauth.remove(session_id).await;
         match result {
             Ok(completed) => {
-                let _ = response.send(CallbackOutcome {
-                    success: true,
-                    message: None,
-                });
+                oauth_session::send_callback_outcome(response, true, None);
                 Ok(completed)
             }
             Err(error) => {
                 let message = error.to_string();
-                let _ = response.send(CallbackOutcome {
-                    success: false,
-                    message: Some(message.clone()),
-                });
+                oauth_session::send_callback_outcome(response, false, Some(message.clone()));
                 Ok(OAuthPollResponse::Failed { message })
             }
         }
@@ -898,7 +522,7 @@ impl PluginRegistry {
     ) -> Result<ImportResponse> {
         let executable = self.executable()?;
         let entry = self.find_entry(&executable, plugin_id).await?;
-        let resource = find_resource(&entry, resource_type)?;
+        let resource = self.find_resource(&entry, resource_type)?;
         let method = resource
             .add
             .iter()
@@ -956,7 +580,7 @@ impl PluginRegistry {
     ) -> Result<ImportResponse> {
         let executable = self.executable()?;
         let entry = self.find_entry(&executable, plugin_id).await?;
-        let resource = find_resource(&entry, resource_type)?;
+        let resource = self.find_resource(&entry, resource_type)?;
         if resource.import.is_none() {
             return Err(Error::Config(format!(
                 "plugin '{plugin_id}' resource '{resource_type}' does not support import"
@@ -1002,7 +626,7 @@ impl PluginRegistry {
         })
     }
 
-    /// 导出某资源类型的全部私有数据,供备份或迁移;格式与批量导入兼容。
+    /// 导出某资源类型的全部私有数据，供备份或迁移；格式与批量导入兼容。
     pub async fn export_resources(
         &self,
         plugin_id: &str,
@@ -1010,7 +634,7 @@ impl PluginRegistry {
     ) -> Result<serde_json::Value> {
         let executable = self.executable()?;
         let entry = self.find_entry(&executable, plugin_id).await?;
-        find_resource(&entry, resource_type)?;
+        self.find_resource(&entry, resource_type)?;
         let records = self.inner.state.resources(plugin_id, resource_type).await?;
         Ok(serde_json::json!({
             "accounts": records
@@ -1028,7 +652,7 @@ impl PluginRegistry {
     ) -> Result<()> {
         let executable = self.executable()?;
         let entry = self.find_entry(&executable, plugin_id).await?;
-        let resource = find_resource(&entry, resource_type)?;
+        let resource = self.find_resource(&entry, resource_type)?;
         if !resource.can_refresh {
             return Err(Error::Config(format!(
                 "plugin '{plugin_id}' resource '{resource_type}' does not support refresh"
@@ -1066,7 +690,7 @@ impl PluginRegistry {
     ) -> Result<serde_json::Value> {
         let executable = self.executable()?;
         let entry = self.find_entry(&executable, plugin_id).await?;
-        let resource = find_resource(&entry, resource_type)?;
+        let resource = self.find_resource(&entry, resource_type)?;
         let action = resource
             .actions
             .iter()
@@ -1116,12 +740,11 @@ impl PluginRegistry {
     ) -> Result<()> {
         let executable = self.executable()?;
         let entry = self.find_entry(&executable, plugin_id).await?;
-        let resource = find_resource(&entry, resource_type)?;
+        let resource = self.find_resource(&entry, resource_type)?;
         let record = self
             .find_record(plugin_id, resource_type, resource_id)
             .await?;
         if resource.can_remove {
-            // 上游撤销失败不阻塞本地删除:用户必须能移除已失效的资源。
             if let Err(error) = self
                 .worker(&entry, &executable)
                 .await
@@ -1145,10 +768,33 @@ impl PluginRegistry {
         Ok(())
     }
 
+    pub async fn update_resource_settings(
+        &self,
+        plugin_id: &str,
+        resource_type: &str,
+        resource_id: &str,
+        preferred: Option<bool>,
+        concurrency: Option<ResourceConcurrencySetting>,
+    ) -> Result<()> {
+        let executable = self.executable()?;
+        let entry = self.find_entry(&executable, plugin_id).await?;
+        self.find_resource(&entry, resource_type)?;
+        self.inner
+            .state
+            .update_resource_settings(
+                plugin_id,
+                resource_type,
+                resource_id,
+                preferred,
+                concurrency,
+            )
+            .await
+    }
+
     pub async fn sync_models(&self, plugin_id: &str, provider_id: &str) -> Result<usize> {
         let executable = self.executable()?;
         let entry = self.find_entry(&executable, plugin_id).await?;
-        let provider = find_provider(&entry, provider_id)?.clone();
+        let provider = self.find_provider(&entry, provider_id)?.clone();
         self.sync_provider_models(&entry, &executable, &provider)
             .await
     }
@@ -1162,7 +808,7 @@ impl PluginRegistry {
     ) -> Result<()> {
         let executable = self.executable()?;
         let entry = self.find_entry(&executable, plugin_id).await?;
-        let provider = find_provider(&entry, provider_id)?;
+        let provider = self.find_provider(&entry, provider_id)?;
         if !provider.has_models {
             return Err(Error::Config(format!(
                 "plugin provider '{provider_id}' does not enumerate models"
@@ -1175,15 +821,140 @@ impl PluginRegistry {
     }
 
     pub async fn remove(&self, plugin_id: &str) -> Result<()> {
-        if let Some(worker) = self.inner.workers.lock().await.remove(plugin_id) {
-            worker.stop().await;
-        }
+        self.inner.workers.stop_one(plugin_id).await;
         self.inner.state.clear(plugin_id).await
     }
 
-    async fn descriptor(&self, entry: &PluginEntry, executable: &Path) -> PluginDescriptor {
+    pub(crate) fn store(&self) -> &Store {
+        &self.inner.store
+    }
+
+    pub(crate) fn state(&self) -> &PluginStateStore {
+        &self.inner.state
+    }
+
+    pub(crate) fn slots(&self) -> &Arc<ResourceSlotTracker> {
+        &self.inner.slots
+    }
+
+    pub(crate) fn executable(&self) -> Result<std::path::PathBuf> {
+        self.inner
+            .runtime
+            .executable()
+            .ok_or_else(|| Error::Config("plugin runtime is not ready".into()))
+    }
+
+    pub(crate) async fn find_entry(
+        &self,
+        executable: &Path,
+        plugin_id: &str,
+    ) -> Result<PluginEntry> {
+        self.entries(executable)
+            .await
+            .into_iter()
+            .find(|entry| entry.manifest.id == plugin_id)
+            .ok_or_else(|| Error::RunNotFound(format!("plugin {plugin_id}")))
+    }
+
+    pub(crate) fn find_provider<'a>(
+        &self,
+        entry: &'a PluginEntry,
+        provider_id: &str,
+    ) -> Result<&'a ProviderDefinition> {
+        entry
+            .definition
+            .providers
+            .iter()
+            .find(|provider| provider.id == provider_id)
+            .ok_or_else(|| {
+                Error::RunNotFound(format!(
+                    "plugin '{}' provider {provider_id}",
+                    entry.manifest.id
+                ))
+            })
+    }
+
+    pub(crate) fn find_resource<'a>(
+        &self,
+        entry: &'a PluginEntry,
+        resource_type: &str,
+    ) -> Result<&'a ResourceDefinition> {
+        entry
+            .definition
+            .resources
+            .iter()
+            .find(|resource| resource.resource_type == resource_type)
+            .ok_or_else(|| {
+                Error::RunNotFound(format!(
+                    "plugin '{}' resource type {resource_type}",
+                    entry.manifest.id
+                ))
+            })
+    }
+
+    pub(crate) async fn worker(&self, entry: &PluginEntry, executable: &Path) -> Arc<PluginWorker> {
+        self.inner
+            .workers
+            .get_or_spawn(
+                entry,
+                executable,
+                self.inner.catalog.loader(),
+                &self.inner.store,
+            )
+            .await
+    }
+
+    async fn descriptor_summary(&self, entry: &PluginEntry) -> PluginDescriptor {
+        let providers = self.provider_descriptors(entry).await;
         let plugin_id = &entry.manifest.id;
-        let mut providers = Vec::new();
+        let mut resources = Vec::with_capacity(entry.definition.resources.len());
+        for definition in &entry.definition.resources {
+            let records = self
+                .inner
+                .state
+                .resources(plugin_id, &definition.resource_type)
+                .await
+                .unwrap_or_default();
+            let views = records
+                .iter()
+                .map(|record| {
+                    PluginResourceView::summary_from_record(
+                        record,
+                        self.inner.slots.count(&record.id),
+                    )
+                })
+                .collect();
+            resources.push(resource_descriptor(definition, views));
+        }
+        build_plugin_descriptor(entry, providers, resources)
+    }
+
+    async fn descriptor_detailed(
+        &self,
+        entry: &PluginEntry,
+        executable: &Path,
+    ) -> PluginDescriptor {
+        let providers = self.provider_descriptors(entry).await;
+        let plugin_id = &entry.manifest.id;
+        let mut resources = Vec::with_capacity(entry.definition.resources.len());
+        for definition in &entry.definition.resources {
+            let records = self
+                .inner
+                .state
+                .resources(plugin_id, &definition.resource_type)
+                .await
+                .unwrap_or_default();
+            let views = self
+                .present_resources(entry, executable, definition, &records)
+                .await;
+            resources.push(resource_descriptor(definition, views));
+        }
+        build_plugin_descriptor(entry, providers, resources)
+    }
+
+    async fn provider_descriptors(&self, entry: &PluginEntry) -> Vec<PluginProviderDescriptor> {
+        let plugin_id = &entry.manifest.id;
+        let mut providers = Vec::with_capacity(entry.definition.providers.len());
         for provider in &entry.definition.providers {
             let stored = self
                 .inner
@@ -1215,41 +986,7 @@ impl PluginRegistry {
                     .collect(),
             });
         }
-        let mut resources = Vec::new();
-        for definition in &entry.definition.resources {
-            let records = self
-                .inner
-                .state
-                .resources(plugin_id, &definition.resource_type)
-                .await
-                .unwrap_or_default();
-            let views = self
-                .present_resources(entry, executable, definition, &records)
-                .await;
-            resources.push(PluginResourceDescriptor {
-                resource_type: definition.resource_type.clone(),
-                display_name: definition.display_name.clone(),
-                add: definition.add.clone(),
-                import: definition.import.clone(),
-                actions: definition.actions.clone(),
-                can_refresh: definition.can_refresh,
-                can_remove: definition.can_remove,
-                resources: views,
-            });
-        }
-        PluginDescriptor {
-            id: plugin_id.clone(),
-            name: entry.manifest.name.clone(),
-            version: entry.manifest.version.clone(),
-            author: entry.manifest.author.clone(),
-            icon: entry.icon.clone(),
-            kind: entry.kind,
-            source: entry.source,
-            can_uninstall: entry.can_uninstall,
-            load_error: entry.load_error.clone(),
-            providers,
-            resources,
-        }
+        providers
     }
 
     async fn present_resources(
@@ -1285,18 +1022,20 @@ impl PluginRegistry {
             Ok(views) if views.len() == records.len() => records
                 .iter()
                 .zip(views)
-                .map(|(record, view)| PluginResourceView::from_record(record, view))
+                .map(|(record, view)| {
+                    PluginResourceView::from_record(
+                        record,
+                        view,
+                        self.inner.slots.count(&record.id),
+                    )
+                })
                 .collect(),
             Ok(_) | Err(_) => records
                 .iter()
                 .map(|record| {
-                    PluginResourceView::from_record(
+                    PluginResourceView::summary_from_record(
                         record,
-                        ResourcePresentation {
-                            display_name: record.key.clone(),
-                            description: serde_json::Value::Null,
-                            metrics: Vec::new(),
-                        },
+                        self.inner.slots.count(&record.id),
                     )
                 })
                 .collect(),
@@ -1332,7 +1071,6 @@ impl PluginRegistry {
         }
     }
 
-    /// 资源到位后刷新使用该资源类型的 Provider 模型目录;失败只报告不中断。
     async fn sync_provider_models_for_resource(
         &self,
         entry: &PluginEntry,
@@ -1369,7 +1107,8 @@ impl PluginRegistry {
         let plugin_id = &entry.manifest.id;
         let resource = match &provider.resource_type {
             Some(resource_type) => {
-                let record = self.select_resource(plugin_id, resource_type).await?;
+                let record =
+                    scheduler::select_resource(&self.inner.state, plugin_id, resource_type).await?;
                 Some(record.snapshot(resource_type))
             }
             None => None,
@@ -1407,27 +1146,6 @@ impl PluginRegistry {
         Ok(models.len())
     }
 
-    /// 第一版选择策略:按创建顺序取首个可用资源;冷却到期视为可用。
-    async fn select_resource(
-        &self,
-        plugin_id: &str,
-        resource_type: &str,
-    ) -> Result<ResourceRecord> {
-        let records = self.inner.state.resources(plugin_id, resource_type).await?;
-        if records.is_empty() {
-            return Err(Error::Provider(format!(
-                "plugin '{plugin_id}' has no '{resource_type}' resource; add one first"
-            )));
-        }
-        let now = now_ms();
-        records
-            .iter()
-            .find(|record| record.state.is_ready(now))
-            .or_else(|| records.first())
-            .cloned()
-            .ok_or_else(|| Error::Provider("no plugin resource is available".into()))
-    }
-
     async fn find_record(
         &self,
         plugin_id: &str,
@@ -1443,30 +1161,6 @@ impl PluginRegistry {
             .ok_or_else(|| Error::RunNotFound(format!("plugin resource {resource_id}")))
     }
 
-    async fn update_session(
-        &self,
-        session_id: &str,
-        session: Option<serde_json::Value>,
-        poll_interval_ms: Option<i64>,
-    ) {
-        let mut sessions = self.inner.oauth_sessions.lock().await;
-        if let Some(state) = sessions.get_mut(session_id) {
-            if let Some(session) = session {
-                state.session = session;
-            }
-            if let Some(interval) = poll_interval_ms {
-                state.poll_interval_ms = interval;
-            }
-        }
-    }
-
-    fn executable(&self) -> Result<std::path::PathBuf> {
-        self.inner
-            .runtime
-            .executable()
-            .ok_or_else(|| Error::Config("plugin runtime is not ready".into()))
-    }
-
     async fn entries(&self, executable: &Path) -> Vec<PluginEntry> {
         if let Some(entries) = self.inner.entries.read().await.as_ref() {
             return entries.clone();
@@ -1475,90 +1169,59 @@ impl PluginRegistry {
         *self.inner.entries.write().await = Some(loaded.clone());
         loaded
     }
+}
 
-    async fn find_entry(&self, executable: &Path, plugin_id: &str) -> Result<PluginEntry> {
-        self.entries(executable)
-            .await
-            .into_iter()
-            .find(|entry| entry.manifest.id == plugin_id)
-            .ok_or_else(|| Error::RunNotFound(format!("plugin {plugin_id}")))
-    }
-
-    async fn worker(&self, entry: &PluginEntry, executable: &Path) -> Arc<PluginWorker> {
-        let mut workers = self.inner.workers.lock().await;
-        workers
-            .entry(entry.manifest.id.clone())
-            .or_insert_with(|| {
-                Arc::new(PluginWorker::new(
-                    entry,
-                    executable.to_path_buf(),
-                    self.inner.catalog.loader().clone(),
-                    self.inner.store.clone(),
-                ))
-            })
-            .clone()
+fn static_descriptor(info: StaticPluginInfo) -> PluginDescriptor {
+    PluginDescriptor {
+        id: info.manifest.id,
+        name: info.manifest.name,
+        version: info.manifest.version,
+        author: info.manifest.author,
+        icon: info.icon,
+        kind: info.kind,
+        source: info.source,
+        can_uninstall: info.can_uninstall,
+        load_error: None,
+        providers: Vec::new(),
+        resources: Vec::new(),
     }
 }
 
-#[derive(Debug, serde::Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct OAuth2Begin {
-    session: serde_json::Value,
-    #[serde(default)]
-    user_code: Option<String>,
-    #[serde(default)]
-    verification_url: String,
-    #[serde(default)]
-    verification_url_complete: Option<String>,
-    #[serde(default)]
-    instructions: Option<String>,
-    #[serde(default)]
-    input_mode: Option<String>,
-    expires_at_ms: i64,
-    poll_interval_ms: i64,
+fn resource_descriptor(
+    definition: &ResourceDefinition,
+    resources: Vec<PluginResourceView>,
+) -> PluginResourceDescriptor {
+    PluginResourceDescriptor {
+        resource_type: definition.resource_type.clone(),
+        display_name: definition.display_name.clone(),
+        add: definition.add.clone(),
+        import: definition.import.clone(),
+        actions: definition.actions.clone(),
+        can_refresh: definition.can_refresh,
+        can_remove: definition.can_remove,
+        default_max_concurrency: definition.default_max_concurrency,
+        resources,
+    }
 }
 
-#[derive(Debug, serde::Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct OAuth2AuthorizationCodeBegin {
-    session: serde_json::Value,
-    authorization_url: String,
-    expires_at_ms: i64,
-    #[serde(default)]
-    poll_interval_ms: Option<i64>,
-}
-
-fn oauth_random_secret() -> String {
-    let first = uuid::Uuid::new_v4();
-    let second = uuid::Uuid::new_v4();
-    let mut bytes = [0_u8; 32];
-    bytes[..16].copy_from_slice(first.as_bytes());
-    bytes[16..].copy_from_slice(second.as_bytes());
-    URL_SAFE_NO_PAD.encode(bytes)
-}
-
-#[derive(Debug, serde::Deserialize)]
-#[serde(rename_all = "kebab-case", tag = "status")]
-enum OAuth2Poll {
-    #[serde(rename_all = "camelCase")]
-    Pending {
-        #[serde(default)]
-        session: Option<serde_json::Value>,
-    },
-    #[serde(rename_all = "camelCase")]
-    SlowDown {
-        #[serde(default)]
-        session: Option<serde_json::Value>,
-    },
-    #[serde(rename_all = "camelCase")]
-    Completed { resources: Vec<ResourceDraft> },
-    #[serde(rename_all = "camelCase")]
-    Denied {
-        #[serde(default)]
-        message: Option<String>,
-    },
-    #[serde(rename_all = "camelCase")]
-    Failed { message: String },
+fn build_plugin_descriptor(
+    entry: &PluginEntry,
+    providers: Vec<PluginProviderDescriptor>,
+    resources: Vec<PluginResourceDescriptor>,
+) -> PluginDescriptor {
+    PluginDescriptor {
+        id: entry.manifest.id.clone(),
+        name: entry.manifest.name.clone(),
+        version: entry.manifest.version.clone(),
+        author: entry.manifest.author.clone(),
+        icon: entry.icon.clone(),
+        kind: entry.kind,
+        source: entry.source,
+        can_uninstall: entry.can_uninstall,
+        load_error: entry.load_error.clone(),
+        providers,
+        resources,
+    }
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -1567,35 +1230,4 @@ struct ImportParseResult {
     resources: Vec<ResourceDraft>,
     #[serde(default)]
     warnings: Vec<String>,
-}
-
-fn find_provider<'a>(entry: &'a PluginEntry, provider_id: &str) -> Result<&'a ProviderDefinition> {
-    entry
-        .definition
-        .providers
-        .iter()
-        .find(|provider| provider.id == provider_id)
-        .ok_or_else(|| {
-            Error::RunNotFound(format!(
-                "plugin '{}' provider {provider_id}",
-                entry.manifest.id
-            ))
-        })
-}
-
-fn find_resource<'a>(
-    entry: &'a PluginEntry,
-    resource_type: &str,
-) -> Result<&'a ResourceDefinition> {
-    entry
-        .definition
-        .resources
-        .iter()
-        .find(|resource| resource.resource_type == resource_type)
-        .ok_or_else(|| {
-            Error::RunNotFound(format!(
-                "plugin '{}' resource type {resource_type}",
-                entry.manifest.id
-            ))
-        })
 }

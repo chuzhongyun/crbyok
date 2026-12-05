@@ -2,6 +2,8 @@
 //!
 //! Secret-bearing settings (`ExternalApiSettings`, `ProxySettings`) never echo
 //! secrets back; writes use [`CredentialMutation`] (`keep | replace | clear`).
+use std::collections::BTreeMap;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -78,6 +80,23 @@ pub struct ProxySettingsInput {
     pub credential: CredentialMutation,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DefaultHeadersSettings {
+    pub enabled: bool,
+    pub headers: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DefaultHeaderPreset {
+    pub id: String,
+    pub headers: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DefaultHeadersPresetsResponse {
+    pub presets: Vec<DefaultHeaderPreset>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TabMode {
@@ -134,10 +153,29 @@ pub struct TokenPricingSettings {
     pub cache_write_per_million: f64,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum PluginUpdateCheckInterval {
+    #[serde(rename = "manual")]
+    Manual,
+    #[serde(rename = "1h")]
+    Every1Hour,
+    #[default]
+    #[serde(rename = "6h")]
+    Every6Hours,
+    #[serde(rename = "12h")]
+    Every12Hours,
+    #[serde(rename = "24h")]
+    Every24Hours,
+    #[serde(rename = "168h")]
+    Every7Days,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginRegistrySettings {
     pub custom_registry_urls: Vec<String>,
     pub community_enabled: bool,
     pub community_registry_url: String,
+    #[serde(default)]
+    pub update_check_interval: PluginUpdateCheckInterval,
 }

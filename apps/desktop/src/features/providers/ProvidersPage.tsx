@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { copyTextToClipboard } from "../../api/client";
-import type { PluginDescriptor, PluginModelDescriptor, ProviderModelInput, ProviderModelUpdateInput } from "../../api/generated";
+import type { PluginDescriptor, ProviderModelInput, ProviderModelUpdateInput } from "../../api/generated";
 import {
   useCursorHarness,
   useInitializeCursorCa,
@@ -11,7 +11,6 @@ import {
 } from "../../api/harness";
 import { useCancelModelTest, useModelTest } from "../../api/models";
 import { pluginText, usePlugins } from "../../api/plugins";
-import { useI18n } from "../../i18n/store";
 import {
   useCreateProvider,
   useDeleteProvider,
@@ -22,6 +21,7 @@ import {
   useUpdateProviderModel,
   type Provider,
 } from "../../api/providers";
+import { useI18n } from "../../i18n/store";
 import { PageActions, useHidePageActions } from "../../shell/PageActions";
 import { PageContent } from "../../shell/layout/PageContent";
 import { Button } from "../../ui/Button";
@@ -35,18 +35,19 @@ import { Switch } from "../../ui/Switch";
 import { TooltipTrigger } from "../../ui/TooltipTrigger";
 import { addIcon, chevronLeftIcon, chevronRightIcon } from "../../ui/icons";
 import { useMessage } from "../../ui/message";
-import { CursorCaGate, CursorCaProvider, CursorModelGate, CursorModelProvider } from "./CursorGates";
-import { CursorModelTestResult, type CursorModelTestState } from "./CursorModelTestResult";
-import styles from "./CursorSettings.module.scss";
+import { CursorCaGate, CursorCaProvider, CursorModelGate, CursorModelProvider } from "../models/CursorGates";
+import type { CursorModelTestState } from "../models/CursorModelTestResult";
+import styles from "../models/CursorSettings.module.scss";
 import {
   draftFromProvider,
   emptyProviderDraft,
   ProviderConnectionPanel,
   type ProviderDraft,
-} from "./ProviderConnectionPanel";
-import { ProviderIconCard } from "./ProviderIconPicker";
-import { ProviderModelSettingsModal } from "./ProviderModelSettingsModal";
-import { ProviderModelsPanel } from "./ProviderModelsPanel";
+} from "../models/ProviderConnectionPanel";
+import { ProviderIconCard } from "../models/ProviderIconPicker";
+import { ProviderModelSettingsModal } from "../models/ProviderModelSettingsModal";
+import { ProviderModelsPanel } from "../models/ProviderModelsPanel";
+import { PluginProviderDetailView } from "./PluginProviderDetailView";
 
 type View =
   | { kind: "list" }
@@ -54,7 +55,7 @@ type View =
   | { kind: "new" }
   | { kind: "plugin"; pluginId: string };
 
-export function CursorSettingsPage() {
+export function ProvidersPage() {
   const catalog = useProviderCatalog();
   const harnessQuery = useCursorHarness();
   const { data: plugins = [] } = usePlugins();
@@ -74,12 +75,17 @@ export function CursorSettingsPage() {
   const providers = catalog.providers;
   const revision = catalog.revision;
   const cursorHarness = harnessQuery.data;
-  const cursorBusy = initializeCaRequest.isPending || installTrustRequest.isPending || setCursorEnabledRequest.isPending;
+  const cursorBusy =
+    initializeCaRequest.isPending || installTrustRequest.isPending || setCursorEnabledRequest.isPending;
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const message = useMessage();
   const { locale } = useI18n();
 
-  const [view, setView] = useState<View>({ kind: "list" });
+  const initialPluginParam = searchParams.get("plugin");
+  const [view, setView] = useState<View>(() =>
+    initialPluginParam ? { kind: "plugin", pluginId: initialPluginParam } : { kind: "list" },
+  );
   const [providerQuery, setProviderQuery] = useState("");
   const [draft, setDraft] = useState<ProviderDraft | null>(null);
   const [draftDirty, setDraftDirty] = useState(false);
@@ -93,14 +99,26 @@ export function CursorSettingsPage() {
   const [modelSettingsOpen, setModelSettingsOpen] = useState(false);
   const [testingIds, setTestingIds] = useState<Set<string>>(() => new Set());
   const [testResults, setTestResults] = useState<Map<string, CursorModelTestState>>(() => new Map());
-  const activeTests = useRef(new Map<string, { testId: string; controller: AbortController; cancelling: boolean }>());
+  const activeTests = useRef(
+    new Map<string, { testId: string; controller: AbortController; cancelling: boolean }>(),
+  );
+
+  // 支持从扩展管理页通过 ?plugin=<id> 直达指定插件供应商详情。
+  useEffect(() => {
+    const requested = searchParams.get("plugin");
+    if (requested) {
+      setView({ kind: "plugin", pluginId: requested });
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   const isListView = view.kind === "list";
   useHidePageActions(!isListView);
 
   const caReady = cursorHarness?.ca === "ready";
   const cursorTakenOver = cursorHarness?.settings_applied ?? false;
-  const takeoverTransition = cursorHarness?.integration === "enabling" || cursorHarness?.integration === "disabling";
+  const takeoverTransition =
+    cursorHarness?.integration === "enabling" || cursorHarness?.integration === "disabling";
   const takeoverLabel = cursorHarness?.integration === "enabling"
     ? t("正在开启接管…")
     : cursorHarness?.integration === "disabling"
@@ -112,22 +130,19 @@ export function CursorSettingsPage() {
       ? t("正在恢复…")
       : cursorTakenOver ? t("已接管") : t("未接管");
 
-  const pluginGroups = useMemo(() => buildPluginGroups(plugins, locale), [locale, plugins]);
-
-  // Return to list if the currently viewed provider or plugin disappears.
   useEffect(() => {
     if (view.kind === "provider" && !providers.some((p) => p.id === view.id)) {
       setView({ kind: "list" });
-    } else if (view.kind === "plugin" && !pluginGroups.some((g) => g.pluginId === view.pluginId)) {
+    } else if (view.kind === "plugin" && plugins.length > 0 && !plugins.some((p) => p.id === view.pluginId)) {
       setView({ kind: "list" });
     }
-  }, [pluginGroups, providers, view]);
+  }, [plugins, providers, view]);
 
   const selectedProvider = view.kind === "provider"
     ? providers.find((item) => item.id === view.id) ?? null
     : null;
-  const selectedPluginGroup = view.kind === "plugin"
-    ? pluginGroups.find((item) => item.pluginId === view.pluginId) ?? null
+  const selectedPlugin = view.kind === "plugin"
+    ? plugins.find((item) => item.id === view.pluginId) ?? null
     : null;
 
   const filteredProviders = useMemo(() => {
@@ -143,24 +158,23 @@ export function CursorSettingsPage() {
     ));
   }, [providerQuery, providers]);
 
-  const filteredPluginGroups = useMemo(() => {
+  const filteredPlugins = useMemo(() => {
     const needle = providerQuery.trim().toLocaleLowerCase();
-    if (!needle) return pluginGroups;
-    return pluginGroups.filter((group) => (
-      group.pluginName.toLocaleLowerCase().includes(needle)
-      || group.pluginId.toLocaleLowerCase().includes(needle)
-      || group.providers.some((provider) => (
-        provider.providerName.toLocaleLowerCase().includes(needle)
-        || provider.providerId.toLocaleLowerCase().includes(needle)
-      ))
-      || group.models.some((model) => (
-        model.modelId.toLocaleLowerCase().includes(needle)
-        || model.displayName.toLocaleLowerCase().includes(needle)
+    if (!needle) return plugins;
+    return plugins.filter((plugin) => (
+      plugin.name.toLocaleLowerCase().includes(needle)
+      || plugin.id.toLocaleLowerCase().includes(needle)
+      || plugin.providers.some((provider) => (
+        pluginText(provider.displayName, locale).toLocaleLowerCase().includes(needle)
+        || provider.id.toLocaleLowerCase().includes(needle)
+        || provider.models.some((model) => (
+          model.modelId.toLocaleLowerCase().includes(needle)
+          || model.displayName.toLocaleLowerCase().includes(needle)
+        ))
       ))
     ));
-  }, [pluginGroups, providerQuery]);
+  }, [locale, plugins, providerQuery]);
 
-  // Sync draft when opening a provider or after external refresh (unless dirty).
   const loadedProviderRef = useRef<string | null>(null);
   useEffect(() => {
     if (view.kind === "new") {
@@ -186,8 +200,6 @@ export function CursorSettingsPage() {
 
   const [caCopied, setCaCopied] = useState(false);
 
-  // 当手动安装兜底弹窗打开或处于等待检测状态时，每 1.5 秒自动轮询一次 CA 状态，
-  // 用户在终端执行完命令后无需手动点“完成”和“刷新”即可自动生效。
   useEffect(() => {
     if (caReady) {
       if (caCommand !== null || waitingForCaRefresh) {
@@ -233,6 +245,7 @@ export function CursorSettingsPage() {
       message(errorText(cause), { duration: 5000 });
     }
   };
+
   const installUserTrust = async () => {
     if (installingUserTrust) return;
     setInstallingUserTrust(true);
@@ -245,10 +258,12 @@ export function CursorSettingsPage() {
       setInstallingUserTrust(false);
     }
   };
+
   const refreshCa = async () => {
     const latest = await harnessQuery.refetch();
     if (latest.data?.ca !== "ready") setWaitingForCaRefresh(false);
   };
+
   const finishCaCommand = () => {
     setCaCommand(null);
     setWaitingForCaRefresh(true);
@@ -543,6 +558,9 @@ export function CursorSettingsPage() {
               onChange={(event) => setProviderQuery(event.target.value)}
             />
           </div>
+          <Button size="small" onClick={() => navigate("/plugins")}>
+            {t("扩展市场")}
+          </Button>
           <Button size="small" variant="primary" disabled={cursorBusy} onClick={openNewProvider}>
             <Icon icon={addIcon} size="1em" />
             {t("添加供应商")}
@@ -593,7 +611,13 @@ export function CursorSettingsPage() {
                 <div className={styles.providerRowRight}>
                   <span className={styles.providerRowStatus}>
                     <span className={`${styles.statusDot} ${statusClass}`} aria-hidden="true" />
-                    <span>{provider.type === "anthropic" ? "Anthropic" : provider.type === "gemini" ? "Gemini" : "OpenAI"}</span>
+                    <span>
+                      {provider.type === "anthropic"
+                        ? "Anthropic"
+                        : provider.type === "gemini"
+                          ? "Gemini"
+                          : "OpenAI"}
+                    </span>
                   </span>
 
                   <div
@@ -617,48 +641,71 @@ export function CursorSettingsPage() {
         </Card>
       )}
 
-      {filteredProviders.length === 0 && filteredPluginGroups.length === 0 && (
+      {filteredPlugins.length > 0 && (
+        <div className={styles.pluginSection}>
+          <div className={styles.sectionHeading}>{t("插件供应商")}</div>
+          <Card className={styles.providerTableCard}>
+            {filteredPlugins.map((plugin) => {
+              const summary = summarizePlugin(plugin);
+              const statusClass = plugin.loadError
+                ? styles.statusDotDisabled
+                : summary.configured
+                  ? styles.statusDotReady
+                  : styles.statusDotWarn;
+              return (
+                <div
+                  key={plugin.id}
+                  role="button"
+                  tabIndex={0}
+                  className={styles.providerRow}
+                  onClick={() => setView({ kind: "plugin", pluginId: plugin.id })}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      setView({ kind: "plugin", pluginId: plugin.id });
+                    }
+                  }}
+                >
+                  <div className={styles.providerPluginAvatar}>
+                    <Icon src={plugin.icon} size="1.35em" />
+                  </div>
+                  <div className={styles.providerRowMain}>
+                    <div className={styles.providerRowName}>{plugin.name}</div>
+                    <div className={styles.providerRowMeta}>
+                      <span>{t("{accounts} 个账号", { accounts: summary.accounts })}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {t("已启用 {enabled} / {total} 模型", {
+                          enabled: summary.enabledModels,
+                          total: summary.totalModels,
+                        })}
+                      </span>
+                    </div>
+                  </div>
+                  <div className={styles.providerRowRight}>
+                    <span className={styles.providerRowStatus}>
+                      <span className={`${styles.statusDot} ${statusClass}`} aria-hidden="true" />
+                      <span>
+                        {plugin.loadError
+                          ? t("加载失败")
+                          : summary.configured
+                            ? t("已就绪")
+                            : t("待配置")}
+                      </span>
+                    </span>
+                    <Icon icon={chevronRightIcon} size="1.15em" className={styles.providerRowChevron} />
+                  </div>
+                </div>
+              );
+            })}
+          </Card>
+        </div>
+      )}
+
+      {filteredProviders.length === 0 && filteredPlugins.length === 0 && (
         <Card className={styles.providerTableCard}>
           <div className={styles.modelsEmpty}>{t("没有匹配的供应商")}</div>
         </Card>
-      )}
-
-      {filteredPluginGroups.length > 0 && (
-        <div className={styles.pluginSection}>
-          <div className={styles.sectionHeading}>{t("插件模型")}</div>
-          <Card className={styles.providerTableCard}>
-            {filteredPluginGroups.map((group) => (
-              <div
-                key={group.pluginId}
-                role="button"
-                tabIndex={0}
-                className={styles.providerRow}
-                onClick={() => setView({ kind: "plugin", pluginId: group.pluginId })}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    setView({ kind: "plugin", pluginId: group.pluginId });
-                  }
-                }}
-              >
-                <div className={styles.providerPluginAvatar}>
-                  <Icon src={group.icon} size="1.35em" />
-                </div>
-                <div className={styles.providerRowMain}>
-                  <div className={styles.providerRowName}>{group.pluginName}</div>
-                  <div className={styles.providerRowMeta}>
-                    <span>{t("插件")}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{t("{count} 个模型", { count: group.models.length })}</span>
-                  </div>
-                </div>
-                <div className={styles.providerRowRight}>
-                  <Icon icon={chevronRightIcon} size="1.15em" className={styles.providerRowChevron} />
-                </div>
-              </div>
-            ))}
-          </Card>
-        </div>
       )}
     </div>
   );
@@ -675,7 +722,7 @@ export function CursorSettingsPage() {
           <span className={styles.breadcrumbCurrent}>
             {view.kind === "new"
               ? draft?.form.name.trim() || t("新建供应商")
-              : selectedProvider?.name ?? selectedPluginGroup?.pluginName ?? ""}
+              : selectedProvider?.name ?? selectedPlugin?.name ?? ""}
           </span>
           {draftDirty && view.kind === "provider" && (
             <span className={styles.dirtyHint}>{t("有未保存修改")}</span>
@@ -722,30 +769,11 @@ export function CursorSettingsPage() {
             </>
           )}
 
-          {selectedPluginGroup && (() => {
-            const pluginTestingAny = selectedPluginGroup.models.some((model) => testingIds.has(model.id));
-            return (
-              <>
-                {selectedPluginGroup.models.length > 0 && (
-                  <Button
-                    size="small"
-                    disabled={cursorBusy && !pluginTestingAny}
-                    onClick={() => void (
-                      pluginTestingAny
-                        ? cancelModelsBatch(selectedPluginGroup.models.map((model) => model.id))
-                        : testModelsBatch(selectedPluginGroup.models.map((model) => ({
-                          id: model.id,
-                          display_name: model.displayName,
-                        })))
-                    )}
-                  >
-                    {pluginTestingAny ? t("取消全部测试") : t("测试全部")}
-                  </Button>
-                )}
-                <Button size="small" onClick={() => navigate("/plugins")}>{t("插件设置")}</Button>
-              </>
-            );
-          })()}
+          {selectedPlugin && (
+            <Button size="small" onClick={() => navigate("/plugins")}>
+              {t("管理扩展")}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -795,41 +823,20 @@ export function CursorSettingsPage() {
         </>
       )}
 
-      {selectedPluginGroup && selectedPluginGroup.providers.map((providerGroup) => (
-        <div className={styles.pluginSection} key={providerGroup.providerId}>
-          {selectedPluginGroup.providers.length > 1 && (
-            <div className={styles.sectionHeading}>{providerGroup.providerName}</div>
-          )}
-          <Card className={styles.panelCard}>
-            <div className={styles.pluginModelList}>
-              {providerGroup.models.map((model) => {
-                const testing = testingIds.has(model.id);
-                const result = testResults.get(model.id);
-                return (
-                  <div className={styles.pluginModelRow} key={model.id}>
-                    <div className={styles.pluginModelName}>
-                      <span>{model.displayName}</span>
-                      <small>{model.modelId}</small>
-                    </div>
-                    <CursorModelTestResult compact state={result} testing={testing} />
-                    <Button
-                      size="small"
-                      disabled={cursorBusy && !testing}
-                      onClick={() => void testModel({ id: model.id, display_name: model.displayName })}
-                    >
-                      {testing ? t("取消测试") : t("测试")}
-                    </Button>
-                  </div>
-                );
-              })}
-            </div>
-          </Card>
-        </div>
-      ))}
+      {selectedPlugin && (
+        <PluginProviderDetailView
+          fallbackPlugin={selectedPlugin}
+          testingIds={testingIds}
+          testResults={testResults}
+          onTestModel={testModel}
+          onTestModelsBatch={testModelsBatch}
+          onCancelModelsBatch={cancelModelsBatch}
+        />
+      )}
     </div>
   );
 
-  const hasAnyCatalog = providers.length > 0 || pluginGroups.length > 0;
+  const hasAnyCatalog = providers.length > 0 || plugins.length > 0;
   const pageBody = isListView
     ? (hasAnyCatalog ? listView : (
       <CursorModelProvider>
@@ -856,109 +863,126 @@ export function CursorSettingsPage() {
     </CursorCaProvider>
   );
 
-  return <>
-    {isListView && <>
-      <PageActions position="left">
-        <div className={styles.takeoverActions}>
-          <span className={styles.takeoverStatus}>{takeoverStatus}</span>
-          <TooltipTrigger label={takeoverLabel}>
-            <Switch
-              checked={cursorTakenOver}
-              disabled={cursorBusy || takeoverTransition || (!cursorTakenOver && !caReady)}
-              label={takeoverLabel}
-              onChange={(enabled) => {
-                if (enabled) void toggleTakeover(true);
-                else setConfirmDisableTakeover(true);
-              }}
-            />
-          </TooltipTrigger>
+  return (
+    <>
+      {isListView && (
+        <>
+          <PageActions position="left">
+            <div className={styles.takeoverActions}>
+              <span className={styles.takeoverStatus}>{takeoverStatus}</span>
+              <TooltipTrigger label={takeoverLabel}>
+                <Switch
+                  checked={cursorTakenOver}
+                  disabled={cursorBusy || takeoverTransition || (!cursorTakenOver && !caReady)}
+                  label={takeoverLabel}
+                  onChange={(enabled) => {
+                    if (enabled) void toggleTakeover(true);
+                    else setConfirmDisableTakeover(true);
+                  }}
+                />
+              </TooltipTrigger>
+            </div>
+          </PageActions>
+          <PageActions>
+            <TooltipTrigger label={caReady ? t("添加供应商") : t("请先初始化 CA")}>
+              <button
+                className={controls.iconButton}
+                aria-label={t("添加供应商")}
+                disabled={!caReady || cursorBusy}
+                onClick={openNewProvider}
+              >
+                <Icon icon={addIcon} size="1.1em" />
+              </button>
+            </TooltipTrigger>
+          </PageActions>
+        </>
+      )}
+      <PageContent
+        title={isListView ? "Cursor" : undefined}
+        sections={[{ key: "providers-page", estimatedHeight: caReady ? 680 : 250, content }]}
+      />
+      <ConfirmDialog
+        open={confirmDisableTakeover}
+        title={t("关闭接管Cursor？")}
+        cancelLabel={t("取消")}
+        confirmLabel={t("关闭接管")}
+        onCancel={() => setConfirmDisableTakeover(false)}
+        onConfirm={() => {
+          setConfirmDisableTakeover(false);
+          void toggleTakeover(false);
+        }}
+      >
+        <p>{t("关闭后会恢复接管前的 Cursor 代理配置。登录官方账号通常无需关闭接管，BYOK 与官方模型可同时使用。确定关闭接管并恢复原有代理设置吗？")}</p>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={restartPrompt !== null}
+        busy={restartCursorRequest.isPending}
+        title={restartPrompt === "enabled" ? t("接管已开启，是否重启 Cursor？") : t("接管已关闭，是否重启 Cursor？")}
+        cancelLabel={t("稍后手动重启")}
+        confirmLabel={restartCursorRequest.isPending ? t("正在重启…") : t("立即重启")}
+        onCancel={() => {
+          if (!restartCursorRequest.isPending) setRestartPrompt(null);
+        }}
+        onConfirm={() => void confirmRestartCursor()}
+      >
+        <p>{t("代理配置已更新，立即重启 Cursor 可使新配置马上生效；你也可以稍后手动重启。")}</p>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={caCommand !== null}
+        busy={initializeCaRequest.isPending}
+        title={t("手动安装本地 CA")}
+        cancelLabel={t("关闭")}
+        confirmLabel={initializeCaRequest.isPending ? t("等待系统授权…") : t("重试系统授权")}
+        onCancel={finishCaCommand}
+        onConfirm={() => void initializeCa()}
+      >
+        <div className={styles.editor}>
+          <strong>{t("系统授权未完成，可重试或改用终端手动安装")}</strong>
+          <span>{t("你可以点击“重试系统授权”再次唤起系统弹窗，或复制下方命令到终端执行；安装完成后本窗口会自动检测并生效。")}</span>
+          <pre className={styles.command}>{caCommand}</pre>
+          <div>
+            <Button size="small" onClick={() => void copyCaCommand()}>
+              {caCopied ? t("已复制命令") : t("复制安装命令")}
+            </Button>
+          </div>
         </div>
-      </PageActions>
-      <PageActions>
-        <TooltipTrigger label={caReady ? t("添加供应商") : t("请先初始化 CA")}>
-          <button
-            className={controls.iconButton}
-            aria-label={t("添加供应商")}
-            disabled={!caReady || cursorBusy}
-            onClick={openNewProvider}
-          >
-            <Icon icon={addIcon} size="1.1em" />
-          </button>
-        </TooltipTrigger>
-      </PageActions>
-    </>}
-    <PageContent
-      title={isListView ? "Cursor" : undefined}
-      sections={[{ key: "cursor-settings", estimatedHeight: caReady ? 640 : 250, content }]}
-    />
-    <ConfirmDialog
-      open={confirmDisableTakeover}
-      title={t("关闭接管Cursor？")}
-      cancelLabel={t("取消")}
-      confirmLabel={t("关闭接管")}
-      onCancel={() => setConfirmDisableTakeover(false)}
-      onConfirm={() => {
-        setConfirmDisableTakeover(false);
-        void toggleTakeover(false);
-      }}
-    >
-      <p>{t("关闭后会恢复接管前的 Cursor 代理配置。登录官方账号通常无需关闭接管，BYOK 与官方模型可同时使用。确定关闭接管并恢复原有代理设置吗？")}</p>
-    </ConfirmDialog>
-    <ConfirmDialog
-      open={restartPrompt !== null}
-      busy={restartCursorRequest.isPending}
-      title={restartPrompt === "enabled" ? t("接管已开启，是否重启 Cursor？") : t("接管已关闭，是否重启 Cursor？")}
-      cancelLabel={t("稍后手动重启")}
-      confirmLabel={restartCursorRequest.isPending ? t("正在重启…") : t("立即重启")}
-      onCancel={() => {
-        if (!restartCursorRequest.isPending) setRestartPrompt(null);
-      }}
-      onConfirm={() => void confirmRestartCursor()}
-    >
-      <p>{t("代理配置已更新，立即重启 Cursor 可使新配置马上生效；你也可以稍后手动重启。")}</p>
-    </ConfirmDialog>
-    <ConfirmDialog
-      open={caCommand !== null}
-      busy={initializeCaRequest.isPending}
-      title={t("手动安装本地 CA")}
-      cancelLabel={t("关闭")}
-      confirmLabel={initializeCaRequest.isPending ? t("等待系统授权…") : t("重试系统授权")}
-      onCancel={finishCaCommand}
-      onConfirm={() => void initializeCa()}
-    >
-      <div className={styles.editor}>
-        <strong>{t("系统授权未完成，可重试或改用终端手动安装")}</strong>
-        <span>{t("你可以点击“重试系统授权”再次唤起系统弹窗，或复制下方命令到终端执行；安装完成后本窗口会自动检测并生效。")}</span>
-        <pre className={styles.command}>{caCommand}</pre>
-        <div>
-          <Button size="small" onClick={() => void copyCaCommand()}>
-            {caCopied ? t("已复制命令") : t("复制安装命令")}
-          </Button>
-        </div>
-      </div>
-    </ConfirmDialog>
-    <ConfirmDialog
-      open={deletingProvider !== null}
-      title={t("删除供应商")}
-      cancelLabel={t("取消")}
-      confirmLabel={t("删除")}
-      onCancel={() => setDeletingProvider(null)}
-      onConfirm={() => void confirmDeleteProvider()}
-    >
-      <p>{t("确定删除供应商「{name}」及其下全部 {count} 个已启用模型吗？", {
-        name: deletingProvider?.name ?? "",
-        count: deletingProvider?.models.length ?? 0,
-      })}</p>
-    </ConfirmDialog>
-    <ProviderModelSettingsModal
-      open={modelSettingsOpen}
-      provider={selectedProvider}
-      saving={updateModelRequest.isPending}
-      onClose={() => setModelSettingsOpen(false)}
-      onSaveModel={saveModelOverrides}
-      onTestModel={(model) => void testModel({ id: model.id, display_name: model.display_name })}
-    />
-  </>;
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={deletingProvider !== null}
+        title={t("删除供应商")}
+        cancelLabel={t("取消")}
+        confirmLabel={t("删除")}
+        onCancel={() => setDeletingProvider(null)}
+        onConfirm={() => void confirmDeleteProvider()}
+      >
+        <p>
+          {t("确定删除供应商「{name}」及其下全部 {count} 个已启用模型吗？", {
+            name: deletingProvider?.name ?? "",
+            count: deletingProvider?.models.length ?? 0,
+          })}
+        </p>
+      </ConfirmDialog>
+      <ProviderModelSettingsModal
+        open={modelSettingsOpen}
+        provider={selectedProvider}
+        saving={updateModelRequest.isPending}
+        onClose={() => setModelSettingsOpen(false)}
+        onSaveModel={saveModelOverrides}
+        onTestModel={(model) => void testModel({ id: model.id, display_name: model.display_name })}
+      />
+    </>
+  );
+}
+
+function summarizePlugin(plugin: PluginDescriptor) {
+  const accounts = plugin.resources.reduce((sum, resource) => sum + resource.resources.length, 0);
+  const totalModels = plugin.providers.reduce((sum, provider) => sum + provider.models.length, 0);
+  const enabledModels = plugin.providers.reduce(
+    (sum, provider) => sum + provider.models.filter((model) => model.enabled).length,
+    0,
+  );
+  const configured = plugin.providers.some((provider) => provider.configured);
+  return { accounts, totalModels, enabledModels, configured };
 }
 
 function displayHost(baseUrl: string): string {
@@ -967,46 +991,6 @@ function displayHost(baseUrl: string): string {
   } catch {
     return baseUrl;
   }
-}
-
-type PluginProviderGroup = {
-  providerId: string;
-  providerName: string;
-  models: PluginModelDescriptor[];
-};
-
-type PluginGroup = {
-  pluginId: string;
-  pluginName: string;
-  icon: string;
-  providers: PluginProviderGroup[];
-  models: PluginModelDescriptor[];
-};
-
-function buildPluginGroups(plugins: readonly PluginDescriptor[], locale: string): PluginGroup[] {
-  const groups: PluginGroup[] = [];
-  for (const plugin of plugins) {
-    const providers: PluginProviderGroup[] = [];
-    for (const provider of plugin.providers) {
-      if (!provider.configured) continue;
-      const models = provider.models.filter((model) => model.enabled);
-      if (models.length === 0) continue;
-      providers.push({
-        providerId: provider.id,
-        providerName: pluginText(provider.displayName, locale) || provider.id,
-        models,
-      });
-    }
-    if (providers.length === 0) continue;
-    groups.push({
-      pluginId: plugin.id,
-      pluginName: plugin.name,
-      icon: plugin.icon,
-      providers,
-      models: providers.flatMap((provider) => provider.models),
-    });
-  }
-  return groups;
 }
 
 function buildProviderInput(draft: ProviderDraft, isEditing: boolean) {

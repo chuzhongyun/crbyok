@@ -100,6 +100,8 @@ export type ProviderInvokeInput = {
   /** 宿主为本次调用选中的资源;无资源 Provider 为 null。 */
   resource: ResourceSnapshot | null;
   request: LlmRequest;
+  /** 全局默认请求头（仅在用户启用且非空时传入）。 */
+  defaultHeaders?: Record<string, string>;
 };
 
 /**

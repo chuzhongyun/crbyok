@@ -14,6 +14,7 @@ import {
 import { PageContent } from "../../shell/layout/PageContent";
 import { AppLifecycleSettingsCard } from "./AppLifecycleSettingsCard";
 import { CommitSettingsCard } from "./CommitSettingsCard";
+import { DefaultHeadersSettingsCard } from "./DefaultHeadersSettingsCard";
 import { ExternalApiSettingsCard } from "./ExternalApiSettingsCard";
 import { PricingSettingsCard } from "./PricingSettingsCard";
 import { ProxySettingsCard, type ProxyDraft } from "./ProxySettingsCard";
@@ -249,6 +250,7 @@ export function SettingsPage() {
       </div>
       <ExternalApiSettingsCard servicePort={ports.service_port} />
       <ProxySettingsCard settings={outboundProxy} draft={proxyDraft} editing={editingProxy} saving={setProxy.isPending} onDraftChange={setProxyDraft} onEdit={editProxy} onCancel={cancelProxyEdit} onSave={() => void saveProxy()} />
+      <DefaultHeadersSettingsCard />
       <TabSettingsCard settings={tabSettings} draft={tabDraft} editing={editingTab} saving={setTab.isPending} onDraftChange={setTabDraft} onEdit={editTab} onCancel={cancelTabEdit} onSave={() => void saveTab()} />
       <CommitSettingsCard />
       <PricingSettingsCard />
@@ -282,7 +284,7 @@ export function SettingsPage() {
               key={id}
               onClick={() => preferences.setTheme(id)}
             >
-              {id === "default-dark" ? t("默认暗色") : t("默认亮色")}
+              {id === "system" ? t("跟随系统") : id === "default-dark" ? t("默认暗色") : t("默认亮色")}
             </Button>
           ))}
         </div>

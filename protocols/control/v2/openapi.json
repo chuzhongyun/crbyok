@@ -960,6 +960,9 @@
       },
       "CursorHarnessStatus": {
         "properties": {
+          "auto_update_enabled": {
+            "type": "boolean"
+          },
           "ca": {
             "$ref": "#/components/schemas/CaState"
           },
@@ -1017,6 +1020,7 @@
           }
         },
         "required": [
+          "auto_update_enabled",
           "ca",
           "compatibility",
           "configured_models",
@@ -1248,6 +1252,59 @@
           "status"
         ],
         "title": "CursorTraceSummary",
+        "type": "object"
+      },
+      "DefaultHeaderPreset": {
+        "properties": {
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "headers",
+          "id"
+        ],
+        "title": "DefaultHeaderPreset",
+        "type": "object"
+      },
+      "DefaultHeadersPresetsResponse": {
+        "properties": {
+          "presets": {
+            "items": {
+              "$ref": "#/components/schemas/DefaultHeaderPreset"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "presets"
+        ],
+        "title": "DefaultHeadersPresetsResponse",
+        "type": "object"
+      },
+      "DefaultHeadersSettings": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "enabled",
+          "headers"
+        ],
+        "title": "DefaultHeadersSettings",
         "type": "object"
       },
       "DesktopSettings": {
@@ -2193,6 +2250,15 @@
         ],
         "type": "object"
       },
+      "PluginConcurrencyMode": {
+        "enum": [
+          "inherit",
+          "unlimited",
+          "custom"
+        ],
+        "title": "PluginConcurrencyMode",
+        "type": "string"
+      },
       "PluginDescriptor": {
         "properties": {
           "author": {
@@ -2860,6 +2926,14 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "updateCheckInterval": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PluginUpdateCheckInterval"
+              }
+            ],
+            "default": "6h"
           }
         },
         "required": [
@@ -3026,6 +3100,14 @@
           "canRemove": {
             "type": "boolean"
           },
+          "defaultMaxConcurrency": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "displayName": {
             "$ref": "#/components/schemas/PluginLocalizedText"
           },
@@ -3062,11 +3144,37 @@
       },
       "PluginResourceMetric": {
         "properties": {
+          "amount": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "aside": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "display": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "type": "string"
           },
           "label": {
             "$ref": "#/components/schemas/PluginLocalizedText"
+          },
+          "limit": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "resetAtMs": {
             "format": "int64",
@@ -3075,8 +3183,28 @@
               "null"
             ]
           },
+          "runsOut": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "runsOutAtMs": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "unit": {
             "type": "string"
+          },
+          "unitLabel": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "value": {
             "format": "double",
@@ -3089,6 +3217,36 @@
           "unit",
           "value"
         ],
+        "type": "object"
+      },
+      "PluginResourceSettingsRequest": {
+        "properties": {
+          "concurrencyMode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PluginConcurrencyMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxConcurrency": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "preferred": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "title": "PluginResourceSettingsRequest",
         "type": "object"
       },
       "PluginResourceState": {
@@ -3137,14 +3295,39 @@
           "id": {
             "type": "string"
           },
+          "inFlight": {
+            "default": 0,
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "maxConcurrency": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "metrics": {
             "items": {
               "$ref": "#/components/schemas/PluginResourceMetric"
             },
             "type": "array"
           },
+          "preferred": {
+            "default": false,
+            "type": "boolean"
+          },
           "state": {
             "$ref": "#/components/schemas/PluginResourceState"
+          },
+          "usageFetchedAtMs": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -3237,6 +3420,18 @@
           "community"
         ],
         "title": "PluginSourceKind",
+        "type": "string"
+      },
+      "PluginUpdateCheckInterval": {
+        "enum": [
+          "manual",
+          "1h",
+          "6h",
+          "12h",
+          "24h",
+          "168h"
+        ],
+        "title": "PluginUpdateCheckInterval",
         "type": "string"
       },
       "PortSettings": {
@@ -5379,6 +5574,93 @@
           "calls"
         ],
         "x-change-topic": "calls"
+      }
+    },
+    "/harness/cursor/auto-update": {
+      "put": {
+        "operationId": "harnessCursorSetAutoUpdate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCursorEnabledRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorHarnessStatus"
+                }
+              }
+            },
+            "description": "Successful response."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request did not satisfy the contract.",
+            "x-error-code": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The control session is missing or expired.",
+            "x-error-code": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The addressed record does not exist.",
+            "x-error-code": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The supplied revision is stale.",
+            "x-error-code": "revision_conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The backend failed unexpectedly.",
+            "x-error-code": "internal"
+          }
+        },
+        "summary": "Enable or disable Cursor automatic updates via user settings.",
+        "tags": [
+          "harness"
+        ],
+        "x-change-topic": "harness"
       }
     },
     "/harness/cursor/ca/initialize": {
@@ -8001,6 +8283,112 @@
         "x-change-topic": "plugins"
       }
     },
+    "/plugins/{plugin_id}/resources/{resource_type}/{resource_id}/settings": {
+      "put": {
+        "operationId": "pluginsUpdateResourceSettings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plugin_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "resource_type",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "resource_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginResourceSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The operation completed with no body."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request did not satisfy the contract.",
+            "x-error-code": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The control session is missing or expired.",
+            "x-error-code": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The addressed record does not exist.",
+            "x-error-code": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The supplied revision is stale.",
+            "x-error-code": "revision_conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The backend failed unexpectedly.",
+            "x-error-code": "internal"
+          }
+        },
+        "summary": "Update preferred routing and concurrency settings for one plugin resource.",
+        "tags": [
+          "plugins"
+        ],
+        "x-change-topic": "plugins"
+      }
+    },
     "/promotions": {
       "get": {
         "operationId": "promotionsList",
@@ -8819,6 +9207,170 @@
           }
         },
         "summary": "Update commit message generation settings.",
+        "tags": [
+          "settings"
+        ],
+        "x-change-topic": "settings"
+      }
+    },
+    "/settings/default-headers": {
+      "put": {
+        "operationId": "settingsDefaultHeadersUpdate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefaultHeadersSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultHeadersSettings"
+                }
+              }
+            },
+            "description": "Successful response."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request did not satisfy the contract.",
+            "x-error-code": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The control session is missing or expired.",
+            "x-error-code": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The addressed record does not exist.",
+            "x-error-code": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The supplied revision is stale.",
+            "x-error-code": "revision_conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The backend failed unexpectedly.",
+            "x-error-code": "internal"
+          }
+        },
+        "summary": "Update global default outbound request headers settings.",
+        "tags": [
+          "settings"
+        ],
+        "x-change-topic": "settings"
+      }
+    },
+    "/settings/default-headers/presets": {
+      "get": {
+        "operationId": "settingsDefaultHeadersPresets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultHeadersPresetsResponse"
+                }
+              }
+            },
+            "description": "Successful response."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request did not satisfy the contract.",
+            "x-error-code": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The control session is missing or expired.",
+            "x-error-code": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The addressed record does not exist.",
+            "x-error-code": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The supplied revision is stale.",
+            "x-error-code": "revision_conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The backend failed unexpectedly.",
+            "x-error-code": "internal"
+          }
+        },
+        "summary": "Build dynamic host-adapted default request header presets.",
         "tags": [
           "settings"
         ],
@@ -10885,5 +11437,5 @@
     }
   ],
   "x-control-protocol-version": 2,
-  "x-schema-hash": "6a4e48b77fe2b31255c79afd7e728b7b2b63e6729c58a84bb43b0754b47f9713"
+  "x-schema-hash": "7d48dacbbc2b277bd66b3d21c5102768a0a18ce9f4beec05c24e15d763e94046"
 }

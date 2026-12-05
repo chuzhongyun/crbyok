@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import type { Model, OverviewObservedModel, PluginDescriptor } from "../../src/api/generated";
+import { buildModelSelectOptions } from "../../src/shared/utils/modelOptions";
+
+const models = [
+  {
+    id: "model-called",
+    model_id: "claude-sonnet-4",
+    display_name: "Claude Sonnet 4",
+    type: "anthropic",
+    base_url: "https://api.anthropic.com",
+    group_name: "Anthropic",
+  },
+  {
+    id: "model-unused",
+    model_id: "gpt-unused",
+    display_name: "Unused GPT",
+    type: "openai",
+    base_url: "https://api.openai.com",
+    group_name: "OpenAI",
+  },
+] as Model[];
+
+const plugins = [
+  {
+    id: "magpie-dumate",
+    name: "百度搭子 DuMate",
+    icon: "",
+    providers: [
+      {
+        id: "dumate",
+        displayName: { "zh-CN": "百度搭子 DuMate" },
+        configured: true,
+        models: [
+          { id: "plugin:magpie-dumate/dumate/glm-53", displayName: "glm-53", enabled: true, icon: "" },
+          { id: "plugin:magpie-dumate/dumate/never-used", displayName: "never-used", enabled: true, icon: "" },
+        ],
+      },
+    ],
+  },
+] as unknown as PluginDescriptor[];
+
+const observed: OverviewObservedModel[] = [
+  {
+    model_hash: "model-called",
+    model_id: "claude-sonnet-4",
+    display_name: "Claude Sonnet 4",
+    provider_type: "anthropic",
+    provider_url: "https://api.anthropic.com",
+  },
+  {
+    model_hash: "plugin:magpie-dumate/dumate/glm-53",
+    model_id: "glm-53",
+    display_name: "glm-53",
+    provider_type: "plugin",
+    provider_url: "plugin://magpie-dumate/dumate",
+  },
+  {
+    model_hash: "plugin:removed-plugin/p/legacy-model",
+    model_id: "legacy-model",
+    display_name: "Legacy Plugin Model",
+    provider_type: "plugin",
+    provider_url: "plugin://removed-plugin/p",
+  },
+  {
+    model_hash: "deleted-provider-model",
+    model_id: "gpt-5",
+    display_name: "Old Relay GPT",
+    provider_type: "openai",
+    provider_url: "https://relay.example.com/v1/responses",
+  },
+  {
+    model_hash: "cursor-official-auto",
+    model_id: "auto",
+    display_name: "Auto",
+    provider_type: "cursor-official",
+    provider_url: "https://api2.cursor.sh",
+  },
+];
+
+describe("buildModelSelectOptions", () => {
+  it("excludes never-called models when onlyObserved is true and groups removed channels by original source", () => {
+    const options = buildModelSelectOptions({
+      models,
+      plugins,
+      locale: "zh-CN",
+      leading: [{ value: "", label: "全部模型", group: "Cursor" }],
+      observedModels: observed,
+      onlyObserved: true,
+    });
+
+    expect(options.map((o) => o.value)).toEqual([
+      "",
+      "model-called",
+      "plugin:magpie-dumate/dumate/glm-53",
+      "plugin:removed-plugin/p/legacy-model",
+      "deleted-provider-model",
+      "cursor-official-auto",
+    ]);
+    expect(options.find((o) => o.value === "model-called")?.group).toBe("Anthropic");
+    expect(options.find((o) => o.value === "plugin:magpie-dumate/dumate/glm-53")?.group).toBe("百度搭子 DuMate");
+    expect(options.find((o) => o.value === "plugin:removed-plugin/p/legacy-model")?.group).toBe("removed-plugin（已移除）");
+    expect(options.find((o) => o.value === "deleted-provider-model")?.group).toBe("relay.example.com（已移除）");
+    expect(options.find((o) => o.value === "cursor-official-auto")?.group).toBe("Cursor 官方");
+  });
+});

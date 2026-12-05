@@ -30,29 +30,30 @@ Currently tested and compatible with Grok Build / Cursor **`3.27.0` – `3.32.25
 
 ## Highlights & Features
 
-- **Provider-first & plugin model management:** Configure each provider's URL and API key once, fetch its available models, and toggle them by group. Search across both standard providers and plugin model groups, run batch connectivity tests (**Test all / Cancel**), customize provider icons (brand logos, emojis, uploaded images, or auto-fetched site icons), and tune per-model display names, context windows, and reasoning overrides.
+- **Unified provider & plugin model workspace:** Manage standard HTTP providers and installed plugin providers side-by-side in one **Cursor** page. Configure each provider's URL and API key once, sync and toggle models with search/free/selected filters and batch enable/disable, run batch connectivity tests (**Test all / Cancel**), customize provider icons (brand logos, emojis, uploaded images, or auto-fetched site icons), tune per-model overrides, and manage multi-account plugin quotas (plan badges, progress bars, text metrics, concurrency limits, preferred account, daily check-in/actions, automatic failover, and cooling recovery).
+- **Decoupled Extensions page & lightweight plugin runtime:** Dedicated **Extensions** page for Deno runtime setup, community marketplace browsing, custom remote registries, automatic update checks, and install/update progress tracking across OAuth, verification-code, form, and API key flows. Parallel catalog scanning, on-demand plugin detail loading, and idle worker eviction keep startup fast and memory low; built-in **3-mode plugin account masking** (**Partial mask** / **Show full** / **Full mask**) protects account identities during screenshots or screen sharing.
 - **Native multi-protocol support:** Built-in support for **OpenAI (Responses / Chat Completions)**, **Anthropic (Messages)**, and **Google Gemini**, keeping tool calling, thinking/reasoning controls, and relay compatibility intact.
-- **Smooth setup & credential protection:** One-click native system trust dialogs for the local CA certificate; encrypted local credential storage without repetitive OS Keychain prompts; guided editor restart when toggling takeover, with clean restoration when turned off.
-- **Extensible plugin marketplace & account masking:** Bundled plugins are optional and uninstallable on demand; browse community plugins, add custom remote registries, check for updates automatically, and install or update with live progress bars across OAuth, verification-code, form, and API key flows. Built-in **3-mode plugin account masking** (**Partial mask** / **Show full** / **Full mask**) protects account identities during screenshots or screen sharing without hiding plans, status, or quotas.
+- **Global default request headers & dynamic presets:** Optional HTTP request-header override under **Settings → Default Request Headers** with two built-in presets (**Claude Code (`claude-cli`)** and **Codex**) — no local CLI installation required. Presets automatically fill in available local environment fields (OS, CPU architecture, OS version, timezone, and any locally installed runtime/CLI, or a randomly picked realistic CLI version if not installed), expand per-session/per-request placeholders (`{{session_id}}`, `{{thread_id}}`, `{{request_id}}`, `{{turn_id}}`, `{{installation_id}}`, `{{model}}`, etc.) at runtime, and automatically protect authentication (`Authorization`, `x-api-key`, `x-goog-api-key`) and `Content-Type` headers. Provider-specific custom headers always take precedence.
+- **Smooth setup, credential protection & Cursor auto-update toggle:** One-click native system trust dialogs for the local CA certificate; encrypted local credential storage without repetitive OS Keychain prompts; guided editor restart when toggling takeover, with clean restoration when turned off; plus an independent, cross-platform one-click **Cursor Auto-Update** switch (under **Settings → Updates** and **Runtime & Diagnostics**) that losslessly updates Cursor's user `settings.json` (`update.mode`) while preserving comments and other settings, stays independent of proxy takeover, reflects external edits live, and prompts to restart Cursor when running.
 - **Flexible Tab completion modes:** Defaults to **Official Direct (recommended)** during onboarding and in Settings, with optional built-in multi-node public failover or your own custom endpoint.
-- **Usage insights, self-test & storage management:** Track token usage, cache hit rates, and per-call `BYOK` vs `Plugin` routes with exact model filtering (including historical disabled or uninstalled plugin models); run layered self-tests (including reasoning/thinking models) with sanitized diagnostic export; manage disk quotas, auto-cleanup, pinned conversations, Markdown export, and secret-free portable archive backups covering both providers and plugins.
-- **Refined desktop experience:** Clean three-section sidebar navigation, adaptive light/dark themes, live download progress for in-app updates, optional Dock visibility and silent startup controls, and clear separation between announcements and promotions.
+- **Usage insights, self-test & storage management:** Track token usage, cache hit rates, and per-call `BYOK` vs `Plugin` routes with unified provider/plugin source badges across the call list, call details, and commit model settings; filter calls and overview charts strictly by models with call history (grouping removed channels by their original plugin ID or domain as `<source> (Removed)`, plus a dedicated **Cursor Official** group); run layered self-tests (including reasoning/thinking models) with sanitized diagnostic export; manage disk quotas, auto-cleanup, pinned conversations, Markdown export, and secret-free portable archive backups covering both providers and plugins.
+- **Refined desktop experience:** Clean three-section sidebar navigation, **Follow System** theme by default (flash-free startup & live OS light/dark sync) alongside **Default Dark** and **Default Light**, clean download/install progress bars for in-app updates, optional Dock visibility and silent startup controls, and clear separation between announcements and promotions.
 
 ## Download
 
-Latest release: **`v2.0.0`** (see [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest) for all assets and [`SHA256SUMS.txt`](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.0/SHA256SUMS.txt)).
+Latest release: **`v2.0.1`** (see [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest) for all assets and [`SHA256SUMS.txt`](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.1/SHA256SUMS.txt)).
 
 | Platform | Architecture / Distro | Format | Download |
 | --- | --- | --- | --- |
-| **macOS** | Apple Silicon (M1–M4) | `.tar.gz` | [crbyok-2.0.0-macos-arm64.tar.gz](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.0/crbyok-2.0.0-macos-arm64.tar.gz) |
-| **macOS** | Intel (x64) | `.tar.gz` | [crbyok-2.0.0-macos-amd64.tar.gz](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.0/crbyok-2.0.0-macos-amd64.tar.gz) |
-| **Windows** | x64 (Recommended) | Installer (`.exe`) | [CR.BYOK_2.0.0_x64-setup.exe](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.0/CR.BYOK_2.0.0_x64-setup.exe) |
-| **Windows** | x64 (Portable) | Archive (`.zip`) | [crbyok-2.0.0-windows-amd64.zip](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.0/crbyok-2.0.0-windows-amd64.zip) |
-| **Linux** | x64 Universal | `.AppImage` | [CR.BYOK_2.0.0_amd64.AppImage](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.0/CR.BYOK_2.0.0_amd64.AppImage) |
-| **Linux** | Debian / Ubuntu (x64) | `.deb` | [CR.BYOK_2.0.0_amd64.deb](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.0/CR.BYOK_2.0.0_amd64.deb) |
-| **Linux** | Fedora / RHEL (x64) | `.rpm` | [CR.BYOK-2.0.0-1.x86_64.rpm](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.0/CR.BYOK-2.0.0-1.x86_64.rpm) |
+| **macOS** | Apple Silicon (M1–M4) | Disk Image (`.dmg`) | [crbyok-2.0.1-macos-arm64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.1/crbyok-2.0.1-macos-arm64.dmg) |
+| **macOS** | Intel (x64) | Disk Image (`.dmg`) | [crbyok-2.0.1-macos-amd64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.1/crbyok-2.0.1-macos-amd64.dmg) |
+| **Windows** | x64 (Recommended) | Installer (`.exe`) | [CR.BYOK_2.0.1_x64-setup.exe](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.1/CR.BYOK_2.0.1_x64-setup.exe) |
+| **Windows** | x64 (Portable) | Archive (`.zip`) | [crbyok-2.0.1-windows-amd64.zip](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.1/crbyok-2.0.1-windows-amd64.zip) |
+| **Linux** | x64 Universal | `.AppImage` | [CR.BYOK_2.0.1_amd64.AppImage](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.1/CR.BYOK_2.0.1_amd64.AppImage) |
+| **Linux** | Debian / Ubuntu (x64) | `.deb` | [CR.BYOK_2.0.1_amd64.deb](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.1/CR.BYOK_2.0.1_amd64.deb) |
+| **Linux** | Fedora / RHEL (x64) | `.rpm` | [CR.BYOK-2.0.1-1.x86_64.rpm](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.1/CR.BYOK-2.0.1-1.x86_64.rpm) |
 
-> On macOS, extract the archive and move `CR BYOK.app` into `/Applications`.
+> On macOS, open the `.dmg` and drag `CR BYOK.app` into `Applications` (`.tar.gz` archives are also available on [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest)).
 
 ## Quick Start
 
@@ -93,7 +94,9 @@ Latest release: **`v2.0.0`** (see [GitHub Releases](https://github.com/chuzhongy
 ## Good to Know
 
 - **Local-first privacy:** Configuration, history, and encrypted credentials stay on your machine; only your chat requests go to the model providers you configure.
-- **Plugin account masking:** Switch between **Partial mask** (default), **Show full**, and **Full mask** (blurred bullets) under **Settings → App Settings** or directly inside any plugin's **Account Management** dialog.
+- **Default request headers & presets:** Configure optional global headers under **Settings → Default Request Headers**, or start from the dynamic **Claude Code (`claude-cli`)** / **Codex** presets and edit freely; auth and `Content-Type` headers are protected automatically.
+- **Cursor auto-update control:** Toggle Cursor's automatic updates independently under **Settings → Updates** or **Runtime & Diagnostics** without affecting proxy takeover settings.
+- **Plugin account masking:** Switch between **Partial mask** (default), **Show full**, and **Full mask** (blurred bullets) under **Settings → App Settings** or directly inside any plugin provider's account view.
 - **Isolated 2.0 data directory:** 2.0 keeps its own data directory and never reads, modifies, or deletes legacy 1.x data.
 - **Lightweight mode:** Available under **Runtime & Diagnostics** to keep new sessions and logs in memory only (takes effect after restart).
 

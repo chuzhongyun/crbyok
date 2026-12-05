@@ -15,6 +15,8 @@ export function useCursorHarness(options?: { watchPublicTabOutage?: boolean }) {
   return useQuery<CursorHarnessStatus>({
     queryKey: apiKeys.harness(scope),
     queryFn: () => controlApi.harnessCursorStatus(),
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
     refetchInterval: (query) => {
       const data = query.state.data;
       const state = data?.integration;
@@ -71,6 +73,18 @@ export function useSetCursorEnabled() {
   return useMutation({
     mutationFn: (enabled: boolean) => controlApi.harnessCursorSetEnabled({ enabled }),
     onSuccess: () => invalidate(),
+  });
+}
+
+export function useSetCursorAutoUpdate() {
+  const scope = useApiScope();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (enabled: boolean) => controlApi.harnessCursorSetAutoUpdate({ enabled }),
+    onSuccess: (status) => {
+      client.setQueryData(apiKeys.harness(scope), status);
+      void client.invalidateQueries({ queryKey: ["byok", scope, "harness"] });
+    },
   });
 }
 

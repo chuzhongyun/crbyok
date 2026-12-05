@@ -1,4 +1,6 @@
 //! Persists application settings.
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::{config::RunMode, Result};
@@ -17,6 +19,7 @@ const PRICING_SETTINGS_KEY: &str = "token_pricing";
 const STORAGE_RETENTION_KEY: &str = "storage_retention";
 const STORAGE_QUOTA_KEY: &str = "storage_quota";
 const PLUGIN_REGISTRIES_KEY: &str = "plugin_registries";
+const DEFAULT_HEADERS_KEY: &str = "default_headers";
 const DEFAULT_RETENTION_DAYS: u32 = 90;
 const RUN_MODE_KEY: &str = "run_mode";
 
@@ -107,6 +110,14 @@ impl ProxyMode {
     }
 }
 
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+pub struct DefaultHeadersSettings {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub headers: BTreeMap<String, String>,
+}
+
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TabMode {
@@ -122,6 +133,23 @@ pub struct TabSettings {
     pub address: String,
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+pub enum PluginUpdateCheckInterval {
+    #[serde(rename = "manual")]
+    Manual,
+    #[serde(rename = "1h")]
+    Every1Hour,
+    #[default]
+    #[serde(rename = "6h")]
+    Every6Hours,
+    #[serde(rename = "12h")]
+    Every12Hours,
+    #[serde(rename = "24h")]
+    Every24Hours,
+    #[serde(rename = "168h")]
+    Every7Days,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginRegistrySettings {
@@ -131,6 +159,8 @@ pub struct PluginRegistrySettings {
     pub community_enabled: bool,
     #[serde(default = "default_community_plugin_registry_url")]
     pub community_registry_url: String,
+    #[serde(default)]
+    pub update_check_interval: PluginUpdateCheckInterval,
 }
 
 fn default_community_plugin_registry_url() -> String {
@@ -143,6 +173,7 @@ impl Default for PluginRegistrySettings {
             custom_registry_urls: Vec::new(),
             community_enabled: true,
             community_registry_url: default_community_plugin_registry_url(),
+            update_check_interval: PluginUpdateCheckInterval::default(),
         }
     }
 }
@@ -703,6 +734,55 @@ impl Store {
         Ok(settings)
     }
 
+    pub async fn default_headers_settings(&self) -> Result<DefaultHeadersSettings> {
+        let value = sqlx::query_scalar::<_, String>(
+            "SELECT value_json FROM service_settings WHERE setting_key = ?",
+        )
+        .bind(DEFAULT_HEADERS_KEY)
+        .fetch_optional(&self.configuration_pool)
+        .await?;
+        value
+            .map(|value| serde_json::from_str(&value).map_err(Into::into))
+            .unwrap_or_else(|| Ok(DefaultHeadersSettings::default()))
+    }
+
+    pub async fn set_default_headers_settings(
+        &self,
+        input: DefaultHeadersSettings,
+    ) -> Result<DefaultHeadersSettings> {
+        let mut headers = BTreeMap::new();
+        for (raw_name, value) in input.headers {
+            let name = raw_name.trim();
+            if name.is_empty() {
+                return Err(crate::Error::Config(
+                    "default header name cannot be empty".into(),
+                ));
+            }
+            reqwest::header::HeaderName::from_bytes(name.as_bytes()).map_err(|error| {
+                crate::Error::Config(format!("invalid default header name '{name}': {error}"))
+            })?;
+            reqwest::header::HeaderValue::from_str(&value).map_err(|error| {
+                crate::Error::Config(format!(
+                    "invalid default header value for '{name}': {error}"
+                ))
+            })?;
+            headers.insert(name.to_owned(), value);
+        }
+        let settings = DefaultHeadersSettings {
+            enabled: input.enabled,
+            headers,
+        };
+        let value_json = serde_json::to_string(&settings)?;
+        let _write = self.writes.lock().await;
+        sqlx::query("INSERT INTO service_settings(setting_key, value_json, updated_at_ms) VALUES (?, ?, ?) ON CONFLICT(setting_key) DO UPDATE SET value_json = excluded.value_json, updated_at_ms = excluded.updated_at_ms")
+            .bind(DEFAULT_HEADERS_KEY)
+            .bind(value_json)
+            .bind(now_ms())
+            .execute(&self.configuration_pool)
+            .await?;
+        Ok(settings)
+    }
+
     pub async fn plugin_registry_settings(&self) -> Result<PluginRegistrySettings> {
         let value = sqlx::query_scalar::<_, String>(
             "SELECT value_json FROM service_settings WHERE setting_key = ?",
@@ -745,6 +825,7 @@ impl Store {
             } else {
                 community_registry_url
             },
+            update_check_interval: input.update_check_interval,
         };
         let value_json = serde_json::to_string(&settings)?;
         let _write = self.writes.lock().await;
@@ -960,9 +1041,10 @@ impl Store {
 mod tests {
     use super::{
         read_proxy_settings, CommitPromptLocale, CommitSettings, DesktopSettings,
-        ExternalApiSettingsInput, ExternalApiStatus, ProxyMode, ProxySettingsInput,
-        ProxySettingsSecret, Store, TokenPricingSettings, DEFAULT_COMMIT_PROMPT_EN_US,
-        DEFAULT_COMMIT_PROMPT_ZH_CN, DESKTOP_SETTINGS_KEY, PROXY_SETTINGS_KEY,
+        ExternalApiSettingsInput, ExternalApiStatus, PluginRegistrySettings,
+        PluginUpdateCheckInterval, ProxyMode, ProxySettingsInput, ProxySettingsSecret, Store,
+        TokenPricingSettings, DEFAULT_COMMIT_PROMPT_EN_US, DEFAULT_COMMIT_PROMPT_ZH_CN,
+        DESKTOP_SETTINGS_KEY, PROXY_SETTINGS_KEY,
     };
 
     /// The `outbound_proxy` row exactly as builds before the `system` -> `default`
@@ -1256,5 +1338,82 @@ mod tests {
                 has_secret: true
             }
         );
+    }
+
+    #[tokio::test]
+    async fn plugin_registry_settings_persist_update_check_interval_with_default() {
+        let directory = tempfile::tempdir().unwrap();
+        let url = format!("sqlite://{}", directory.path().join("test.db").display());
+        let store = Store::connect(&url).await.unwrap();
+
+        assert_eq!(
+            store
+                .plugin_registry_settings()
+                .await
+                .unwrap()
+                .update_check_interval,
+            PluginUpdateCheckInterval::Every6Hours
+        );
+
+        let saved = store
+            .set_plugin_registry_settings(PluginRegistrySettings {
+                custom_registry_urls: vec!["https://plugins.example.com/registry.json".into()],
+                community_enabled: true,
+                community_registry_url: String::new(),
+                update_check_interval: PluginUpdateCheckInterval::Manual,
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            saved.update_check_interval,
+            PluginUpdateCheckInterval::Manual
+        );
+        assert_eq!(store.plugin_registry_settings().await.unwrap(), saved);
+
+        let legacy: PluginRegistrySettings = serde_json::from_str(
+            r#"{"customRegistryUrls":[],"communityEnabled":true,"communityRegistryUrl":"https://example.com/r.json"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            legacy.update_check_interval,
+            PluginUpdateCheckInterval::Every6Hours
+        );
+    }
+
+    #[tokio::test]
+    async fn default_headers_settings_validates_and_roundtrips() {
+        use super::DefaultHeadersSettings;
+        use std::collections::BTreeMap;
+
+        let directory = tempfile::tempdir().unwrap();
+        let url = format!("sqlite://{}", directory.path().join("test.db").display());
+        let store = Store::connect(&url).await.unwrap();
+
+        assert_eq!(
+            store.default_headers_settings().await.unwrap(),
+            DefaultHeadersSettings::default()
+        );
+
+        let invalid = store
+            .set_default_headers_settings(DefaultHeadersSettings {
+                enabled: true,
+                headers: BTreeMap::from([("bad header".into(), "1".into())]),
+            })
+            .await;
+        assert!(invalid.is_err());
+
+        let saved = store
+            .set_default_headers_settings(DefaultHeadersSettings {
+                enabled: true,
+                headers: BTreeMap::from([
+                    (" User-Agent ".into(), "Cursor/3.0".into()),
+                    ("X-Custom".into(), "demo".into()),
+                ]),
+            })
+            .await
+            .unwrap();
+        assert_eq!(saved.headers.get("User-Agent").unwrap(), "Cursor/3.0");
+        assert_eq!(saved.headers.get("X-Custom").unwrap(), "demo");
+        assert_eq!(store.default_headers_settings().await.unwrap(), saved);
     }
 }

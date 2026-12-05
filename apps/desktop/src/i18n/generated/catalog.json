@@ -18,9 +18,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 446,
-          "column": 25
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 460,
+          "column": 27
         }
       ]
     },
@@ -31,7 +31,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 289,
+          "line": 291,
           "column": 31
         }
       ]
@@ -56,8 +56,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 44,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 45,
           "column": 87
         }
       ]
@@ -69,7 +69,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 33,
+          "line": 55,
           "column": 37
         }
       ]
@@ -81,7 +81,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 116,
+          "line": 117,
           "column": 24
         },
         {
@@ -91,7 +91,7 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 102,
+          "line": 117,
           "column": 36
         }
       ]
@@ -103,8 +103,22 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 309,
+          "line": 311,
           "column": 26
+        }
+      ]
+    },
+    "0208b9a6061d68fc": {
+      "source": "{count} 个账号",
+      "kind": "template",
+      "placeholders": [
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/providers/accounts/AccountPoolSection.tsx",
+          "line": 170,
+          "column": 18
         }
       ]
     },
@@ -116,19 +130,9 @@
       ],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 589,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 607,
           "column": 28
-        },
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 652,
-          "column": 28
-        },
-        {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 618,
-          "column": 39
         }
       ]
     },
@@ -139,7 +143,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 320,
+          "line": 322,
           "column": 45
         }
       ]
@@ -181,9 +185,9 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 746,
-          "column": 16
+          "file": "features/providers/accounts/AccountPoolSection.tsx",
+          "line": 243,
+          "column": 18
         }
       ]
     },
@@ -194,7 +198,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 197,
+          "line": 198,
           "column": 19
         }
       ]
@@ -205,14 +209,38 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 535,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 550,
           "column": 55
         },
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 672,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 719,
           "column": 20
+        }
+      ]
+    },
+    "03724f29395267e8": {
+      "source": "输入最大并发数，如 4",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/accounts/ConcurrencyMenu.tsx",
+          "line": 65,
+          "column": 24
+        }
+      ]
+    },
+    "03e8cb08cf41d384": {
+      "source": "内置预设（自动适配本机系统、架构与运行时版本，选用后可自由修改）",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/DefaultHeadersSettingsCard.tsx",
+          "line": 134,
+          "column": 18
         }
       ]
     },
@@ -222,9 +250,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 163,
-          "column": 30
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 167,
+          "column": 32
         }
       ]
     },
@@ -262,9 +290,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 486,
-          "column": 19
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 503,
+          "column": 21
         }
       ]
     },
@@ -275,7 +303,7 @@
       "refs": [
         {
           "file": "features/settings/CommitSettingsCard.tsx",
-          "line": 157,
+          "line": 162,
           "column": 10
         },
         {
@@ -290,13 +318,27 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 210,
+          "line": 211,
           "column": 55
         },
         {
           "file": "features/settings/TabSettingsCard.tsx",
           "line": 40,
           "column": 98
+        }
+      ]
+    },
+    "051b5dcb7568b60e": {
+      "source": "未开启时保持原样；开启后会对未单独配置同名自定义请求头的供应商与插件生效，支持 {token} 等运行时动态占位符。",
+      "kind": "template",
+      "placeholders": [
+        "token"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/DefaultHeadersSettingsCard.tsx",
+          "line": 117,
+          "column": 24
         }
       ]
     },
@@ -307,7 +349,7 @@
       "refs": [
         {
           "file": "features/settings/CommitSettingsCard.tsx",
-          "line": 204,
+          "line": 214,
           "column": 23
         }
       ]
@@ -319,7 +361,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 86,
+          "line": 111,
           "column": 44
         }
       ]
@@ -333,8 +375,8 @@
       ],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 467,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 482,
           "column": 17
         }
       ]
@@ -346,7 +388,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 153,
+          "line": 157,
           "column": 48
         }
       ]
@@ -369,9 +411,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 931,
-          "column": 16
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 941,
+          "column": 18
         }
       ]
     },
@@ -395,9 +437,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 688,
-          "column": 21
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 664,
+          "column": 14
         }
       ]
     },
@@ -415,6 +457,18 @@
           "file": "features/storage/StoragePage.tsx",
           "line": 437,
           "column": 18
+        }
+      ]
+    },
+    "06921f0aa0162f8b": {
+      "source": "每 12 小时",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 749,
+          "column": 38
         }
       ]
     },
@@ -446,8 +500,20 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 639,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 543,
+          "column": 23
+        }
+      ]
+    },
+    "06ed274a4bc83aca": {
+      "source": "默认请求头必须是有效 JSON",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/DefaultHeadersSettingsCard.tsx",
+          "line": 46,
           "column": 23
         }
       ]
@@ -503,14 +569,14 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 1027,
-          "column": 73
-        },
-        {
           "file": "features/models/ProviderConnectionPanel.tsx",
           "line": 215,
           "column": 26
+        },
+        {
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 1011,
+          "column": 73
         }
       ]
     },
@@ -552,9 +618,9 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 569,
-          "column": 14
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 492,
+          "column": 18
         }
       ]
     },
@@ -564,8 +630,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 268,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 266,
           "column": 19
         }
       ]
@@ -589,7 +655,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 172,
+          "line": 174,
           "column": 50
         }
       ]
@@ -600,8 +666,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 1034,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 1018,
           "column": 21
         }
       ]
@@ -642,6 +708,36 @@
         }
       ]
     },
+    "09ef5066f684cbff": {
+      "source": "已启用 {enabled} / {total} 模型",
+      "kind": "template",
+      "placeholders": [
+        "enabled",
+        "total"
+      ],
+      "refs": [
+        {
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 678,
+          "column": 26
+        }
+      ]
+    },
+    "09f455d73ef5df01": {
+      "source": "已启用 {enabled} / {total}",
+      "kind": "template",
+      "placeholders": [
+        "enabled",
+        "total"
+      ],
+      "refs": [
+        {
+          "file": "features/providers/models/ModelChipSelector.tsx",
+          "line": 91,
+          "column": 14
+        }
+      ]
+    },
     "0a26bc16085c8bbd": {
       "source": "置顶对话不受此限制。",
       "kind": "text",
@@ -661,7 +757,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 172,
+          "line": 187,
           "column": 38
         }
       ]
@@ -673,12 +769,12 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 85,
+          "line": 110,
           "column": 35
         },
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 175,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 174,
           "column": 38
         }
       ]
@@ -699,20 +795,15 @@
         }
       ]
     },
-    "0bbb2c0ce279d6d5": {
-      "source": "尚未同步模型",
+    "0bb5cf70116aab1c": {
+      "source": "正在检测本机环境…",
       "kind": "text",
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 618,
-          "column": 93
-        },
-        {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 680,
-          "column": 72
+          "file": "features/settings/DefaultHeadersSettingsCard.tsx",
+          "line": 153,
+          "column": 57
         }
       ]
     },
@@ -728,7 +819,7 @@
         },
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 144,
+          "line": 146,
           "column": 21
         }
       ]
@@ -740,22 +831,22 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 91,
-          "column": 61
+          "line": 95,
+          "column": 68
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 108,
-          "column": 42
+          "line": 112,
+          "column": 49
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 80,
+          "line": 100,
           "column": 101
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 93,
+          "line": 113,
           "column": 87
         }
       ]
@@ -789,7 +880,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 247,
+          "line": 249,
           "column": 105
         }
       ]
@@ -800,9 +891,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 918,
-          "column": 11
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 928,
+          "column": 13
         }
       ]
     },
@@ -812,9 +903,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 231,
-          "column": 68
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 239,
+          "column": 70
         }
       ]
     },
@@ -837,12 +928,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 106,
+          "line": 110,
           "column": 6
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 91,
+          "line": 111,
           "column": 37
         }
       ]
@@ -895,7 +986,7 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 103,
+          "line": 118,
           "column": 36
         }
       ]
@@ -907,13 +998,13 @@
       "refs": [
         {
           "file": "features/calls/CallDetailsPage.tsx",
-          "line": 31,
+          "line": 45,
           "column": 28
         },
         {
           "file": "features/calls/CallDetailsPage.tsx",
-          "line": 35,
-          "column": 42
+          "line": 53,
+          "column": 46
         }
       ]
     },
@@ -969,8 +1060,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 701,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 695,
           "column": 18
         }
       ]
@@ -982,7 +1073,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 302,
+          "line": 304,
           "column": 33
         }
       ]
@@ -1023,6 +1114,23 @@
         }
       ]
     },
+    "1056c3bab0e7cf49": {
+      "source": "扩展管理",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 354,
+          "column": 16
+        },
+        {
+          "file": "shell/AppLayout.tsx",
+          "line": 110,
+          "column": 36
+        }
+      ]
+    },
     "105a9082c346f958": {
       "source": "测试中…",
       "kind": "text",
@@ -1046,8 +1154,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 616,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 605,
           "column": 14
         }
       ]
@@ -1082,8 +1190,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 726,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 720,
           "column": 18
         }
       ]
@@ -1142,14 +1250,14 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 1032,
-          "column": 36
-        },
-        {
           "file": "features/models/ProviderConnectionPanel.tsx",
           "line": 198,
           "column": 24
+        },
+        {
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 1016,
+          "column": 36
         }
       ]
     },
@@ -1239,9 +1347,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 935,
-          "column": 25
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 945,
+          "column": 27
         }
       ]
     },
@@ -1251,8 +1359,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 385,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 400,
           "column": 15
         }
       ]
@@ -1264,7 +1372,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 43,
+          "line": 67,
           "column": 20
         }
       ]
@@ -1275,8 +1383,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 178,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 177,
           "column": 48
         }
       ]
@@ -1304,9 +1412,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 482,
-          "column": 15
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 499,
+          "column": 17
         }
       ]
     },
@@ -1366,9 +1474,21 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 410,
-          "column": 16
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 391,
+          "column": 18
+        }
+      ]
+    },
+    "184a6f55561a12e6": {
+      "source": "收起模型列表",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/models/ModelChipSelector.tsx",
+          "line": 212,
+          "column": 21
         }
       ]
     },
@@ -1379,7 +1499,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 299,
+          "line": 301,
           "column": 40
         }
       ]
@@ -1391,7 +1511,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 165,
+          "line": 167,
           "column": 219
         }
       ]
@@ -1402,9 +1522,21 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 186,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 185,
           "column": 28
+        }
+      ]
+    },
+    "195f0f04971f01b6": {
+      "source": "执行中…",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/accounts/AccountCard.tsx",
+          "line": 97,
+          "column": 48
         }
       ]
     },
@@ -1414,38 +1546,38 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 239,
-          "column": 66
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 251,
+          "column": 64
         },
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 224,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 223,
           "column": 40
         },
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 290,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 288,
           "column": 43
         },
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 362,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 360,
           "column": 43
         },
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 406,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 395,
           "column": 43
         },
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 481,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 470,
           "column": 47
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 235,
+          "line": 236,
           "column": 19
         }
       ]
@@ -1457,12 +1589,12 @@
       "refs": [
         {
           "file": "features/settings/CommitSettingsCard.tsx",
-          "line": 154,
+          "line": 159,
           "column": 10
         },
         {
           "file": "features/settings/CommitSettingsCard.tsx",
-          "line": 186,
+          "line": 196,
           "column": 16
         }
       ]
@@ -1490,8 +1622,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 610,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 599,
           "column": 14
         }
       ]
@@ -1505,14 +1637,14 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 478,
-          "column": 23
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 204,
+          "column": 15
         },
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 197,
-          "column": 18
+          "file": "features/providers/accounts/AccountPoolSection.tsx",
+          "line": 140,
+          "column": 17
         }
       ]
     },
@@ -1522,9 +1654,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 439,
-          "column": 15
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 452,
+          "column": 19
         }
       ]
     },
@@ -1595,22 +1727,22 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 278,
+          "line": 280,
           "column": 30
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 98,
+          "line": 99,
           "column": 42
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 215,
+          "line": 216,
           "column": 24
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 240,
+          "line": 241,
           "column": 60
         }
       ]
@@ -1634,7 +1766,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 309,
+          "line": 311,
           "column": 40
         }
       ]
@@ -1647,8 +1779,8 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 638,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 542,
           "column": 16
         }
       ]
@@ -1659,9 +1791,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 828,
-          "column": 14
+          "file": "features/providers/accounts/ResourceActionModal.tsx",
+          "line": 112,
+          "column": 18
         }
       ]
     },
@@ -1671,9 +1803,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 472,
-          "column": 14
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 488,
+          "column": 16
         }
       ]
     },
@@ -1684,7 +1816,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 120,
+          "line": 121,
           "column": 110
         }
       ]
@@ -1722,7 +1854,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 250,
+          "line": 252,
           "column": 241
         }
       ]
@@ -1784,8 +1916,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 232,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 231,
           "column": 20
         }
       ]
@@ -1796,9 +1928,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 923,
-          "column": 14
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 933,
+          "column": 16
         }
       ]
     },
@@ -1832,8 +1964,8 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 152,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 151,
           "column": 14
         }
       ]
@@ -1845,7 +1977,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 232,
+          "line": 234,
           "column": 25
         }
       ]
@@ -1857,8 +1989,13 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 266,
+          "line": 268,
           "column": 45
+        },
+        {
+          "file": "features/settings/SettingsPage.tsx",
+          "line": 287,
+          "column": 34
         }
       ]
     },
@@ -1868,9 +2005,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 802,
-          "column": 50
+          "file": "features/providers/accounts/ResourceActionModal.tsx",
+          "line": 58,
+          "column": 52
         },
         {
           "file": "routes/index.tsx",
@@ -1898,7 +2035,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 244,
+          "line": 246,
           "column": 34
         }
       ]
@@ -1910,7 +2047,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 162,
+          "line": 163,
           "column": 15
         }
       ]
@@ -1922,8 +2059,20 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 209,
+          "line": 210,
           "column": 19
+        }
+      ]
+    },
+    "22f8c11c7a3951c6": {
+      "source": "并发数（1–1000）",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/accounts/ConcurrencyMenu.tsx",
+          "line": 59,
+          "column": 25
         }
       ]
     },
@@ -1936,6 +2085,20 @@
           "file": "features/models/CursorGates.tsx",
           "line": 53,
           "column": 12
+        }
+      ]
+    },
+    "2346e2f74260332d": {
+      "source": "填写 JSON 键值对，例如 {example}；供应商中单独配置的同名自定义请求头优先级更高，鉴权与 Content-Type 由各协议自动保护。",
+      "kind": "template",
+      "placeholders": [
+        "example"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/DefaultHeadersSettingsCard.tsx",
+          "line": 169,
+          "column": 16
         }
       ]
     },
@@ -1960,12 +2123,12 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 128,
+          "line": 129,
           "column": 17
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 163,
+          "line": 164,
           "column": 27
         }
       ]
@@ -1978,9 +2141,9 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 672,
-          "column": 122
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 638,
+          "column": 19
         }
       ]
     },
@@ -1990,8 +2153,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 240,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 239,
           "column": 18
         }
       ]
@@ -2016,9 +2179,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 227,
-          "column": 39
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 235,
+          "column": 41
         }
       ]
     },
@@ -2029,7 +2192,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 280,
+          "line": 282,
           "column": 29
         }
       ]
@@ -2057,8 +2220,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 105,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 123,
           "column": 7
         }
       ]
@@ -2070,7 +2233,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 288,
+          "line": 290,
           "column": 29
         }
       ]
@@ -2082,7 +2245,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 290,
+          "line": 292,
           "column": 33
         }
       ]
@@ -2095,9 +2258,9 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 319,
-          "column": 44
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 329,
+          "column": 48
         }
       ]
     },
@@ -2108,7 +2271,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 198,
+          "line": 200,
           "column": 37
         }
       ]
@@ -2119,14 +2282,14 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 238,
-          "column": 20
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 250,
+          "column": 18
         },
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 319,
-          "column": 30
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 329,
+          "column": 34
         }
       ]
     },
@@ -2137,12 +2300,12 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 87,
+          "line": 112,
           "column": 40
         },
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 250,
+          "line": 252,
           "column": 279
         }
       ]
@@ -2156,9 +2319,9 @@
       ],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 948,
-          "column": 11
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 959,
+          "column": 12
         }
       ]
     },
@@ -2170,8 +2333,8 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 450,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 439,
           "column": 20
         }
       ]
@@ -2182,8 +2345,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 108,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 126,
           "column": 27
         }
       ]
@@ -2219,7 +2382,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 166,
+          "line": 181,
           "column": 56
         }
       ]
@@ -2267,6 +2430,18 @@
         }
       ]
     },
+    "2b11c99bfed14baa": {
+      "source": "首选",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/accounts/AccountCard.tsx",
+          "line": 88,
+          "column": 28
+        }
+      ]
+    },
     "2b6c15077ad5a342": {
       "source": "派生缓存（Semble / 网页 / 广告）",
       "kind": "text",
@@ -2286,7 +2461,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 308,
+          "line": 310,
           "column": 39
         }
       ]
@@ -2328,9 +2503,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 485,
-          "column": 19
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 502,
+          "column": 21
         }
       ]
     },
@@ -2340,39 +2515,44 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 624,
+          "column": 72
+        },
+        {
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
           "line": 126,
           "column": 105
         },
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 688,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 735,
           "column": 82
         },
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 897,
-          "column": 20
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 907,
+          "column": 22
         },
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 943,
-          "column": 20
-        },
-        {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 664,
-          "column": 70
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 953,
+          "column": 22
         },
         {
           "file": "features/settings/CommitSettingsCard.tsx",
-          "line": 146,
+          "line": 151,
           "column": 78
         },
         {
           "file": "features/settings/CommitSettingsCard.tsx",
-          "line": 193,
+          "line": 203,
           "column": 21
+        },
+        {
+          "file": "features/settings/DefaultHeadersSettingsCard.tsx",
+          "line": 177,
+          "column": 20
         },
         {
           "file": "features/settings/PricingSettingsCard.tsx",
@@ -2386,7 +2566,7 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 206,
+          "line": 207,
           "column": 83
         },
         {
@@ -2411,7 +2591,7 @@
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 167,
+          "line": 182,
           "column": 20
         },
         {
@@ -2432,9 +2612,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 896,
-          "column": 14
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 906,
+          "column": 16
         }
       ]
     },
@@ -2487,8 +2667,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 604,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 593,
           "column": 14
         }
       ]
@@ -2499,13 +2679,13 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 467,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 456,
           "column": 21
         },
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 534,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 523,
           "column": 14
         }
       ]
@@ -2517,7 +2697,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 230,
+          "line": 232,
           "column": 130
         }
       ]
@@ -2541,13 +2721,25 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 108,
+          "line": 112,
           "column": 6
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 93,
+          "line": 113,
           "column": 32
+        }
+      ]
+    },
+    "2f06d397dc7bbf3b": {
+      "source": "设为首选",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/accounts/AccountCard.tsx",
+          "line": 88,
+          "column": 38
         }
       ]
     },
@@ -2559,8 +2751,8 @@
       ],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 1044,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 1028,
           "column": 21
         }
       ]
@@ -2572,7 +2764,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 182,
+          "line": 183,
           "column": 15
         }
       ]
@@ -2596,7 +2788,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 87,
+          "line": 91,
           "column": 6
         }
       ]
@@ -2607,14 +2799,14 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 944,
-          "column": 21
+          "file": "features/providers/accounts/AccountCard.tsx",
+          "line": 106,
+          "column": 14
         },
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 779,
-          "column": 68
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 954,
+          "column": 23
         },
         {
           "file": "features/storage/StoragePage.tsx",
@@ -2629,8 +2821,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 681,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 728,
           "column": 49
         }
       ]
@@ -2642,7 +2834,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 301,
+          "line": 303,
           "column": 45
         }
       ]
@@ -2653,9 +2845,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 850,
-          "column": 28
+          "file": "features/providers/accounts/ResourceActionModal.tsx",
+          "line": 139,
+          "column": 14
         }
       ]
     },
@@ -2665,9 +2857,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 864,
-          "column": 81
+          "file": "features/providers/accounts/AccountCard.tsx",
+          "line": 127,
+          "column": 10
         }
       ]
     },
@@ -2677,14 +2869,14 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 714,
-          "column": 23
+          "file": "features/providers/accounts/AccountPoolSection.tsx",
+          "line": 177,
+          "column": 29
         },
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 715,
-          "column": 24
+          "file": "features/providers/accounts/AccountPoolSection.tsx",
+          "line": 178,
+          "column": 30
         }
       ]
     },
@@ -2694,23 +2886,23 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 616,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 529,
           "column": 19
         },
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 375,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 373,
           "column": 31
         },
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 489,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 478,
           "column": 59
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 225,
+          "line": 226,
           "column": 24
         }
       ]
@@ -2733,14 +2925,19 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 109,
-          "column": 18
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 110,
+          "column": 15
         },
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 494,
-          "column": 64
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 332,
+          "column": 19
+        },
+        {
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 383,
+          "column": 17
         }
       ]
     },
@@ -2774,8 +2971,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 172,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 171,
           "column": 24
         }
       ]
@@ -2798,9 +2995,21 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 212,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 224,
           "column": 15
+        }
+      ]
+    },
+    "3512202bd9ff9b9d": {
+      "source": "安装插件后会显示在这里，并自动出现在 Cursor 供应商列表中。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 392,
+          "column": 16
         }
       ]
     },
@@ -2811,7 +3020,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 298,
+          "line": 300,
           "column": 39
         }
       ]
@@ -2835,7 +3044,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 168,
+          "line": 183,
           "column": 21
         },
         {
@@ -2869,7 +3078,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 50,
+          "line": 74,
           "column": 18
         }
       ]
@@ -2896,7 +3105,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 291,
+          "line": 293,
           "column": 31
         }
       ]
@@ -2908,7 +3117,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 127,
+          "line": 129,
           "column": 21
         }
       ]
@@ -2931,14 +3140,26 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 622,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 535,
           "column": 32
         },
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 412,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 401,
           "column": 42
+        }
+      ]
+    },
+    "38969d1bab5c20b4": {
+      "source": "即将重置",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/accounts/QuotaMetrics.tsx",
+          "line": 86,
+          "column": 27
         }
       ]
     },
@@ -2949,7 +3170,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 293,
+          "line": 295,
           "column": 24
         }
       ]
@@ -2961,8 +3182,20 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 117,
+          "line": 121,
           "column": 32
+        }
+      ]
+    },
+    "39b97eab818e2517": {
+      "source": "Cursor 自动更新已开启，是否重启 Cursor？",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorAutoUpdateRow.tsx",
+          "line": 87,
+          "column": 15
         }
       ]
     },
@@ -2989,7 +3222,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 120,
+          "line": 121,
           "column": 47
         }
       ]
@@ -3001,7 +3234,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 147,
+          "line": 149,
           "column": 48
         }
       ]
@@ -3039,9 +3272,9 @@
           "column": 16
         },
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 659,
-          "column": 106
+          "file": "features/providers/models/ModelChipSelector.tsx",
+          "line": 162,
+          "column": 20
         },
         {
           "file": "ui/ModelSelect.tsx",
@@ -3056,9 +3289,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 244,
-          "column": 30
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 248,
+          "column": 32
         }
       ]
     },
@@ -3086,8 +3319,20 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 111,
+          "line": 112,
           "column": 45
+        }
+      ]
+    },
+    "3bfb396d2b529e4f": {
+      "source": "默认请求头的值必须都是字符串",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/DefaultHeadersSettingsCard.tsx",
+          "line": 54,
+          "column": 25
         }
       ]
     },
@@ -3111,8 +3356,8 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 150,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 163,
           "column": 15
         }
       ]
@@ -3172,7 +3417,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 257,
+          "line": 258,
           "column": 41
         }
       ]
@@ -3210,13 +3455,25 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 258,
+          "line": 260,
           "column": 27
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 264,
+          "line": 266,
           "column": 28
+        }
+      ]
+    },
+    "3d771dbbde173b5e": {
+      "source": "从文件导入…",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/accounts/AccountPoolSection.tsx",
+          "line": 263,
+          "column": 43
         }
       ]
     },
@@ -3228,8 +3485,8 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 166,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 165,
           "column": 14
         }
       ]
@@ -3243,8 +3500,8 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 171,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 184,
           "column": 15
         }
       ]
@@ -3267,9 +3524,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 930,
-          "column": 18
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 940,
+          "column": 20
         }
       ]
     },
@@ -3292,7 +3549,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 300,
+          "line": 302,
           "column": 38
         }
       ]
@@ -3303,8 +3560,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 622,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 707,
           "column": 48
         }
       ]
@@ -3315,9 +3572,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 742,
-          "column": 41
+          "file": "features/providers/models/ModelChipSelector.tsx",
+          "line": 110,
+          "column": 29
         }
       ]
     },
@@ -3327,33 +3584,33 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 924,
-          "column": 20
-        },
-        {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 664,
-          "column": 80
-        },
-        {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 425,
-          "column": 21
-        },
-        {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 799,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 624,
           "column": 82
         },
         {
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 414,
+          "column": 21
+        },
+        {
+          "file": "features/providers/accounts/ResourceActionModal.tsx",
+          "line": 49,
+          "column": 22
+        },
+        {
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 934,
+          "column": 22
+        },
+        {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 230,
+          "line": 232,
           "column": 87
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 258,
+          "line": 259,
           "column": 38
         }
       ]
@@ -3364,9 +3621,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 394,
-          "column": 68
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 591,
+          "column": 19
         }
       ]
     },
@@ -3415,7 +3672,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 326,
+          "line": 328,
           "column": 21
         }
       ]
@@ -3427,8 +3684,8 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 285,
-          "column": 52
+          "line": 287,
+          "column": 82
         }
       ]
     },
@@ -3440,9 +3697,38 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 159,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 158,
           "column": 14
+        }
+      ]
+    },
+    "414b0bb4233e6604": {
+      "source": "检测到 Cursor 正在运行，立即重启 Cursor 可使新的自动更新配置马上生效；你也可以稍后手动重启。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorAutoUpdateRow.tsx",
+          "line": 97,
+          "column": 13
+        }
+      ]
+    },
+    "41b10edcf52a35f6": {
+      "source": "并发 不限制",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/accounts/ConcurrencyMenu.tsx",
+          "line": 74,
+          "column": 35
+        },
+        {
+          "file": "features/providers/accounts/ConcurrencyMenu.tsx",
+          "line": 77,
+          "column": 10
         }
       ]
     },
@@ -3464,14 +3750,14 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 712,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 759,
           "column": 18
         },
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 942,
-          "column": 14
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 952,
+          "column": 16
         }
       ]
     },
@@ -3504,12 +3790,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 119,
+          "line": 123,
           "column": 39
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 127,
+          "line": 131,
           "column": 94
         }
       ]
@@ -3532,8 +3818,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 248,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 247,
           "column": 17
         }
       ]
@@ -3569,8 +3855,35 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 166,
+          "line": 181,
           "column": 41
+        }
+      ]
+    },
+    "445fd5df36ee5729": {
+      "source": "配置供应商",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 517,
+          "column": 20
+        },
+        {
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 379,
+          "column": 34
+        },
+        {
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 388,
+          "column": 30
+        },
+        {
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 488,
+          "column": 20
         }
       ]
     },
@@ -3580,18 +3893,18 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 290,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 288,
           "column": 55
         },
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 406,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 395,
           "column": 55
         },
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 506,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 495,
           "column": 20
         }
       ]
@@ -3616,8 +3929,8 @@
       ],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 480,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 495,
           "column": 27
         }
       ]
@@ -3629,8 +3942,20 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 63,
+          "line": 78,
           "column": 9
+        }
+      ]
+    },
+    "46e152919d0015f7": {
+      "source": "仅手动",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 746,
+          "column": 41
         }
       ]
     },
@@ -3660,6 +3985,18 @@
         }
       ]
     },
+    "476e06f788924fd0": {
+      "source": "导出账号",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/accounts/AccountPoolSection.tsx",
+          "line": 277,
+          "column": 41
+        }
+      ]
+    },
     "4791868cb0a4be4d": {
       "source": "输出价格",
       "kind": "text",
@@ -3679,7 +4016,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 185,
+          "line": 186,
           "column": 19
         }
       ]
@@ -3702,9 +4039,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 487,
-          "column": 17
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 504,
+          "column": 19
         }
       ]
     },
@@ -3743,8 +4080,8 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 528,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 517,
           "column": 14
         }
       ]
@@ -3756,7 +4093,7 @@
       "refs": [
         {
           "file": "features/settings/CommitSettingsCard.tsx",
-          "line": 143,
+          "line": 145,
           "column": 8
         },
         {
@@ -3780,6 +4117,18 @@
           "file": "shell/ConnectionGate.tsx",
           "line": 71,
           "column": 14
+        }
+      ]
+    },
+    "4959457023bc71ba": {
+      "source": "控制后台自动检查插件更新的频率；选择「仅手动」后仅在点击检查更新或浏览插件市场时拉取插件源。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 740,
+          "column": 17
         }
       ]
     },
@@ -3828,14 +4177,14 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 820,
-          "column": 34
-        },
-        {
           "file": "features/models/ProviderModelsPanel.tsx",
           "line": 269,
           "column": 31
+        },
+        {
+          "file": "features/providers/models/ModelChipSelector.tsx",
+          "line": 237,
+          "column": 36
         }
       ]
     },
@@ -3858,7 +4207,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 303,
+          "line": 305,
           "column": 37
         }
       ]
@@ -3869,9 +4218,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 663,
-          "column": 12
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 623,
+          "column": 14
         }
       ]
     },
@@ -3881,9 +4230,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 394,
-          "column": 46
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 589,
+          "column": 17
         }
       ]
     },
@@ -3894,7 +4243,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 317,
+          "line": 319,
           "column": 39
         }
       ]
@@ -3920,6 +4269,11 @@
           "file": "features/models/ProviderModelsPanel.tsx",
           "line": 198,
           "column": 21
+        },
+        {
+          "file": "features/providers/models/ModelChipSelector.tsx",
+          "line": 204,
+          "column": 44
         }
       ]
     },
@@ -3930,7 +4284,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 232,
+          "line": 234,
           "column": 42
         }
       ]
@@ -3941,8 +4295,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 319,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 334,
           "column": 29
         }
       ]
@@ -3965,14 +4319,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 847,
-          "column": 30
-        },
-        {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 866,
-          "column": 42
+          "file": "features/providers/accounts/ResourceActionModal.tsx",
+          "line": 134,
+          "column": 14
         }
       ]
     },
@@ -3982,9 +4331,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 910,
-          "column": 70
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 920,
+          "column": 72
         }
       ]
     },
@@ -3995,7 +4344,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 322,
+          "line": 324,
           "column": 34
         }
       ]
@@ -4020,9 +4369,9 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 306,
-          "column": 17
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 316,
+          "column": 21
         }
       ]
     },
@@ -4086,9 +4435,21 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 231,
-          "column": 38
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 239,
+          "column": 40
+        }
+      ]
+    },
+    "5009c59ecb45329a": {
+      "source": "其他…",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/accounts/ConcurrencyMenu.tsx",
+          "line": 115,
+          "column": 78
         }
       ]
     },
@@ -4101,6 +4462,23 @@
           "file": "shell/OnboardingModal.tsx",
           "line": 198,
           "column": 18
+        }
+      ]
+    },
+    "514fb6c385aaa1aa": {
+      "source": "默认请求头",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/DefaultHeadersSettingsCard.tsx",
+          "line": 113,
+          "column": 24
+        },
+        {
+          "file": "features/settings/DefaultHeadersSettingsCard.tsx",
+          "line": 159,
+          "column": 26
         }
       ]
     },
@@ -4136,9 +4514,21 @@
       ],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 502,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 517,
           "column": 13
+        }
+      ]
+    },
+    "51eb5aef0ede8244": {
+      "source": "当前允许自动更新。开启表示允许 Cursor 自动更新，关闭表示禁止自动更新（独立于代理接管）。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorAutoUpdateRow.tsx",
+          "line": 58,
+          "column": 9
         }
       ]
     },
@@ -4172,13 +4562,13 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 113,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 131,
           "column": 27
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 132,
+          "line": 147,
           "column": 55
         }
       ]
@@ -4189,8 +4579,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 421,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 436,
           "column": 55
         }
       ]
@@ -4202,7 +4592,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 321,
+          "line": 323,
           "column": 43
         }
       ]
@@ -4226,7 +4616,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 204,
+          "line": 205,
           "column": 28
         }
       ]
@@ -4289,7 +4679,21 @@
       "refs": [
         {
           "file": "features/settings/CommitSettingsCard.tsx",
-          "line": 164,
+          "line": 169,
+          "column": 26
+        }
+      ]
+    },
+    "5554dad6c7b7dae8": {
+      "source": "{count} 小时后重置",
+      "kind": "template",
+      "placeholders": [
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/providers/accounts/QuotaMetrics.tsx",
+          "line": 90,
           "column": 26
         }
       ]
@@ -4312,9 +4716,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 878,
-          "column": 55
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 887,
+          "column": 59
         }
       ]
     },
@@ -4353,8 +4757,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 612,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 601,
           "column": 14
         }
       ]
@@ -4415,7 +4819,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 237,
+          "line": 238,
           "column": 21
         }
       ]
@@ -4426,9 +4830,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 830,
-          "column": 21
+          "file": "features/providers/accounts/ResourceActionModal.tsx",
+          "line": 114,
+          "column": 25
         }
       ]
     },
@@ -4453,7 +4857,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 100,
+          "line": 115,
           "column": 14
         }
       ]
@@ -4465,7 +4869,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 315,
+          "line": 317,
           "column": 36
         }
       ]
@@ -4477,7 +4881,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 312,
+          "line": 314,
           "column": 46
         }
       ]
@@ -4500,8 +4904,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 656,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 615,
           "column": 7
         }
       ]
@@ -4525,7 +4929,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 296,
+          "line": 298,
           "column": 38
         }
       ]
@@ -4561,7 +4965,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 277,
+          "line": 279,
           "column": 32
         }
       ]
@@ -4573,7 +4977,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 85,
+          "line": 86,
           "column": 40
         }
       ]
@@ -4585,7 +4989,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 172,
+          "line": 187,
           "column": 59
         }
       ]
@@ -4596,8 +5000,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 139,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 138,
           "column": 36
         }
       ]
@@ -4616,18 +5020,6 @@
         }
       ]
     },
-    "6003d3246f0fca2b": {
-      "source": "模型管理",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 624,
-          "column": 102
-        }
-      ]
-    },
     "6057b8afdf818ef8": {
       "source": "新版本 {version} 已下载，可重启安装",
       "kind": "template",
@@ -4637,17 +5029,17 @@
       "refs": [
         {
           "file": "App.tsx",
-          "line": 58,
+          "line": 62,
           "column": 15
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 126,
+          "line": 127,
           "column": 17
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 161,
+          "line": 162,
           "column": 25
         }
       ]
@@ -4693,7 +5085,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 143,
+          "line": 145,
           "column": 22
         }
       ]
@@ -4717,7 +5109,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 172,
+          "line": 174,
           "column": 114
         }
       ]
@@ -4729,7 +5121,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 305,
+          "line": 307,
           "column": 47
         }
       ]
@@ -4755,7 +5147,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 114,
+          "line": 118,
           "column": 29
         }
       ]
@@ -4780,13 +5172,13 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 521,
-          "column": 32
+          "file": "features/providers/accounts/AccountPoolSection.tsx",
+          "line": 277,
+          "column": 28
         },
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 165,
+          "line": 167,
           "column": 206
         },
         {
@@ -4804,8 +5196,8 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 374,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 372,
           "column": 31
         }
       ]
@@ -4816,8 +5208,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 716,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 710,
           "column": 20
         }
       ]
@@ -4829,12 +5221,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 92,
+          "line": 96,
           "column": 6
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 32,
+          "line": 41,
           "column": 15
         },
         {
@@ -4852,13 +5244,13 @@
       ],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 607,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 631,
           "column": 30
         },
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 702,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 749,
           "column": 26
         }
       ]
@@ -4893,9 +5285,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 442,
-          "column": 30
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 455,
+          "column": 34
         }
       ]
     },
@@ -4918,22 +5310,20 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 67,
+          "line": 92,
           "column": 60
         }
       ]
     },
-    "6449a43900b609a4": {
-      "source": "{name} 模型管理",
-      "kind": "template",
-      "placeholders": [
-        "name"
-      ],
+    "649a0fc7237ed893": {
+      "source": "免费",
+      "kind": "text",
+      "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 652,
-          "column": 12
+          "file": "features/providers/models/ModelChipSelector.tsx",
+          "line": 193,
+          "column": 32
         }
       ]
     },
@@ -4963,7 +5353,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 106,
+          "line": 131,
           "column": 16
         }
       ]
@@ -4975,7 +5365,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 324,
+          "line": 326,
           "column": 38
         }
       ]
@@ -4999,12 +5389,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 107,
+          "line": 111,
           "column": 6
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 92,
+          "line": 112,
           "column": 34
         }
       ]
@@ -5029,8 +5419,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 468,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 457,
           "column": 21
         }
       ]
@@ -5042,8 +5432,20 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 279,
+          "line": 281,
           "column": 32
+        }
+      ]
+    },
+    "65feea2c2ba26ccb": {
+      "source": "不限制",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/accounts/ConcurrencyMenu.tsx",
+          "line": 103,
+          "column": 40
         }
       ]
     },
@@ -5066,8 +5468,20 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 164,
+          "line": 166,
           "column": 106
+        }
+      ]
+    },
+    "6751a53559db69b4": {
+      "source": "默认请求头必须是 JSON 对象",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/DefaultHeadersSettingsCard.tsx",
+          "line": 49,
+          "column": 23
         }
       ]
     },
@@ -5077,8 +5491,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 690,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 737,
           "column": 47
         }
       ]
@@ -5090,12 +5504,12 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 196,
+          "line": 197,
           "column": 20
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 202,
+          "line": 203,
           "column": 18
         }
       ]
@@ -5131,7 +5545,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 104,
+          "line": 119,
           "column": 37
         }
       ]
@@ -5157,18 +5571,6 @@
           "file": "features/home/overview/OverviewTimeRangeFilter.tsx",
           "line": 122,
           "column": 21
-        }
-      ]
-    },
-    "6aa8f49cc992dfd7": {
-      "source": "测试",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 820,
-          "column": 46
         }
       ]
     },
@@ -5220,7 +5622,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 313,
+          "line": 315,
           "column": 79
         }
       ]
@@ -5231,8 +5633,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 208,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 207,
           "column": 66
         }
       ]
@@ -5243,9 +5645,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 163,
-          "column": 17
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 167,
+          "column": 19
         }
       ]
     },
@@ -5255,8 +5657,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 681,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 675,
           "column": 15
         }
       ]
@@ -5303,8 +5705,8 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 348,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 346,
           "column": 29
         }
       ]
@@ -5318,7 +5720,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 282,
+          "line": 284,
           "column": 21
         }
       ]
@@ -5330,7 +5732,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 314,
+          "line": 316,
           "column": 39
         }
       ]
@@ -5341,8 +5743,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 720,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 767,
           "column": 47
         }
       ]
@@ -5353,13 +5755,13 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 154,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 167,
           "column": 15
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 124,
+          "line": 125,
           "column": 17
         }
       ]
@@ -5382,8 +5784,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 428,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 443,
           "column": 15
         }
       ]
@@ -5402,6 +5804,20 @@
           "file": "features/storage/StoragePage.tsx",
           "line": 299,
           "column": 20
+        }
+      ]
+    },
+    "6fa3894b0da1024a": {
+      "source": "沿用提供商（并发 {count}）",
+      "kind": "template",
+      "placeholders": [
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/providers/accounts/ConcurrencyMenu.tsx",
+          "line": 87,
+          "column": 7
         }
       ]
     },
@@ -5437,9 +5853,14 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 912,
-          "column": 67
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 922,
+          "column": 69
+        },
+        {
+          "file": "features/settings/CursorAutoUpdateRow.tsx",
+          "line": 91,
+          "column": 69
         }
       ]
     },
@@ -5461,8 +5882,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 44,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 45,
           "column": 76
         }
       ]
@@ -5474,7 +5895,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 173,
+          "line": 175,
           "column": 11
         }
       ]
@@ -5509,8 +5930,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 112,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 130,
           "column": 9
         }
       ]
@@ -5522,7 +5943,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 193,
+          "line": 194,
           "column": 24
         }
       ]
@@ -5547,13 +5968,13 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 601,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 590,
           "column": 11
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 156,
+          "line": 157,
           "column": 11
         }
       ]
@@ -5565,7 +5986,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 160,
+          "line": 162,
           "column": 22
         }
       ]
@@ -5577,7 +5998,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 293,
+          "line": 295,
           "column": 38
         }
       ]
@@ -5601,7 +6022,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 277,
+          "line": 279,
           "column": 26
         }
       ]
@@ -5613,7 +6034,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 311,
+          "line": 313,
           "column": 27
         }
       ]
@@ -5672,8 +6093,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 541,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 556,
           "column": 28
         }
       ]
@@ -5685,7 +6106,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 306,
+          "line": 308,
           "column": 35
         }
       ]
@@ -5720,9 +6141,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 687,
-          "column": 31
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 662,
+          "column": 14
         }
       ]
     },
@@ -5734,9 +6155,14 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 145,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 144,
           "column": 14
+        },
+        {
+          "file": "features/providers/models/ModelChipSelector.tsx",
+          "line": 130,
+          "column": 18
         }
       ]
     },
@@ -5758,14 +6184,14 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 1025,
-          "column": 67
-        },
-        {
           "file": "features/models/ProviderConnectionPanel.tsx",
           "line": 206,
           "column": 26
+        },
+        {
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 1009,
+          "column": 67
         }
       ]
     },
@@ -5776,7 +6202,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 67,
+          "line": 92,
           "column": 45
         }
       ]
@@ -5790,8 +6216,8 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 170,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 183,
           "column": 15
         }
       ]
@@ -5805,7 +6231,7 @@
       "refs": [
         {
           "file": "App.tsx",
-          "line": 59,
+          "line": 63,
           "column": 15
         }
       ]
@@ -5817,7 +6243,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 179,
+          "line": 180,
           "column": 83
         }
       ]
@@ -5828,18 +6254,18 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 719,
-          "column": 36
+          "file": "features/providers/accounts/AccountPoolSection.tsx",
+          "line": 183,
+          "column": 40
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 208,
+          "line": 209,
           "column": 20
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 214,
+          "line": 215,
           "column": 24
         }
       ]
@@ -5886,8 +6312,13 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/providers/accounts/AccountCard.tsx",
+          "line": 102,
+          "column": 29
+        },
+        {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 116,
+          "line": 117,
           "column": 122
         }
       ]
@@ -5898,14 +6329,26 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 328,
-          "column": 42
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 338,
+          "column": 46
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 243,
+          "line": 244,
           "column": 39
+        }
+      ]
+    },
+    "7ff143fe41828205": {
+      "source": "已开启 Cursor 自动更新",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorAutoUpdateRow.tsx",
+          "line": 37,
+          "column": 27
         }
       ]
     },
@@ -5928,23 +6371,22 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 116,
+          "line": 117,
           "column": 134
         }
       ]
     },
-    "802b0faf0ceb513e": {
-      "source": "{label} 剩余 {percent}%",
+    "80a252b41004e690": {
+      "source": "添加 {name}",
       "kind": "template",
       "placeholders": [
-        "label",
-        "percent"
+        "name"
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 771,
-          "column": 13
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 35,
+          "column": 18
         }
       ]
     },
@@ -5954,8 +6396,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 553,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 476,
           "column": 59
         }
       ]
@@ -5966,9 +6408,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 307,
-          "column": 17
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 317,
+          "column": 21
         }
       ]
     },
@@ -6007,23 +6449,23 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 330,
-          "column": 32
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 340,
+          "column": 36
         },
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 334,
-          "column": 25
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 344,
+          "column": 29
         },
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 252,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 251,
           "column": 16
         },
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 693,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 687,
           "column": 14
         }
       ]
@@ -6059,7 +6501,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 146,
+          "line": 148,
           "column": 76
         }
       ]
@@ -6070,9 +6512,33 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 387,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 577,
           "column": 25
+        }
+      ]
+    },
+    "8251808d78b63b4d": {
+      "source": "默认请求头已保存",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/DefaultHeadersSettingsCard.tsx",
+          "line": 104,
+          "column": 15
+        }
+      ]
+    },
+    "82b1a18fa10a915b": {
+      "source": "禁止更新",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorAutoUpdateRow.tsx",
+          "line": 71,
+          "column": 48
         }
       ]
     },
@@ -6083,7 +6549,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 228,
+          "line": 229,
           "column": 20
         }
       ]
@@ -6095,7 +6561,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 297,
+          "line": 299,
           "column": 35
         }
       ]
@@ -6109,8 +6575,8 @@
       ],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 500,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 515,
           "column": 11
         }
       ]
@@ -6122,7 +6588,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 307,
+          "line": 309,
           "column": 52
         }
       ]
@@ -6136,9 +6602,9 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 672,
-          "column": 20
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 634,
+          "column": 19
         }
       ]
     },
@@ -6149,12 +6615,12 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 172,
+          "line": 173,
           "column": 20
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 178,
+          "line": 179,
           "column": 18
         }
       ]
@@ -6165,13 +6631,13 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 705,
+          "file": "features/providers/accounts/AccountPoolSection.tsx",
+          "line": 77,
           "column": 29
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 218,
+          "line": 219,
           "column": 39
         }
       ]
@@ -6228,9 +6694,9 @@
           "column": 11
         },
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 925,
-          "column": 53
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 935,
+          "column": 55
         }
       ]
     },
@@ -6265,7 +6731,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 98,
+          "line": 99,
           "column": 25
         }
       ]
@@ -6288,9 +6754,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 626,
-          "column": 33
+          "file": "features/providers/models/ModelChipSelector.tsx",
+          "line": 115,
+          "column": 39
         }
       ]
     },
@@ -6301,18 +6767,28 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 78,
-          "column": 56
+          "line": 81,
+          "column": 63
+        },
+        {
+          "file": "features/calls/callSource.ts",
+          "line": 30,
+          "column": 12
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 14,
+          "line": 15,
           "column": 48
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 81,
+          "line": 101,
           "column": 101
+        },
+        {
+          "file": "shared/utils/modelOptions.tsx",
+          "line": 103,
+          "column": 16
         }
       ]
     },
@@ -6322,8 +6798,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 644,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 548,
           "column": 10
         }
       ]
@@ -6347,7 +6823,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 126,
+          "line": 128,
           "column": 22
         }
       ]
@@ -6370,9 +6846,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 684,
-          "column": 32
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 656,
+          "column": 14
         }
       ]
     },
@@ -6388,15 +6864,30 @@
         }
       ]
     },
+    "89fcd3e3caf58d39": {
+      "source": "{amount}{count} 天后过期",
+      "kind": "template",
+      "placeholders": [
+        "amount",
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/providers/accounts/QuotaMetrics.tsx",
+          "line": 108,
+          "column": 10
+        }
+      ]
+    },
     "8a8542f6964852dc": {
       "source": "下一页",
       "kind": "text",
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 747,
-          "column": 110
+          "file": "features/providers/accounts/AccountPoolSection.tsx",
+          "line": 245,
+          "column": 14
         },
         {
           "file": "ui/Pagination.tsx",
@@ -6410,6 +6901,23 @@
         }
       ]
     },
+    "8ad5d9fdbb587327": {
+      "source": "Cursor 自动更新",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorAutoUpdateRow.tsx",
+          "line": 65,
+          "column": 20
+        },
+        {
+          "file": "features/settings/CursorAutoUpdateRow.tsx",
+          "line": 77,
+          "column": 20
+        }
+      ]
+    },
     "8b6ff498515bcc2f": {
       "source": "时间",
       "kind": "text",
@@ -6417,7 +6925,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 47,
+          "line": 67,
           "column": 15
         },
         {
@@ -6439,7 +6947,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 83,
+          "line": 87,
           "column": 6
         }
       ]
@@ -6463,7 +6971,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 155,
+          "line": 157,
           "column": 152
         }
       ]
@@ -6480,6 +6988,20 @@
         }
       ]
     },
+    "8c9ed37cb71ac58a": {
+      "source": "显示其余 {count} 个模型",
+      "kind": "template",
+      "placeholders": [
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/providers/models/ModelChipSelector.tsx",
+          "line": 213,
+          "column": 21
+        }
+      ]
+    },
     "8d0c47eb9eac2d34": {
       "source": "调用类型",
       "kind": "text",
@@ -6487,12 +7009,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 78,
+          "line": 81,
           "column": 6
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 81,
+          "line": 101,
           "column": 33
         }
       ]
@@ -6504,7 +7026,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 175,
+          "line": 190,
           "column": 18
         }
       ]
@@ -6516,7 +7038,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 276,
+          "line": 278,
           "column": 29
         }
       ]
@@ -6542,6 +7064,11 @@
           "file": "features/models/ProviderModelsPanel.tsx",
           "line": 177,
           "column": 30
+        },
+        {
+          "file": "features/providers/models/ModelChipSelector.tsx",
+          "line": 153,
+          "column": 30
         }
       ]
     },
@@ -6551,9 +7078,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 442,
-          "column": 19
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 455,
+          "column": 23
         }
       ]
     },
@@ -6577,8 +7104,8 @@
       ],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 1047,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 1031,
           "column": 21
         }
       ]
@@ -6589,13 +7116,13 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 703,
+          "file": "features/providers/accounts/AccountPoolSection.tsx",
+          "line": 75,
           "column": 32
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 216,
+          "line": 217,
           "column": 42
         }
       ]
@@ -6606,21 +7133,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 591,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 580,
           "column": 14
-        }
-      ]
-    },
-    "9196835e388d2550": {
-      "source": "测试全部",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 742,
-          "column": 55
         }
       ]
     },
@@ -6643,7 +7158,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 86,
+          "line": 101,
           "column": 29
         }
       ]
@@ -6654,29 +7169,21 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 597,
-          "column": 20
-        },
+          "file": "features/providers/accounts/AccountPoolSection.tsx",
+          "line": 254,
+          "column": 38
+        }
+      ]
+    },
+    "92845d3b531d9fec": {
+      "source": "每周",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 381,
-          "column": 59
-        },
-        {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 391,
-          "column": 57
-        },
-        {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 397,
-          "column": 34
-        },
-        {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 499,
-          "column": 51
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 751,
+          "column": 39
         }
       ]
     },
@@ -6688,18 +7195,18 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 145,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 158,
           "column": 15
         },
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 152,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 165,
           "column": 15
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 132,
+          "line": 133,
           "column": 15
         }
       ]
@@ -6710,13 +7217,13 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 113,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 131,
           "column": 38
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 132,
+          "line": 147,
           "column": 66
         }
       ]
@@ -6727,13 +7234,13 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 196,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 208,
           "column": 17
         },
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 225,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 237,
           "column": 17
         }
       ]
@@ -6768,9 +7275,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 686,
-          "column": 31
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 660,
+          "column": 14
         }
       ]
     },
@@ -6793,7 +7300,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 294,
+          "line": 296,
           "column": 38
         }
       ]
@@ -6818,8 +7325,8 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 615,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 528,
           "column": 19
         }
       ]
@@ -6830,9 +7337,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 626,
-          "column": 20
+          "file": "features/providers/models/ModelChipSelector.tsx",
+          "line": 115,
+          "column": 26
         }
       ]
     },
@@ -6882,8 +7389,20 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 143,
+          "line": 147,
           "column": 36
+        }
+      ]
+    },
+    "96f1056305343735": {
+      "source": "收起添加面板",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/accounts/AccountPoolSection.tsx",
+          "line": 254,
+          "column": 24
         }
       ]
     },
@@ -6893,8 +7412,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 108,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 126,
           "column": 45
         }
       ]
@@ -6906,7 +7425,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 242,
+          "line": 244,
           "column": 89
         }
       ]
@@ -6917,9 +7436,14 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 912,
-          "column": 54
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 922,
+          "column": 56
+        },
+        {
+          "file": "features/settings/CursorAutoUpdateRow.tsx",
+          "line": 91,
+          "column": 56
         }
       ]
     },
@@ -6941,9 +7465,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 849,
-          "column": 25
+          "file": "features/providers/accounts/ResourceActionModal.tsx",
+          "line": 137,
+          "column": 14
         }
       ]
     },
@@ -7021,14 +7545,31 @@
         }
       ]
     },
+    "99f7d75be1de569b": {
+      "source": "检查更新频率",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 739,
+          "column": 18
+        },
+        {
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 743,
+          "column": 24
+        }
+      ]
+    },
     "9a5c7068bd342d38": {
       "source": "正在解压并安装文件…",
       "kind": "text",
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 606,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 595,
           "column": 14
         }
       ]
@@ -7039,9 +7580,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 795,
-          "column": 111
+          "file": "features/providers/accounts/ResourceActionModal.tsx",
+          "line": 38,
+          "column": 9
         }
       ]
     },
@@ -7069,15 +7610,29 @@
         }
       ]
     },
+    "9b4933f8a5ac8b28": {
+      "source": "剩余 {percent}%",
+      "kind": "template",
+      "placeholders": [
+        "percent"
+      ],
+      "refs": [
+        {
+          "file": "features/providers/accounts/QuotaMetrics.tsx",
+          "line": 32,
+          "column": 25
+        }
+      ]
+    },
     "9b9bc9cd7c76406f": {
       "source": "打开授权网页",
       "kind": "text",
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 491,
-          "column": 66
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 508,
+          "column": 81
         }
       ]
     },
@@ -7099,9 +7654,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 292,
-          "column": 36
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 302,
+          "column": 40
         }
       ]
     },
@@ -7112,12 +7667,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 90,
+          "line": 94,
           "column": 6
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 79,
+          "line": 99,
           "column": 40
         },
         {
@@ -7140,9 +7695,21 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 223,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 236,
           "column": 32
+        }
+      ]
+    },
+    "9da3108ebb9b86df": {
+      "source": "正在读取 Cursor 自动更新状态…",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorAutoUpdateRow.tsx",
+          "line": 56,
+          "column": 7
         }
       ]
     },
@@ -7152,13 +7719,13 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 380,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 570,
           "column": 9
         },
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 658,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 617,
           "column": 9
         }
       ]
@@ -7169,8 +7736,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 107,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 125,
           "column": 9
         }
       ]
@@ -7182,7 +7749,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 98,
+          "line": 99,
           "column": 40
         }
       ]
@@ -7235,41 +7802,15 @@
         }
       ]
     },
-    "9ebeab8c4532d671": {
-      "source": "{name} 账号管理",
-      "kind": "template",
-      "placeholders": [
-        "name"
-      ],
-      "refs": [
-        {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 360,
-          "column": 11
-        }
-      ]
-    },
-    "9ec4caa5fe43b8e3": {
-      "source": "安装插件后会显示在这里。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 411,
-          "column": 14
-        }
-      ]
-    },
     "9ed11266ead88f5b": {
       "source": "正在验证插件运行时下载文件",
       "kind": "text",
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 685,
-          "column": 30
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 658,
+          "column": 14
         }
       ]
     },
@@ -7293,29 +7834,29 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 480,
-          "column": 17
-        },
-        {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 106,
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 107,
           "column": 18
         },
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 193,
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 200,
           "column": 18
         },
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 319,
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 328,
           "column": 22
         },
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 375,
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 379,
           "column": 20
+        },
+        {
+          "file": "features/providers/accounts/AccountPoolSection.tsx",
+          "line": 138,
+          "column": 17
         }
       ]
     },
@@ -7338,7 +7879,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 256,
+          "line": 258,
           "column": 26
         }
       ]
@@ -7374,7 +7915,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 91,
+          "line": 92,
           "column": 34
         }
       ]
@@ -7388,13 +7929,13 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 595,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 584,
           "column": 19
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 154,
+          "line": 155,
           "column": 12
         }
       ]
@@ -7417,23 +7958,23 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 239,
-          "column": 54
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 251,
+          "column": 52
         },
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 613,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 526,
           "column": 17
         },
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 372,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 370,
           "column": 29
         },
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 489,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 478,
           "column": 47
         }
       ]
@@ -7444,8 +7985,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 677,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 724,
           "column": 44
         }
       ]
@@ -7469,7 +8010,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 173,
+          "line": 174,
           "column": 19
         }
       ]
@@ -7481,7 +8022,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 169,
+          "line": 170,
           "column": 24
         }
       ]
@@ -7493,12 +8034,12 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 184,
+          "line": 185,
           "column": 20
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 190,
+          "line": 191,
           "column": 18
         }
       ]
@@ -7509,9 +8050,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 250,
-          "column": 10
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 251,
+          "column": 12
         }
       ]
     },
@@ -7557,24 +8098,29 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 689,
+          "column": 20
+        },
+        {
           "file": "features/models/ProviderModelSettingsModal.tsx",
           "line": 70,
           "column": 20
         },
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 695,
-          "column": 20
-        },
-        {
           "file": "features/settings/CommitSettingsCard.tsx",
-          "line": 148,
+          "line": 153,
           "column": 36
         },
         {
           "file": "features/settings/CommitSettingsCard.tsx",
-          "line": 192,
+          "line": 202,
           "column": 22
+        },
+        {
+          "file": "features/settings/DefaultHeadersSettingsCard.tsx",
+          "line": 186,
+          "column": 49
         },
         {
           "file": "features/settings/ExternalApiSettingsCard.tsx",
@@ -7593,7 +8139,7 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 207,
+          "line": 208,
           "column": 135
         },
         {
@@ -7616,8 +8162,8 @@
       ],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 399,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 414,
           "column": 15
         }
       ]
@@ -7629,7 +8175,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 89,
+          "line": 114,
           "column": 44
         }
       ]
@@ -7641,7 +8187,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 49,
+          "line": 73,
           "column": 20
         }
       ]
@@ -7665,7 +8211,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 122,
+          "line": 126,
           "column": 44
         }
       ]
@@ -7679,6 +8225,23 @@
           "file": "shell/OnboardingModal.tsx",
           "line": 76,
           "column": 9
+        }
+      ]
+    },
+    "a488e93d69cc1296": {
+      "source": "来源",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallDetails.tsx",
+          "line": 83,
+          "column": 25
+        },
+        {
+          "file": "features/calls/CallDetailsPage.tsx",
+          "line": 55,
+          "column": 53
         }
       ]
     },
@@ -7702,9 +8265,21 @@
       ],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 444,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 459,
           "column": 15
+        }
+      ]
+    },
+    "a4d43e65c3f14473": {
+      "source": "允许更新",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorAutoUpdateRow.tsx",
+          "line": 71,
+          "column": 36
         }
       ]
     },
@@ -7715,7 +8290,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 161,
+          "line": 163,
           "column": 21
         }
       ]
@@ -7734,20 +8309,6 @@
           "file": "features/settings/ProxySettingsCard.tsx",
           "line": 100,
           "column": 50
-        }
-      ]
-    },
-    "a66e11477dcc97c1": {
-      "source": "添加 {name} 账号",
-      "kind": "template",
-      "placeholders": [
-        "name"
-      ],
-      "refs": [
-        {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 361,
-          "column": 11
         }
       ]
     },
@@ -7770,23 +8331,23 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 107,
+          "line": 127,
           "column": 30
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 110,
+          "line": 130,
           "column": 23
+        },
+        {
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 281,
+          "column": 24
         },
         {
           "file": "features/models/CursorModelTestResult.tsx",
           "line": 58,
           "column": 86
-        },
-        {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 283,
-          "column": 24
         }
       ]
     },
@@ -7811,7 +8372,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 141,
+          "line": 142,
           "column": 15
         }
       ]
@@ -7834,9 +8395,21 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 614,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 603,
           "column": 14
+        }
+      ]
+    },
+    "a88bb0c067fc41c4": {
+      "source": "管理扩展",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 774,
+          "column": 16
         }
       ]
     },
@@ -7846,13 +8419,13 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 177,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 176,
           "column": 45
         },
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 270,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 268,
           "column": 21
         }
       ]
@@ -7863,8 +8436,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 698,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 745,
           "column": 62
         }
       ]
@@ -7878,18 +8451,6 @@
           "file": "features/storage/StoragePage.tsx",
           "line": 296,
           "column": 21
-        }
-      ]
-    },
-    "a9178020289837a1": {
-      "source": "插件模型",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 628,
-          "column": 51
         }
       ]
     },
@@ -7912,12 +8473,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 89,
+          "line": 93,
           "column": 6
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 41,
+          "line": 50,
           "column": 15
         },
         {
@@ -7934,7 +8495,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 230,
+          "line": 232,
           "column": 118
         }
       ]
@@ -7963,6 +8524,37 @@
         }
       ]
     },
+    "ab27f80d046f3d7f": {
+      "source": "已就绪",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 692,
+          "column": 31
+        }
+      ]
+    },
+    "ab6da99246f565f8": {
+      "source": "并发 {count}",
+      "kind": "template",
+      "placeholders": [
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/providers/accounts/ConcurrencyMenu.tsx",
+          "line": 75,
+          "column": 59
+        },
+        {
+          "file": "features/providers/accounts/ConcurrencyMenu.tsx",
+          "line": 76,
+          "column": 57
+        }
+      ]
+    },
     "ab9084a640fbb864": {
       "source": "全不选",
       "kind": "text",
@@ -7974,9 +8566,9 @@
           "column": 16
         },
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 660,
-          "column": 107
+          "file": "features/providers/models/ModelChipSelector.tsx",
+          "line": 165,
+          "column": 20
         },
         {
           "file": "ui/ModelSelect.tsx",
@@ -8004,7 +8596,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 85,
+          "line": 86,
           "column": 25
         }
       ]
@@ -8016,7 +8608,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 238,
+          "line": 239,
           "column": 21
         }
       ]
@@ -8040,7 +8632,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetailsPage.tsx",
-          "line": 31,
+          "line": 45,
           "column": 69
         }
       ]
@@ -8118,19 +8710,31 @@
           "column": 89
         },
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 778,
-          "column": 84
+          "file": "features/providers/accounts/AccountCard.tsx",
+          "line": 102,
+          "column": 41
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 190,
+          "line": 205,
           "column": 64
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 190,
+          "line": 205,
           "column": 125
+        }
+      ]
+    },
+    "afd4b783536b8297": {
+      "source": "收起",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 36,
+          "column": 49
         }
       ]
     },
@@ -8142,9 +8746,9 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 811,
-          "column": 84
+          "file": "features/providers/accounts/ResourceActionModal.tsx",
+          "line": 77,
+          "column": 26
         }
       ]
     },
@@ -8167,7 +8771,7 @@
       "refs": [
         {
           "file": "features/settings/CommitSettingsCard.tsx",
-          "line": 66,
+          "line": 67,
           "column": 37
         },
         {
@@ -8200,13 +8804,13 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 704,
+          "file": "features/providers/accounts/AccountPoolSection.tsx",
+          "line": 76,
           "column": 29
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 217,
+          "line": 218,
           "column": 39
         }
       ]
@@ -8220,7 +8824,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 252,
+          "line": 254,
           "column": 21
         }
       ]
@@ -8232,7 +8836,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 146,
+          "line": 148,
           "column": 52
         }
       ]
@@ -8246,18 +8850,6 @@
           "file": "features/settings/ExternalApiSettingsCard.tsx",
           "line": 89,
           "column": 18
-        }
-      ]
-    },
-    "b1bc554af44636e6": {
-      "source": "插件设置",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 745,
-          "column": 76
         }
       ]
     },
@@ -8284,14 +8876,14 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 385,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 575,
           "column": 7
         },
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 675,
-          "column": 70
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 642,
+          "column": 72
         }
       ]
     },
@@ -8302,7 +8894,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 323,
+          "line": 325,
           "column": 37
         }
       ]
@@ -8314,7 +8906,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 237,
+          "line": 239,
           "column": 18
         }
       ]
@@ -8350,8 +8942,22 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 84,
+          "line": 88,
           "column": 6
+        }
+      ]
+    },
+    "b48c7ef9c9b44147": {
+      "source": "{count} 分钟后重置",
+      "kind": "template",
+      "placeholders": [
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/providers/accounts/QuotaMetrics.tsx",
+          "line": 88,
+          "column": 28
         }
       ]
     },
@@ -8361,8 +8967,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 383,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 573,
           "column": 11
         }
       ]
@@ -8388,22 +8994,22 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 91,
-          "column": 52
+          "line": 95,
+          "column": 59
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 108,
-          "column": 33
+          "line": 112,
+          "column": 40
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 80,
+          "line": 100,
           "column": 92
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 93,
+          "line": 113,
           "column": 78
         }
       ]
@@ -8415,7 +9021,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 111,
+          "line": 112,
           "column": 25
         }
       ]
@@ -8438,8 +9044,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 193,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 192,
           "column": 29
         }
       ]
@@ -8453,6 +9059,23 @@
           "file": "features/storage/StoragePage.tsx",
           "line": 120,
           "column": 15
+        }
+      ]
+    },
+    "b75728e29b7d3b15": {
+      "source": "覆盖默认请求头",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/DefaultHeadersSettingsCard.tsx",
+          "line": 116,
+          "column": 27
+        },
+        {
+          "file": "features/settings/DefaultHeadersSettingsCard.tsx",
+          "line": 122,
+          "column": 22
         }
       ]
     },
@@ -8477,8 +9100,8 @@
       "refs": [
         {
           "file": "shared/utils/modelOptions.tsx",
-          "line": 82,
-          "column": 39
+          "line": 123,
+          "column": 60
         }
       ]
     },
@@ -8489,7 +9112,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 92,
+          "line": 107,
           "column": 14
         }
       ]
@@ -8513,8 +9136,13 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 45,
+          "line": 69,
           "column": 70
+        },
+        {
+          "file": "features/providers/models/ModelChipSelector.tsx",
+          "line": 237,
+          "column": 48
         },
         {
           "file": "shell/ConnectionGate.tsx",
@@ -8542,12 +9170,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 79,
+          "line": 82,
           "column": 6
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 58,
+          "line": 78,
           "column": 15
         }
       ]
@@ -8559,7 +9187,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 275,
+          "line": 277,
           "column": 23
         }
       ]
@@ -8587,13 +9215,13 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 739,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 733,
           "column": 16
         },
         {
           "file": "features/settings/CommitSettingsCard.tsx",
-          "line": 196,
+          "line": 206,
           "column": 14
         },
         {
@@ -8609,9 +9237,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 861,
-          "column": 81
+          "file": "features/providers/accounts/AccountCard.tsx",
+          "line": 120,
+          "column": 10
         }
       ]
     },
@@ -8624,8 +9252,8 @@
       ],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 503,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 518,
           "column": 13
         }
       ]
@@ -8637,12 +9265,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 151,
+          "line": 155,
           "column": 56
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 156,
+          "line": 160,
           "column": 20
         }
       ]
@@ -8668,8 +9296,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 239,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 238,
           "column": 20
         }
       ]
@@ -8681,8 +9309,8 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 285,
-          "column": 40
+          "line": 287,
+          "column": 70
         }
       ]
     },
@@ -8705,7 +9333,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 157,
+          "line": 158,
           "column": 14
         }
       ]
@@ -8716,9 +9344,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 925,
-          "column": 68
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 935,
+          "column": 70
         }
       ]
     },
@@ -8729,7 +9357,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 243,
+          "line": 245,
           "column": 35
         }
       ]
@@ -8740,9 +9368,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 227,
-          "column": 69
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 235,
+          "column": 71
         }
       ]
     },
@@ -8753,7 +9381,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 180,
+          "line": 195,
           "column": 26
         }
       ]
@@ -8764,9 +9392,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 394,
-          "column": 83
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 592,
+          "column": 19
         }
       ]
     },
@@ -8776,8 +9404,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 330,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 345,
           "column": 29
         }
       ]
@@ -8815,8 +9443,8 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 458,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 447,
           "column": 23
         }
       ]
@@ -8830,7 +9458,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 129,
+          "line": 131,
           "column": 89
         }
       ]
@@ -8889,9 +9517,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 664,
-          "column": 45
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 624,
+          "column": 47
         }
       ]
     },
@@ -8902,7 +9530,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 281,
+          "line": 283,
           "column": 31
         }
       ]
@@ -8927,9 +9555,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 383,
-          "column": 46
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 390,
+          "column": 13
         }
       ]
     },
@@ -8952,7 +9580,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 148,
+          "line": 150,
           "column": 99
         }
       ]
@@ -8964,12 +9592,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 121,
+          "line": 125,
           "column": 14
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 121,
+          "line": 125,
           "column": 51
         }
       ]
@@ -8980,8 +9608,13 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 272,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 287,
+          "column": 15
+        },
+        {
+          "file": "features/settings/CursorAutoUpdateRow.tsx",
+          "line": 48,
           "column": 15
         }
       ]
@@ -8992,9 +9625,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 383,
-          "column": 83
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 391,
+          "column": 32
         }
       ]
     },
@@ -9004,8 +9637,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 382,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 572,
           "column": 11
         }
       ]
@@ -9040,9 +9673,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 742,
-          "column": 66
+          "file": "features/providers/accounts/AccountPoolSection.tsx",
+          "line": 234,
+          "column": 43
         }
       ]
     },
@@ -9052,9 +9685,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 466,
-          "column": 40
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 481,
+          "column": 42
         }
       ]
     },
@@ -9079,7 +9712,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 165,
+          "line": 166,
           "column": 29
         }
       ]
@@ -9090,9 +9723,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 450,
-          "column": 24
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 464,
+          "column": 26
         }
       ]
     },
@@ -9102,8 +9735,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 517,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 506,
           "column": 23
         }
       ]
@@ -9116,8 +9749,8 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 176,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 175,
           "column": 51
         }
       ]
@@ -9146,7 +9779,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 256,
+          "line": 257,
           "column": 39
         }
       ]
@@ -9158,7 +9791,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetailsPage.tsx",
-          "line": 19,
+          "line": 32,
           "column": 26
         }
       ]
@@ -9185,7 +9818,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 127,
+          "line": 131,
           "column": 12
         }
       ]
@@ -9197,7 +9830,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 96,
+          "line": 121,
           "column": 22
         },
         {
@@ -9206,14 +9839,14 @@
           "column": 77
         },
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 533,
-          "column": 53
-        },
-        {
           "file": "features/models/ProviderModelsPanel.tsx",
           "line": 154,
           "column": 51
+        },
+        {
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 548,
+          "column": 53
         }
       ]
     },
@@ -9235,9 +9868,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 745,
-          "column": 102
+          "file": "features/providers/accounts/AccountPoolSection.tsx",
+          "line": 241,
+          "column": 14
         },
         {
           "file": "ui/Pagination.tsx",
@@ -9272,7 +9905,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 313,
+          "line": 315,
           "column": 43
         }
       ]
@@ -9296,13 +9929,8 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 52,
+          "line": 72,
           "column": 15
-        },
-        {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 664,
-          "column": 37
         }
       ]
     },
@@ -9324,8 +9952,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 388,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 578,
           "column": 9
         }
       ]
@@ -9373,7 +10001,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 311,
+          "line": 313,
           "column": 44
         }
       ]
@@ -9385,7 +10013,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 310,
+          "line": 312,
           "column": 39
         }
       ]
@@ -9397,7 +10025,7 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 166,
+          "line": 167,
           "column": 29
         }
       ]
@@ -9409,12 +10037,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 120,
+          "line": 124,
           "column": 14
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 120,
+          "line": 124,
           "column": 51
         }
       ]
@@ -9438,7 +10066,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 266,
+          "line": 268,
           "column": 29
         }
       ]
@@ -9462,12 +10090,12 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 192,
+          "line": 193,
           "column": 27
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 196,
+          "line": 197,
           "column": 22
         }
       ]
@@ -9478,8 +10106,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 244,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 243,
           "column": 20
         }
       ]
@@ -9491,7 +10119,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 229,
+          "line": 230,
           "column": 23
         }
       ]
@@ -9503,7 +10131,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 312,
+          "line": 314,
           "column": 24
         }
       ]
@@ -9550,14 +10178,19 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 553,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 476,
           "column": 23
         },
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 266,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 264,
           "column": 17
+        },
+        {
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 690,
+          "column": 29
         }
       ]
     },
@@ -9568,7 +10201,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 301,
+          "line": 303,
           "column": 36
         }
       ]
@@ -9580,7 +10213,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 247,
+          "line": 249,
           "column": 121
         }
       ]
@@ -9591,9 +10224,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 910,
-          "column": 44
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 920,
+          "column": 46
         }
       ]
     },
@@ -9649,21 +10282,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 466,
-          "column": 53
-        }
-      ]
-    },
-    "d2fcdde81f06645c": {
-      "source": "批量导出",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 521,
-          "column": 45
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 481,
+          "column": 55
         }
       ]
     },
@@ -9686,7 +10307,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 304,
+          "line": 306,
           "column": 38
         }
       ]
@@ -9722,7 +10343,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 316,
+          "line": 318,
           "column": 37
         }
       ]
@@ -9745,8 +10366,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 727,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 721,
           "column": 17
         }
       ]
@@ -9760,6 +10381,20 @@
           "file": "features/storage/StoragePage.tsx",
           "line": 349,
           "column": 14
+        }
+      ]
+    },
+    "d5020d75240609b0": {
+      "source": "其他（当前 {count}）…",
+      "kind": "template",
+      "placeholders": [
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/providers/accounts/ConcurrencyMenu.tsx",
+          "line": 115,
+          "column": 29
         }
       ]
     },
@@ -9793,9 +10428,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 620,
-          "column": 32
+          "file": "features/providers/models/ModelChipSelector.tsx",
+          "line": 96,
+          "column": 36
         }
       ]
     },
@@ -9826,6 +10461,18 @@
         }
       ]
     },
+    "d609fc0324a6f4dc": {
+      "source": "插件供应商",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 646,
+          "column": 51
+        }
+      ]
+    },
     "d6b1f203680f5496": {
       "source": "留空使用 adaptive thinking",
       "kind": "text",
@@ -9844,8 +10491,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 110,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 128,
           "column": 7
         }
       ]
@@ -9858,9 +10505,9 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 676,
-          "column": 44
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 644,
+          "column": 18
         }
       ]
     },
@@ -9870,8 +10517,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 1017,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 1001,
           "column": 21
         }
       ]
@@ -9905,6 +10552,20 @@
         }
       ]
     },
+    "d813280ea3acd937": {
+      "source": "{count} 天后重置",
+      "kind": "template",
+      "placeholders": [
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/providers/accounts/QuotaMetrics.tsx",
+          "line": 92,
+          "column": 10
+        }
+      ]
+    },
     "d86f35177ceb17a0": {
       "source": "API 密钥、代理密码与外部 API 密钥均存于系统凭据库（Keychain / Credential Manager / Secret Service），不再以明文写入 SQLite。",
       "kind": "text",
@@ -9917,20 +10578,6 @@
         }
       ]
     },
-    "d896c62fb6712bda": {
-      "source": "启用 {model}",
-      "kind": "template",
-      "placeholders": [
-        "model"
-      ],
-      "refs": [
-        {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 674,
-          "column": 22
-        }
-      ]
-    },
     "d8a7d6efb0343335": {
       "source": "可用版本：v{version}",
       "kind": "template",
@@ -9939,8 +10586,8 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 462,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 451,
           "column": 23
         }
       ]
@@ -9952,7 +10599,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 117,
+          "line": 132,
           "column": 47
         }
       ]
@@ -9964,7 +10611,7 @@
       "refs": [
         {
           "file": "features/settings/CommitSettingsCard.tsx",
-          "line": 128,
+          "line": 129,
           "column": 15
         }
       ]
@@ -9988,8 +10635,46 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 230,
+          "line": 232,
           "column": 47
+        }
+      ]
+    },
+    "d95d164288dc02a4": {
+      "source": "沿用提供商（不限制）",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/accounts/ConcurrencyMenu.tsx",
+          "line": 88,
+          "column": 7
+        }
+      ]
+    },
+    "d9a014777e019882": {
+      "source": "{accounts} 个账号",
+      "kind": "template",
+      "placeholders": [
+        "accounts"
+      ],
+      "refs": [
+        {
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 675,
+          "column": 30
+        }
+      ]
+    },
+    "d9efc03671b14c23": {
+      "source": "筛选模型",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/models/ModelChipSelector.tsx",
+          "line": 124,
+          "column": 40
         }
       ]
     },
@@ -10000,7 +10685,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 133,
+          "line": 135,
           "column": 98
         }
       ]
@@ -10012,17 +10697,17 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 290,
+          "line": 292,
           "column": 26
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 292,
+          "line": 294,
           "column": 27
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 298,
+          "line": 300,
           "column": 28
         }
       ]
@@ -10051,8 +10736,20 @@
         },
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 154,
+          "line": 156,
           "column": 115
+        }
+      ]
+    },
+    "db1547b3e542fdbf": {
+      "source": "每 1 小时",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 747,
+          "column": 37
         }
       ]
     },
@@ -10085,15 +10782,39 @@
         }
       ]
     },
+    "db8102ba6e988198": {
+      "source": "操作已完成",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/PluginProviderDetailView.tsx",
+          "line": 93,
+          "column": 28
+        }
+      ]
+    },
     "dc1ab635b3e047f3": {
       "source": "安装社区 OpenCode 插件？",
       "kind": "text",
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 516,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 505,
           "column": 16
+        }
+      ]
+    },
+    "dc26461e14f5d94e": {
+      "source": "已关闭默认请求头",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/DefaultHeadersSettingsCard.tsx",
+          "line": 75,
+          "column": 17
         }
       ]
     },
@@ -10104,7 +10825,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 88,
+          "line": 113,
           "column": 42
         }
       ]
@@ -10115,13 +10836,13 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 241,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 254,
           "column": 15
         },
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 109,
+          "line": 110,
           "column": 15
         }
       ]
@@ -10161,8 +10882,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 553,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 476,
           "column": 48
         }
       ]
@@ -10173,9 +10894,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 838,
-          "column": 11
+          "file": "features/providers/accounts/ResourceActionModal.tsx",
+          "line": 122,
+          "column": 15
         }
       ]
     },
@@ -10191,6 +10912,18 @@
         }
       ]
     },
+    "dec21bc4e2237c53": {
+      "source": "Cursor 自动更新已关闭，是否重启 Cursor？",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorAutoUpdateRow.tsx",
+          "line": 88,
+          "column": 15
+        }
+      ]
+    },
     "df10d47f72a87dc7": {
       "source": "重新获取模型",
       "kind": "text",
@@ -10203,6 +10936,21 @@
         }
       ]
     },
+    "df229469f988950f": {
+      "source": "{amount}{count} 小时后过期",
+      "kind": "template",
+      "placeholders": [
+        "amount",
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/providers/accounts/QuotaMetrics.tsx",
+          "line": 106,
+          "column": 26
+        }
+      ]
+    },
     "df36a521ea836fe4": {
       "source": "更新方式",
       "kind": "text",
@@ -10210,12 +10958,12 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 248,
+          "line": 249,
           "column": 20
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 254,
+          "line": 255,
           "column": 24
         }
       ]
@@ -10227,7 +10975,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 318,
+          "line": 320,
           "column": 30
         }
       ]
@@ -10239,12 +10987,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 124,
+          "line": 128,
           "column": 33
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 129,
+          "line": 133,
           "column": 66
         }
       ]
@@ -10256,7 +11004,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 82,
+          "line": 107,
           "column": 24
         }
       ]
@@ -10279,8 +11027,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 698,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 745,
           "column": 51
         },
         {
@@ -10299,18 +11047,6 @@
           "file": "features/settings/ProxySettingsCard.tsx",
           "line": 100,
           "column": 121
-        }
-      ]
-    },
-    "e049096ab5614581": {
-      "source": "该插件不需要添加资源",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 38,
-          "column": 71
         }
       ]
     },
@@ -10334,9 +11070,23 @@
       ],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 401,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 416,
           "column": 15
+        }
+      ]
+    },
+    "e09cd5443efa71bd": {
+      "source": "已同步 {count} 个模型",
+      "kind": "template",
+      "placeholders": [
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/providers/PluginProviderDetailView.tsx",
+          "line": 199,
+          "column": 25
         }
       ]
     },
@@ -10385,7 +11135,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 82,
+          "line": 86,
           "column": 6
         }
       ]
@@ -10409,7 +11159,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 143,
+          "line": 147,
           "column": 51
         }
       ]
@@ -10420,8 +11170,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 327,
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 337,
           "column": 36
         }
       ]
@@ -10447,7 +11197,7 @@
       "refs": [
         {
           "file": "shell/AppLayout.tsx",
-          "line": 87,
+          "line": 102,
           "column": 34
         }
       ]
@@ -10458,14 +11208,28 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 531,
-          "column": 20
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 457,
+          "column": 36
         },
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 589,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 509,
           "column": 22
+        }
+      ]
+    },
+    "e2d21b2544d344d0": {
+      "source": "已填充 {preset} 预设，可继续编辑后保存",
+      "kind": "template",
+      "placeholders": [
+        "preset"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/DefaultHeadersSettingsCard.tsx",
+          "line": 88,
+          "column": 13
         }
       ]
     },
@@ -10476,12 +11240,12 @@
       "refs": [
         {
           "file": "features/settings/CommitSettingsCard.tsx",
-          "line": 168,
+          "line": 173,
           "column": 24
         },
         {
           "file": "features/settings/CommitSettingsCard.tsx",
-          "line": 176,
+          "line": 181,
           "column": 24
         }
       ]
@@ -10494,9 +11258,21 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 298,
-          "column": 14
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 308,
+          "column": 18
+        }
+      ]
+    },
+    "e3ee6e519041e333": {
+      "source": "默认请求头的名称不能为空",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/DefaultHeadersSettingsCard.tsx",
+          "line": 58,
+          "column": 25
         }
       ]
     },
@@ -10531,7 +11307,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 267,
+          "line": 269,
           "column": 26
         }
       ]
@@ -10545,6 +11321,25 @@
           "file": "features/models/ProviderConnectionPanel.tsx",
           "line": 165,
           "column": 48
+        }
+      ]
+    },
+    "e4ee55f8d6200bdf": {
+      "source": "{source}（已移除）",
+      "kind": "template",
+      "placeholders": [
+        "source"
+      ],
+      "refs": [
+        {
+          "file": "shared/utils/modelOptions.tsx",
+          "line": 113,
+          "column": 27
+        },
+        {
+          "file": "shared/utils/modelOptions.tsx",
+          "line": 123,
+          "column": 21
         }
       ]
     },
@@ -10567,7 +11362,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 292,
+          "line": 294,
           "column": 35
         }
       ]
@@ -10596,8 +11391,20 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 104,
+          "line": 105,
           "column": 15
+        }
+      ]
+    },
+    "e5bf329fb4fdb92a": {
+      "source": "自定义并发上限",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/accounts/ConcurrencyMenu.tsx",
+          "line": 49,
+          "column": 14
         }
       ]
     },
@@ -10607,9 +11414,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 620,
-          "column": 43
+          "file": "features/providers/models/ModelChipSelector.tsx",
+          "line": 96,
+          "column": 47
         }
       ]
     },
@@ -10631,8 +11438,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 602,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 591,
           "column": 11
         }
       ]
@@ -10643,9 +11450,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 905,
-          "column": 11
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 915,
+          "column": 13
         }
       ]
     },
@@ -10668,12 +11475,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 96,
+          "line": 100,
           "column": 6
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 68,
+          "line": 88,
           "column": 15
         }
       ]
@@ -10685,7 +11492,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 318,
+          "line": 320,
           "column": 47
         }
       ]
@@ -10696,14 +11503,14 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/calls/CallTable.tsx",
-          "line": 15,
-          "column": 74
+          "file": "features/calls/callSource.ts",
+          "line": 41,
+          "column": 12
         },
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 650,
-          "column": 28
+          "file": "features/calls/CallTable.tsx",
+          "line": 16,
+          "column": 74
         }
       ]
     },
@@ -10725,18 +11532,18 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 224,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 223,
           "column": 52
         },
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 362,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 360,
           "column": 55
         },
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 481,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 470,
           "column": 59
         }
       ]
@@ -10760,8 +11567,20 @@
       "refs": [
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 249,
+          "line": 250,
           "column": 19
+        }
+      ]
+    },
+    "e9d5ca6c140665da": {
+      "source": "返回列表",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/calls/CallDetailsPage.tsx",
+          "line": 52,
+          "column": 68
         }
       ]
     },
@@ -10771,9 +11590,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 804,
-          "column": 100
+          "file": "features/providers/accounts/ResourceActionModal.tsx",
+          "line": 61,
+          "column": 45
         }
       ]
     },
@@ -10784,7 +11603,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 190,
+          "line": 191,
           "column": 26
         }
       ]
@@ -10795,8 +11614,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 44,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 45,
           "column": 35
         }
       ]
@@ -10812,6 +11631,11 @@
           "file": "features/models/ProviderModelsPanel.tsx",
           "line": 171,
           "column": 18
+        },
+        {
+          "file": "features/providers/models/ModelChipSelector.tsx",
+          "line": 137,
+          "column": 18
         }
       ]
     },
@@ -10822,35 +11646,8 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 85,
+          "line": 89,
           "column": 6
-        }
-      ]
-    },
-    "eba54690937bc532": {
-      "source": "账号管理",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 604,
-          "column": 20
-        },
-        {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 381,
-          "column": 47
-        },
-        {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 391,
-          "column": 45
-        },
-        {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 499,
-          "column": 39
         }
       ]
     },
@@ -10861,7 +11658,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 319,
+          "line": 321,
           "column": 48
         }
       ]
@@ -10875,6 +11672,30 @@
           "file": "features/storage/StoragePage.tsx",
           "line": 537,
           "column": 44
+        }
+      ]
+    },
+    "ec686d61f99ce121": {
+      "source": "已关闭 Cursor 自动更新",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorAutoUpdateRow.tsx",
+          "line": 37,
+          "column": 50
+        }
+      ]
+    },
+    "ec78a21d99282d0a": {
+      "source": "测试已启用",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/models/ModelChipSelector.tsx",
+          "line": 110,
+          "column": 43
         }
       ]
     },
@@ -10904,6 +11725,18 @@
         }
       ]
     },
+    "ed2185cbc0b3f53f": {
+      "source": "待配置",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 693,
+          "column": 31
+        }
+      ]
+    },
     "ed31fbb483ee1b0a": {
       "source": "操作",
       "kind": "text",
@@ -10911,13 +11744,25 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 104,
+          "line": 124,
           "column": 13
         },
         {
           "file": "features/storage/StoragePage.tsx",
           "line": 509,
           "column": 26
+        }
+      ]
+    },
+    "ed59c7c06d536b8f": {
+      "source": "每 6 小时",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 748,
+          "column": 37
         }
       ]
     },
@@ -10928,12 +11773,12 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 134,
+          "line": 136,
           "column": 43
         },
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 261,
+          "line": 263,
           "column": 40
         }
       ]
@@ -10957,8 +11802,20 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 245,
+          "line": 246,
           "column": 23
+        }
+      ]
+    },
+    "eea1694c235b5ddf": {
+      "source": "每天",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 750,
+          "column": 38
         }
       ]
     },
@@ -10968,9 +11825,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 413,
-          "column": 10
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 394,
+          "column": 12
         }
       ]
     },
@@ -10982,9 +11839,9 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 810,
-          "column": 84
+          "file": "features/providers/accounts/ResourceActionModal.tsx",
+          "line": 72,
+          "column": 26
         }
       ]
     },
@@ -11048,7 +11905,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 269,
+          "line": 271,
           "column": 28
         }
       ]
@@ -11059,9 +11916,14 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 911,
-          "column": 20
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 921,
+          "column": 22
+        },
+        {
+          "file": "features/settings/CursorAutoUpdateRow.tsx",
+          "line": 90,
+          "column": 22
         }
       ]
     },
@@ -11071,8 +11933,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 247,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 246,
           "column": 17
         }
       ]
@@ -11083,13 +11945,13 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 715,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 709,
           "column": 22
         },
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 720,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 714,
           "column": 20
         }
       ]
@@ -11113,7 +11975,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 268,
+          "line": 270,
           "column": 26
         }
       ]
@@ -11137,8 +11999,8 @@
       "refs": [
         {
           "file": "shared/utils/modelOptions.tsx",
-          "line": 82,
-          "column": 25
+          "line": 113,
+          "column": 70
         }
       ]
     },
@@ -11149,7 +12011,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 86,
+          "line": 90,
           "column": 6
         }
       ]
@@ -11172,8 +12034,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 212,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 211,
           "column": 26
         }
       ]
@@ -11190,18 +12052,6 @@
           "file": "ui/Pagination.tsx",
           "line": 23,
           "column": 14
-        }
-      ]
-    },
-    "f4f0ead1116b5b62": {
-      "source": "启用",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 664,
-          "column": 69
         }
       ]
     },
@@ -11243,6 +12093,30 @@
         }
       ]
     },
+    "f568acdd6aac5871": {
+      "source": "尚未同步模型，请先添加账号或点击「同步模型」。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/models/ModelChipSelector.tsx",
+          "line": 247,
+          "column": 12
+        }
+      ]
+    },
+    "f582558b68ecd7b4": {
+      "source": "扩展市场",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 562,
+          "column": 14
+        }
+      ]
+    },
     "f5ef412377be0246": {
       "source": "前端资源与本地服务版本不一致，请重新启动或重新安装应用。",
       "kind": "text",
@@ -11262,8 +12136,20 @@
       "refs": [
         {
           "file": "ui/JsonEditor.tsx",
-          "line": 228,
+          "line": 229,
           "column": 79
+        }
+      ]
+    },
+    "f6bde0b4360c83c6": {
+      "source": "筛选模型名称",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/models/ModelChipSelector.tsx",
+          "line": 152,
+          "column": 29
         }
       ]
     },
@@ -11273,14 +12159,14 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 511,
-          "column": 32
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 248,
+          "column": 19
         },
         {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 244,
-          "column": 17
+          "file": "features/providers/accounts/AccountPoolSection.tsx",
+          "line": 263,
+          "column": 30
         },
         {
           "file": "features/storage/StoragePage.tsx",
@@ -11313,23 +12199,6 @@
         }
       ]
     },
-    "f78265089144369a": {
-      "source": "插件配置",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 343,
-          "column": 14
-        },
-        {
-          "file": "shell/AppLayout.tsx",
-          "line": 95,
-          "column": 36
-        }
-      ]
-    },
     "f78413c36d36f090": {
       "source": "默认跟随操作系统；不支持的系统语言使用英文。当前：{language}",
       "kind": "template",
@@ -11339,7 +12208,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 259,
+          "line": 261,
           "column": 24
         }
       ]
@@ -11363,7 +12232,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 295,
+          "line": 297,
           "column": 40
         }
       ]
@@ -11377,6 +12246,18 @@
           "file": "features/storage/StoragePage.tsx",
           "line": 506,
           "column": 26
+        }
+      ]
+    },
+    "f82888890a792139": {
+      "source": "当前禁止自动更新。开启表示允许 Cursor 自动更新，关闭表示禁止自动更新（独立于代理接管）。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorAutoUpdateRow.tsx",
+          "line": 59,
+          "column": 9
         }
       ]
     },
@@ -11449,7 +12330,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 147,
+          "line": 151,
           "column": 44
         }
       ]
@@ -11460,8 +12341,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 608,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 597,
           "column": 14
         }
       ]
@@ -11473,7 +12354,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 300,
+          "line": 302,
           "column": 45
         }
       ]
@@ -11484,8 +12365,8 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginMarketplacePanel.tsx",
-          "line": 702,
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 696,
           "column": 17
         }
       ]
@@ -11497,7 +12378,7 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 216,
+          "line": 217,
           "column": 23
         }
       ]
@@ -11510,8 +12391,8 @@
       ],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 461,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 447,
           "column": 15
         }
       ]
@@ -11522,14 +12403,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 364,
+          "file": "features/providers/accounts/ConcurrencyMenu.tsx",
+          "line": 52,
           "column": 20
-        },
-        {
-          "file": "features/plugins/PluginResourcePanels.tsx",
-          "line": 656,
-          "column": 18
         }
       ]
     },
@@ -11539,9 +12415,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 670,
-          "column": 45
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 631,
+          "column": 49
         }
       ]
     },
@@ -11551,28 +12427,18 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 247,
-          "column": 33
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 338,
+          "column": 34
         },
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 248,
-          "column": 20
-        },
-        {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 328,
-          "column": 30
-        },
-        {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 394,
-          "column": 19
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 587,
+          "column": 15
         },
         {
           "file": "features/settings/AppLifecycleSettingsCard.tsx",
-          "line": 243,
+          "line": 244,
           "column": 27
         }
       ]
@@ -11626,14 +12492,14 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 378,
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 568,
           "column": 7
         },
         {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 683,
-          "column": 29
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 654,
+          "column": 14
         }
       ]
     },
@@ -11659,7 +12525,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 250,
+          "line": 252,
           "column": 289
         }
       ]
@@ -11670,9 +12536,23 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 898,
-          "column": 21
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 908,
+          "column": 23
+        }
+      ]
+    },
+    "fc7749697b09c81c": {
+      "source": "免费 ({count})",
+      "kind": "template",
+      "placeholders": [
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/providers/models/ModelChipSelector.tsx",
+          "line": 145,
+          "column": 20
         }
       ]
     },
@@ -11687,19 +12567,19 @@
           "column": 77
         },
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 548,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 566,
           "column": 14
         },
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 878,
-          "column": 42
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 887,
+          "column": 46
         },
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 881,
-          "column": 25
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 890,
+          "column": 29
         }
       ]
     },
@@ -11710,12 +12590,12 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 135,
+          "line": 137,
           "column": 39
         },
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 261,
+          "line": 263,
           "column": 28
         }
       ]
@@ -11753,18 +12633,6 @@
           "file": "features/home/metrics/HomeMetrics.tsx",
           "line": 113,
           "column": 5
-        }
-      ]
-    },
-    "fd77192739703811": {
-      "source": "批量导入",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/plugins/PluginManagementPage.tsx",
-          "line": 511,
-          "column": 45
         }
       ]
     },
@@ -11813,7 +12681,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 128,
+          "line": 130,
           "column": 30
         }
       ]
@@ -11824,9 +12692,9 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 935,
-          "column": 38
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 945,
+          "column": 40
         }
       ]
     },
@@ -11837,12 +12705,12 @@
       "refs": [
         {
           "file": "features/home/HomePage.tsx",
-          "line": 186,
+          "line": 201,
           "column": 25
         },
         {
           "file": "shell/AppLayout.tsx",
-          "line": 84,
+          "line": 99,
           "column": 14
         }
       ]
@@ -11854,7 +12722,7 @@
       "refs": [
         {
           "file": "features/runtime/CursorRuntimeSettings.tsx",
-          "line": 325,
+          "line": 327,
           "column": 39
         }
       ]
@@ -11877,19 +12745,24 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 690,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 737,
           "column": 35
         },
         {
-          "file": "features/models/CursorSettingsPage.tsx",
-          "line": 720,
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 767,
           "column": 35
         },
         {
           "file": "features/settings/CommitSettingsCard.tsx",
-          "line": 148,
+          "line": 153,
           "column": 24
+        },
+        {
+          "file": "features/settings/DefaultHeadersSettingsCard.tsx",
+          "line": 186,
+          "column": 37
         },
         {
           "file": "features/settings/ExternalApiSettingsCard.tsx",
@@ -11908,7 +12781,7 @@
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 207,
+          "line": 208,
           "column": 123
         },
         {
@@ -11925,17 +12798,17 @@
       "refs": [
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 99,
+          "line": 100,
           "column": 46
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 228,
+          "line": 229,
           "column": 24
         },
         {
           "file": "features/settings/SettingsPage.tsx",
-          "line": 241,
+          "line": 242,
           "column": 60
         }
       ]

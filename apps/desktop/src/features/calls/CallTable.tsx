@@ -3,6 +3,7 @@ import { usePreferences } from "../../app/preferences";
 import controls from "../../ui/Controls.module.scss";
 import { DataTable, type DataTableColumn } from "../../ui/DataTable";
 import { Icon } from "../../ui/Icon";
+import { SourceBadge } from "../../ui/SourceBadge";
 import { TooltipTrigger } from "../../ui/TooltipTrigger";
 import { eyeIcon } from "../../ui/icons";
 import styles from "./CallTable.module.scss";
@@ -22,7 +23,15 @@ export function callRouteLabel(call: Pick<CallSummary, "route" | "provider_type"
  * Simple mode displays 9 core columns; expert mode appends latency breakdown,
  * cache token split, message/tool counts, error fields, and internal IDs.
  */
-export function CallTable({ calls, onDetails }: { calls: CallSummary[]; onDetails: (call: CallSummary) => void }) {
+export function CallTable({
+  calls,
+  onDetails,
+  sourceForCall,
+}: {
+  calls: CallSummary[];
+  onDetails: (call: CallSummary) => void;
+  sourceForCall?: (call: CallSummary) => string | null;
+}) {
   const { mode } = usePreferences();
   const isExpert = mode === "expert";
 
@@ -39,8 +48,19 @@ export function CallTable({ calls, onDetails }: { calls: CallSummary[]; onDetail
     {
       key: "display_name",
       header: t("显示名称"),
-      render: (call) => call.display_name,
-      title: (call) => call.display_name,
+      render: (call) => {
+        const source = sourceForCall?.(call);
+        return (
+          <span className={styles.modelCell}>
+            <span className={styles.modelName}>{call.display_name}</span>
+            {source && <SourceBadge label={source} compact />}
+          </span>
+        );
+      },
+      title: (call) => {
+        const source = sourceForCall?.(call);
+        return source ? `${call.display_name} (${source})` : call.display_name;
+      },
     },
     {
       key: "created_at",

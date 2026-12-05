@@ -4,6 +4,7 @@ mod attempt;
 mod delta;
 mod event;
 mod gemini;
+pub(crate) mod header_presets;
 mod normalize;
 mod openai_chat;
 mod openai_responses;
@@ -24,7 +25,7 @@ pub use gemini::GeminiProvider;
 pub use openai_chat::OpenAiChatProvider;
 pub use openai_responses::OpenAiResponsesProvider;
 pub use recorder::CallRecorder;
-pub(crate) use router::custom_headers;
+pub(crate) use router::{effective_custom_headers_for_model, merge_header_objects};
 
 pub(crate) fn native_usage(
     kind: crate::model::ProviderType,

@@ -1,5 +1,5 @@
 import { __descriptor, __getRegisteredPlugin } from "crbyok:plugin";
-import { loadOpenCodePlugin } from "./opencode_adapter.ts";
+import { loadOpenCodePlugin } from "./opencode/index.ts";
 
 const mode = Deno.args[0] === "--opencode" ? "opencode" : "native";
 const entryUrl = mode === "opencode" ? Deno.args[1] : Deno.args[0];

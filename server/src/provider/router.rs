@@ -94,18 +94,18 @@ impl Provider for ProviderRouter {
                     let recorder = start_recorder(&store, &invocation, &model.id, &model.display_name, provider_type, &request_url, &model.model_id).await?;
                     let guard = recorder.cancel_on_drop();
                     let api_key = store.model_api_key(&model).await?;
+                    let default_headers = store.default_headers_settings().await?;
                     let config = ProviderConfig {
                         kind: provider_kind(provider_type),
                         request_url,
                         api_key,
-                        custom_headers: if model.custom_headers_enabled {
-                            custom_headers(
-                                &model.custom_headers,
-                                &invocation.conversation_id,
-                            )?
-                        } else {
-                            reqwest::header::HeaderMap::new()
-                        },
+                        custom_headers: effective_custom_headers_for_model(
+                            &default_headers,
+                            model.custom_headers_enabled,
+                            &model.custom_headers,
+                            &invocation.conversation_id,
+                            Some(&model.model_id),
+                        )?,
                         max_output_tokens: model.max_output_tokens(),
                         request_timeout,
                         allowed_body_fields: None,
@@ -371,11 +371,100 @@ fn root_error_message(error: &(dyn std::error::Error + 'static)) -> String {
     current.to_string()
 }
 
+/// Global default headers must never clobber provider credentials or HTTP/JSON framing.
+fn is_protected_default_header(name: &str) -> bool {
+    matches!(
+        name.trim().to_ascii_lowercase().as_str(),
+        "authorization"
+            | "x-api-key"
+            | "x-goog-api-key"
+            | "proxy-authorization"
+            | "content-type"
+            | "content-length"
+            | "host"
+            | "connection"
+            | "transfer-encoding"
+    )
+}
+
+pub(crate) fn merge_header_objects(
+    defaults: &crate::storage::DefaultHeadersSettings,
+    provider_enabled: bool,
+    provider_headers: &serde_json::Value,
+) -> serde_json::Value {
+    let mut merged = serde_json::Map::new();
+    if defaults.enabled {
+        for (name, value) in &defaults.headers {
+            if is_protected_default_header(name) {
+                continue;
+            }
+            merged.insert(name.clone(), serde_json::Value::String(value.clone()));
+        }
+    }
+    if provider_enabled {
+        if let Some(object) = provider_headers.as_object() {
+            for (name, value) in object {
+                // 供应商单独配置的同名请求头（忽略大小写）优先于全局默认请求头。
+                merged.retain(|existing, _| !existing.eq_ignore_ascii_case(name));
+                merged.insert(name.clone(), value.clone());
+            }
+        }
+    }
+    serde_json::Value::Object(merged)
+}
+
+#[cfg(test)]
+pub(crate) fn effective_custom_headers(
+    defaults: &crate::storage::DefaultHeadersSettings,
+    provider_enabled: bool,
+    provider_headers: &serde_json::Value,
+    conversation_id: &str,
+) -> Result<reqwest::header::HeaderMap> {
+    effective_custom_headers_for_model(
+        defaults,
+        provider_enabled,
+        provider_headers,
+        conversation_id,
+        None,
+    )
+}
+
+pub(crate) fn effective_custom_headers_for_model(
+    defaults: &crate::storage::DefaultHeadersSettings,
+    provider_enabled: bool,
+    provider_headers: &serde_json::Value,
+    conversation_id: &str,
+    model_id: Option<&str>,
+) -> Result<reqwest::header::HeaderMap> {
+    let has_defaults = defaults.enabled && !defaults.headers.is_empty();
+    if !has_defaults && !provider_enabled {
+        return Ok(reqwest::header::HeaderMap::new());
+    }
+    if !has_defaults {
+        return custom_headers_for_model(provider_headers, conversation_id, model_id);
+    }
+    if provider_enabled && !provider_headers.is_object() {
+        return Err(Error::Config("custom headers must be an object".into()));
+    }
+    let merged = merge_header_objects(defaults, provider_enabled, provider_headers);
+    custom_headers_for_model(&merged, conversation_id, model_id)
+}
+
+#[cfg(test)]
 pub(crate) fn custom_headers(
     value: &serde_json::Value,
     conversation_id: &str,
 ) -> Result<reqwest::header::HeaderMap> {
-    let rendered = super::request_template::render_json_strings(value, conversation_id);
+    custom_headers_for_model(value, conversation_id, None)
+}
+
+fn custom_headers_for_model(
+    value: &serde_json::Value,
+    conversation_id: &str,
+    model_id: Option<&str>,
+) -> Result<reqwest::header::HeaderMap> {
+    let ctx = super::request_template::TemplateContext::for_request(conversation_id, model_id);
+    let rendered = super::request_template::render_json_strings_with_context(value, &ctx);
     let object = rendered
         .as_object()
         .ok_or_else(|| Error::Config("custom headers must be an object".into()))?;
@@ -455,6 +544,83 @@ mod tests {
             "cursor/cursor-conversation-id"
         );
         assert_eq!(template["x-opencode-session-id"], "{{SessionId}}");
+    }
+
+    #[test]
+    fn effective_custom_headers_respects_disabled_and_provider_override() {
+        use crate::storage::DefaultHeadersSettings;
+        use std::collections::BTreeMap;
+
+        let disabled = DefaultHeadersSettings {
+            enabled: false,
+            headers: BTreeMap::from([("User-Agent".into(), "Cursor/3.0".into())]),
+        };
+        let empty =
+            effective_custom_headers(&disabled, false, &serde_json::json!({}), "conv-1").unwrap();
+        assert!(empty.is_empty());
+
+        let enabled = DefaultHeadersSettings {
+            enabled: true,
+            headers: BTreeMap::from([
+                ("User-Agent".into(), "Cursor/3.0".into()),
+                ("X-Shared".into(), "global-{{SessionId}}".into()),
+            ]),
+        };
+        let from_default =
+            effective_custom_headers(&enabled, false, &serde_json::json!({}), "conv-1").unwrap();
+        assert_eq!(from_default.get("user-agent").unwrap(), "Cursor/3.0");
+        assert_eq!(from_default.get("x-shared").unwrap(), "global-conv-1");
+
+        let overridden = effective_custom_headers(
+            &enabled,
+            true,
+            &serde_json::json!({ "user-agent": "CustomAgent/1.0", "X-Only": "1" }),
+            "conv-1",
+        )
+        .unwrap();
+        assert_eq!(overridden.get("user-agent").unwrap(), "CustomAgent/1.0");
+        assert_eq!(overridden.get("x-shared").unwrap(), "global-conv-1");
+        assert_eq!(overridden.get("x-only").unwrap(), "1");
+
+        // Protected auth/protocol headers in global defaults are stripped so real credentials
+        // and HTTP/JSON framing cannot be clobbered, while provider-specific headers still apply.
+        let unsafe_defaults = DefaultHeadersSettings {
+            enabled: true,
+            headers: BTreeMap::from([
+                (
+                    "Authorization".into(),
+                    "Bearer {{access_token_or_api_key}}".into(),
+                ),
+                ("x-api-key".into(), "{{api_key}}".into()),
+                ("Content-Type".into(), "text/plain".into()),
+                ("User-Agent".into(), "claude-cli/2.1.330".into()),
+            ]),
+        };
+        let safe = effective_custom_headers_for_model(
+            &unsafe_defaults,
+            false,
+            &serde_json::json!({}),
+            "conv-1",
+            Some("claude-sonnet-4"),
+        )
+        .unwrap();
+        assert!(safe.get("authorization").is_none());
+        assert!(safe.get("x-api-key").is_none());
+        assert!(safe.get("content-type").is_none());
+        assert_eq!(safe.get("user-agent").unwrap(), "claude-cli/2.1.330");
+
+        let explicit_provider_auth = effective_custom_headers_for_model(
+            &unsafe_defaults,
+            true,
+            &serde_json::json!({ "Authorization": "Bearer real-provider-token" }),
+            "conv-1",
+            Some("claude-sonnet-4"),
+        )
+        .unwrap();
+        assert_eq!(
+            explicit_provider_auth.get("authorization").unwrap(),
+            "Bearer real-provider-token"
+        );
     }
 
     #[tokio::test]

@@ -13,9 +13,9 @@ beforeEach(async () => {
 });
 
 describe("preferences", () => {
-  it("starts with dark theme, simple interface, auto updates, and partial account masking", () => {
+  it("starts with system theme, simple interface, auto updates, and partial account masking", () => {
     expect(module.preferences.getSnapshot()).toEqual({
-      theme: "default-dark",
+      theme: "system",
       mode: "simple",
       updateMode: "auto",
       accountDisplayMode: "partial",
@@ -38,11 +38,45 @@ describe("preferences", () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
+  it("follows system color scheme changes when theme is set to system", async () => {
+    let matchesLight = true;
+    const changeListeners = new Set<() => void>();
+    vi.stubGlobal("matchMedia", vi.fn(() => ({
+      get matches() {
+        return matchesLight;
+      },
+      addEventListener: (_event: string, listener: () => void) => {
+        changeListeners.add(listener);
+      },
+      removeEventListener: (_event: string, listener: () => void) => {
+        changeListeners.delete(listener);
+      },
+    })));
+    vi.resetModules();
+
+    const fresh = await import("../../src/app/preferences");
+    const themeModule = await import("../../src/design/theme");
+
+    expect(fresh.preferences.getSnapshot().theme).toBe("system");
+    expect(themeModule.applyTheme("system")).toBe("default-light");
+    expect(document.documentElement.dataset.theme).toBe("default-light");
+
+    matchesLight = false;
+    changeListeners.forEach((listener) => listener());
+    expect(document.documentElement.dataset.theme).toBe("default-dark");
+
+    fresh.preferences.setTheme("default-light");
+    expect(changeListeners.size).toBe(0);
+    expect(document.documentElement.dataset.theme).toBe("default-light");
+
+    vi.unstubAllGlobals();
+  });
+
   it("persists the expert interface mode without touching other fields", () => {
     module.preferences.setMode("expert");
 
     expect(module.preferences.getSnapshot()).toEqual({
-      theme: "default-dark",
+      theme: "system",
       mode: "expert",
       updateMode: "auto",
       accountDisplayMode: "partial",

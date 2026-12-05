@@ -11,3 +11,18 @@
 .completed { color: var(--oa-status-success); }
 .error,
 .failed { color: var(--oa-status-danger); }
+
+.modelCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.modelName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

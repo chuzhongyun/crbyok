@@ -39,8 +39,22 @@ pub struct ResourceRecord {
     pub key: String,
     pub private_data: serde_json::Value,
     pub state: ResourceState,
+    #[serde(default)]
+    pub preferred: bool,
+    /// None = 沿用提供商默认并发; Some(0) = 不限制; Some(n) = 最大并发 n。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_concurrency: Option<u32>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
+}
+
+pub const MAX_RESOURCE_CONCURRENCY: u32 = 1000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResourceConcurrencySetting {
+    Inherit,
+    Unlimited,
+    Custom(u32),
 }
 
 impl ResourceRecord {
@@ -269,6 +283,8 @@ impl PluginStateStore {
                         key: draft.key,
                         private_data: draft.private_data,
                         state,
+                        preferred: false,
+                        max_concurrency: None,
                         created_at_ms: now,
                         updated_at_ms: now,
                     });
@@ -300,6 +316,48 @@ impl PluginStateStore {
             record.state = state.into();
         }
         record.updated_at_ms = now_ms();
+        self.save_resources(plugin_id, resource_type, &records)
+            .await
+    }
+
+    pub async fn update_resource_settings(
+        &self,
+        plugin_id: &str,
+        resource_type: &str,
+        resource_id: &str,
+        preferred: Option<bool>,
+        concurrency: Option<ResourceConcurrencySetting>,
+    ) -> Result<()> {
+        if let Some(ResourceConcurrencySetting::Custom(limit)) = concurrency {
+            if limit == 0 || limit > MAX_RESOURCE_CONCURRENCY {
+                return Err(Error::Config(format!(
+                    "resource concurrency must be between 1 and {MAX_RESOURCE_CONCURRENCY}"
+                )));
+            }
+        }
+        let mut records = self.resources(plugin_id, resource_type).await?;
+        if !records.iter().any(|record| record.id == resource_id) {
+            return Err(Error::RunNotFound(format!("plugin resource {resource_id}")));
+        }
+        let now = now_ms();
+        for record in &mut records {
+            if record.id == resource_id {
+                if let Some(pref) = preferred {
+                    record.preferred = pref;
+                }
+                if let Some(setting) = concurrency {
+                    record.max_concurrency = match setting {
+                        ResourceConcurrencySetting::Inherit => None,
+                        ResourceConcurrencySetting::Unlimited => Some(0),
+                        ResourceConcurrencySetting::Custom(limit) => Some(limit),
+                    };
+                }
+                record.updated_at_ms = now;
+            } else if preferred == Some(true) && record.preferred {
+                record.preferred = false;
+                record.updated_at_ms = now;
+            }
+        }
         self.save_resources(plugin_id, resource_type, &records)
             .await
     }
@@ -493,5 +551,99 @@ mod tests {
         assert_eq!(models.len(), 1);
         assert!(models[0].images);
         assert_eq!(models[0].private_data["reasoningEfforts"][0], "low");
+    }
+
+    #[tokio::test]
+    async fn updates_preferred_exclusively_and_persists_concurrency() {
+        let (_root, store) = store();
+        store
+            .upsert_resources(
+                "dev.example",
+                "account",
+                vec![
+                    ResourceDraft {
+                        key: "acct-1".into(),
+                        private_data: serde_json::json!({"token":"one"}),
+                        state: None,
+                    },
+                    ResourceDraft {
+                        key: "acct-2".into(),
+                        private_data: serde_json::json!({"token":"two"}),
+                        state: None,
+                    },
+                ],
+            )
+            .await
+            .unwrap();
+        let records = store.resources("dev.example", "account").await.unwrap();
+        let first_id = records[0].id.clone();
+        let second_id = records[1].id.clone();
+
+        store
+            .update_resource_settings(
+                "dev.example",
+                "account",
+                &first_id,
+                Some(true),
+                Some(ResourceConcurrencySetting::Custom(4)),
+            )
+            .await
+            .unwrap();
+        let records = store.resources("dev.example", "account").await.unwrap();
+        assert!(records[0].preferred);
+        assert!(!records[1].preferred);
+        assert_eq!(records[0].max_concurrency, Some(4));
+
+        // Setting preferred on acct-2 clears acct-1.
+        store
+            .update_resource_settings(
+                "dev.example",
+                "account",
+                &second_id,
+                Some(true),
+                Some(ResourceConcurrencySetting::Unlimited),
+            )
+            .await
+            .unwrap();
+        let records = store.resources("dev.example", "account").await.unwrap();
+        assert!(!records[0].preferred);
+        assert!(records[1].preferred);
+        assert_eq!(records[1].max_concurrency, Some(0));
+
+        // Inherit resets override back to None.
+        store
+            .update_resource_settings(
+                "dev.example",
+                "account",
+                &second_id,
+                None,
+                Some(ResourceConcurrencySetting::Inherit),
+            )
+            .await
+            .unwrap();
+        let records = store.resources("dev.example", "account").await.unwrap();
+        assert_eq!(records[1].max_concurrency, None);
+
+        // Out-of-range custom concurrency is rejected.
+        assert!(store
+            .update_resource_settings(
+                "dev.example",
+                "account",
+                &first_id,
+                None,
+                Some(ResourceConcurrencySetting::Custom(0)),
+            )
+            .await
+            .is_err());
+        assert!(store
+            .update_resource_settings(
+                "dev.example",
+                "account",
+                &first_id,
+                None,
+                Some(ResourceConcurrencySetting::Custom(1001)),
+            )
+            .await
+            .is_err());
     }
 }

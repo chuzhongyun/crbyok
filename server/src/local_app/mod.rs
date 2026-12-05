@@ -30,6 +30,10 @@ pub(crate) fn proxy_host_allowed(host: &str) -> bool {
     proxy::is_cursor_host(host)
 }
 
+pub(crate) fn detected_cursor_version() -> Option<String> {
+    compatibility::detect().0
+}
+
 pub(crate) fn request_uses_local_cursor_token(headers: &axum::http::HeaderMap) -> bool {
     headers
         .get(axum::http::header::AUTHORIZATION)
@@ -74,6 +78,7 @@ pub struct CursorHarnessStatus {
     pub enabled_models: usize,
     pub integration: IntegrationState,
     pub settings_applied: bool,
+    pub auto_update_enabled: bool,
     pub proxy_url: Option<String>,
     pub ca_install_command: Option<String>,
     pub cursor_running: Option<bool>,
@@ -136,6 +141,17 @@ impl CursorHarness {
 
     pub async fn set_enabled(&self, enabled: bool) -> Result<CursorHarnessStatus> {
         self.inner.set_enabled(enabled).await
+    }
+
+    pub async fn set_auto_update_enabled(&self, enabled: bool) -> Result<CursorHarnessStatus> {
+        tokio::task::spawn_blocking(move || settings::write_auto_update_enabled(enabled))
+            .await
+            .map_err(|error| {
+                crate::Error::Store(format!("Cursor auto-update settings task failed: {error}"))
+            })??;
+        let mut status = self.snapshot().await?;
+        status.cursor_running = Some(process::is_cursor_running().await);
+        Ok(status)
     }
 
     pub async fn restart_cursor(&self) -> Result<CursorHarnessStatus> {

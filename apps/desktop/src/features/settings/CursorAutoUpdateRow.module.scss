@@ -1,0 +1,18 @@
+@use "../../styles/typography" as type;
+
+.control {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.stateLabel {
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+  white-space: nowrap;
+}
+
+.enabled {
+  color: var(--oa-status-info);
+}

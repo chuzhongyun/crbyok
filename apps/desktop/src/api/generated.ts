@@ -6,7 +6,7 @@ export const CONTROL_PROTOCOL_VERSION = 2 as const;
 export const DEFAULT_PAGE_SIZE = 50 as const;
 export const MAX_PAGE_SIZE = 200 as const;
 
-export const CONTROL_SCHEMA_HASH = "6a4e48b77fe2b31255c79afd7e728b7b2b63e6729c58a84bb43b0754b47f9713" as const;
+export const CONTROL_SCHEMA_HASH = "7d48dacbbc2b277bd66b3d21c5102768a0a18ce9f4beec05c24e15d763e94046" as const;
 
 export type ChangeTopic = "meta" | "models" | "calls" | "settings" | "storage" | "plugins" | "harness";
 
@@ -37,12 +37,14 @@ export const CONTROL_OPERATION_TOPICS = {
   harnessCursorStatus: "harness",
   harnessCursorInitializeCa: "harness",
   harnessCursorSetEnabled: "harness",
+  harnessCursorSetAutoUpdate: "harness",
   harnessCursorRestart: "harness",
   harnessCursorSelfTest: "harness",
   harnessLinuxCaStatus: "harness",
   harnessLinuxCaInstall: "harness",
   harnessLinuxCaRemove: "harness",
   pluginsList: "plugins",
+  pluginsGet: "plugins",
   pluginsRemove: "plugins",
   pluginsUninstall: "plugins",
   pluginsRegistryList: "plugins",
@@ -58,6 +60,7 @@ export const CONTROL_OPERATION_TOPICS = {
   pluginsRefreshResource: "plugins",
   pluginsResourceAction: "plugins",
   pluginsDeleteResource: "plugins",
+  pluginsUpdateResourceSettings: "plugins",
   pluginsSyncModels: "plugins",
   pluginsSetModelEnabled: "plugins",
   settingsObservabilityGet: "settings",
@@ -74,6 +77,9 @@ export const CONTROL_OPERATION_TOPICS = {
   settingsTabUpdate: "settings",
   settingsPluginRegistriesGet: "settings",
   settingsPluginRegistriesUpdate: "settings",
+  settingsDefaultHeadersGet: "settings",
+  settingsDefaultHeadersUpdate: "settings",
+  settingsDefaultHeadersPresets: "settings",
   settingsDesktopGet: "settings",
   settingsDesktopUpdate: "settings",
   settingsCommitGet: "settings",
@@ -320,6 +326,7 @@ export type CredentialMutation = {
 export type CursorCompatibility = "in_range" | "older" | "newer" | "unknown";
 
 export interface CursorHarnessStatus {
+  auto_update_enabled: boolean;
   ca: CaState;
   ca_install_command?: string | null;
   compatibility: CursorCompatibility;
@@ -385,6 +392,20 @@ export interface CursorTraceSummary {
   response_event_count: number;
   route: string;
   status: string;
+}
+
+export interface DefaultHeaderPreset {
+  headers: Record<string, string>;
+  id: string;
+}
+
+export interface DefaultHeadersPresetsResponse {
+  presets: DefaultHeaderPreset[];
+}
+
+export interface DefaultHeadersSettings {
+  enabled: boolean;
+  headers: Record<string, string>;
 }
 
 export interface DesktopSettings {
@@ -601,6 +622,8 @@ export interface PluginAddMethod {
   type: string;
 }
 
+export type PluginConcurrencyMode = "inherit" | "unlimited" | "custom";
+
 export interface PluginDescriptor {
   author?: string | null;
   canUninstall: boolean;
@@ -752,6 +775,7 @@ export interface PluginRegistrySettings {
   communityEnabled: boolean;
   communityRegistryUrl: string;
   customRegistryUrls: string[];
+  updateCheckInterval?: PluginUpdateCheckInterval;
 }
 
 export interface PluginResourceAction {
@@ -792,6 +816,7 @@ export interface PluginResourceDescriptor {
   add: PluginAddMethod[];
   canRefresh: boolean;
   canRemove: boolean;
+  defaultMaxConcurrency?: number | null;
   displayName: PluginLocalizedText;
   import?: PluginImportDescriptor | null;
   resources: PluginResourceView[];
@@ -799,11 +824,24 @@ export interface PluginResourceDescriptor {
 }
 
 export interface PluginResourceMetric {
+  amount?: number | null;
+  aside?: boolean | null;
+  display?: string | null;
   id: string;
   label: PluginLocalizedText;
+  limit?: number | null;
   resetAtMs?: number | null;
+  runsOut?: number | null;
+  runsOutAtMs?: number | null;
   unit: string;
+  unitLabel?: string | null;
   value: number;
+}
+
+export interface PluginResourceSettingsRequest {
+  concurrencyMode?: PluginConcurrencyMode | null;
+  maxConcurrency?: number | null;
+  preferred?: boolean | null;
 }
 
 export interface PluginResourceState {
@@ -817,8 +855,12 @@ export interface PluginResourceView {
   description?: PluginLocalizedText | null;
   displayName: string;
   id: string;
+  inFlight?: number;
+  maxConcurrency?: number | null;
   metrics: PluginResourceMetric[];
+  preferred?: boolean;
   state: PluginResourceState;
+  usageFetchedAtMs?: number | null;
 }
 
 export type PluginRuntimePhase = "checking" | "downloading" | "verifying" | "installing" | "validating";
@@ -836,6 +878,8 @@ export interface PluginRuntimeStatus {
 }
 
 export type PluginSourceKind = "builtin" | "custom" | "community";
+
+export type PluginUpdateCheckInterval = "manual" | "1h" | "6h" | "12h" | "24h" | "168h";
 
 export interface PortSettings {
   proxy_port: number;
@@ -1257,12 +1301,14 @@ export function createControlApi(transport: ControlTransport) {
     harnessCursorStatus: (options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("GET", `/harness/cursor/status`, options),
     harnessCursorInitializeCa: (options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("POST", `/harness/cursor/ca/initialize`, options),
     harnessCursorSetEnabled: (body: SetCursorEnabledRequest, options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("PUT", `/harness/cursor/enabled`, { ...options, body }),
+    harnessCursorSetAutoUpdate: (body: SetCursorEnabledRequest, options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("PUT", `/harness/cursor/auto-update`, { ...options, body }),
     harnessCursorRestart: (options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("POST", `/harness/cursor/restart`, options),
     harnessCursorSelfTest: (body: CursorSelfTestInput, options?: ControlRequestOptions) => transport.request<CursorSelfTestReport>("POST", `/harness/cursor/selftest`, { ...options, body }),
     harnessLinuxCaStatus: (options?: ControlRequestOptions) => transport.request<LinuxCaTrustStatus>("GET", `/harness/cursor/ca/user-trust`, options),
     harnessLinuxCaInstall: (options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("POST", `/harness/cursor/ca/user-trust`, options),
     harnessLinuxCaRemove: (options?: ControlRequestOptions) => transport.request<LinuxCaTrustStatus>("DELETE", `/harness/cursor/ca/user-trust`, options),
     pluginsList: (options?: ControlRequestOptions) => transport.request<PluginList>("GET", `/plugins`, options),
+    pluginsGet: (pluginId: string, options?: ControlRequestOptions) => transport.request<PluginDescriptor>("GET", `/plugins/${pathParam(pluginId)}`, options),
     pluginsRemove: (pluginId: string, options?: ControlRequestOptions) => transport.request<void>("DELETE", `/plugins/${pathParam(pluginId)}`, options),
     pluginsUninstall: (pluginId: string, options?: ControlRequestOptions) => transport.request<void>("DELETE", `/plugins/installed/${pathParam(pluginId)}`, options),
     pluginsRegistryList: (options?: ControlRequestOptions) => transport.request<RemotePluginCatalog>("GET", `/plugins/registry`, options),
@@ -1278,6 +1324,7 @@ export function createControlApi(transport: ControlTransport) {
     pluginsRefreshResource: (pluginId: string, resourceType: string, resourceId: string, options?: ControlRequestOptions) => transport.request<void>("POST", `/plugins/${pathParam(pluginId)}/resources/${pathParam(resourceType)}/${pathParam(resourceId)}/refresh`, options),
     pluginsResourceAction: (pluginId: string, resourceType: string, resourceId: string, actionId: string, body: PluginResourceActionInput, options?: ControlRequestOptions) => transport.request<PluginResourceActionResult>("POST", `/plugins/${pathParam(pluginId)}/resources/${pathParam(resourceType)}/${pathParam(resourceId)}/actions/${pathParam(actionId)}`, { ...options, body }),
     pluginsDeleteResource: (pluginId: string, resourceType: string, resourceId: string, options?: ControlRequestOptions) => transport.request<void>("DELETE", `/plugins/${pathParam(pluginId)}/resources/${pathParam(resourceType)}/${pathParam(resourceId)}`, options),
+    pluginsUpdateResourceSettings: (pluginId: string, resourceType: string, resourceId: string, body: PluginResourceSettingsRequest, options?: ControlRequestOptions) => transport.request<void>("PUT", `/plugins/${pathParam(pluginId)}/resources/${pathParam(resourceType)}/${pathParam(resourceId)}/settings`, { ...options, body }),
     pluginsSyncModels: (pluginId: string, providerId: string, options?: ControlRequestOptions) => transport.request<PluginModelSyncResult>("POST", `/plugins/${pathParam(pluginId)}/providers/${pathParam(providerId)}/models/sync`, options),
     pluginsSetModelEnabled: (pluginId: string, providerId: string, body: PluginModelEnabledRequest, options?: ControlRequestOptions) => transport.request<void>("PUT", `/plugins/${pathParam(pluginId)}/providers/${pathParam(providerId)}/models/enabled`, { ...options, body }),
     settingsObservabilityGet: (options?: ControlRequestOptions) => transport.request<ObservabilitySettings>("GET", `/settings/observability`, options),
@@ -1294,6 +1341,9 @@ export function createControlApi(transport: ControlTransport) {
     settingsTabUpdate: (body: TabSettings, options?: ControlRequestOptions) => transport.request<TabSettings>("PUT", `/settings/tab`, { ...options, body }),
     settingsPluginRegistriesGet: (options?: ControlRequestOptions) => transport.request<PluginRegistrySettings>("GET", `/settings/plugin-registries`, options),
     settingsPluginRegistriesUpdate: (body: PluginRegistrySettings, options?: ControlRequestOptions) => transport.request<PluginRegistrySettings>("PUT", `/settings/plugin-registries`, { ...options, body }),
+    settingsDefaultHeadersGet: (options?: ControlRequestOptions) => transport.request<DefaultHeadersSettings>("GET", `/settings/default-headers`, options),
+    settingsDefaultHeadersUpdate: (body: DefaultHeadersSettings, options?: ControlRequestOptions) => transport.request<DefaultHeadersSettings>("PUT", `/settings/default-headers`, { ...options, body }),
+    settingsDefaultHeadersPresets: (options?: ControlRequestOptions) => transport.request<DefaultHeadersPresetsResponse>("GET", `/settings/default-headers/presets`, options),
     settingsDesktopGet: (options?: ControlRequestOptions) => transport.request<DesktopSettings>("GET", `/settings/desktop`, options),
     settingsDesktopUpdate: (body: DesktopSettingsInput, options?: ControlRequestOptions) => transport.request<DesktopSettings>("PUT", `/settings/desktop`, { ...options, body }),
     settingsCommitGet: (options?: ControlRequestOptions) => transport.request<CommitSettingsView>("GET", `/settings/commit`, options),

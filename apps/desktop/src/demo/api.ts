@@ -93,6 +93,7 @@ let harnessStatus: CursorHarnessStatus = {
   enabled_models: models.length,
   integration: "enabled",
   settings_applied: true,
+  auto_update_enabled: true,
   proxy_url: "http://127.0.0.1:54321",
   ca_install_command: null,
   public_tab_outage_count: 0,
@@ -105,6 +106,7 @@ let portSettings = { proxy_port: 0, service_port: 0 };
 let externalApiSettings: ExternalApiSettings = { enabled: false, has_secret: false };
 let proxySettings: ProxySettings = { mode: "default", address: "", auth_enabled: false, username: "", has_secret: false };
 let tabSettings: TabSettings = { mode: "direct", address: "" };
+let defaultHeadersSettings = { enabled: false, headers: {} as Record<string, string> };
 let storage: StatisticsStorage = { call_count: calls.length, trace_count: calls.length };
 let quota: QuotaStatus = {
   enabled: true,
@@ -247,6 +249,15 @@ export function installDemoApi() {
       };
       return json(harnessStatus);
     }
+    if (path === "/harness/cursor/auto-update") {
+      const enabled = Boolean((body as { enabled?: unknown } | null)?.enabled);
+      harnessStatus = {
+        ...harnessStatus,
+        auto_update_enabled: enabled,
+        cursor_running: true,
+      };
+      return json(harnessStatus);
+    }
     if (path === "/harness/cursor/selftest") return json(createSelfTest((body ?? {}) as CursorSelfTestInput));
     if (path === "/diagnostics") {
       return new Response(new Uint8Array([80, 75, 5, 6, ...Array<number>(18).fill(0)]), {
@@ -255,6 +266,7 @@ export function installDemoApi() {
     }
     if (path === "/harness/cursor/ca/user-trust") return json({ supported: false, argv_path: null, authority_configured: false, nss_available: false, nss_trusted: false, nss_note: null, system_trusted: false });
     if (path === "/plugins") return json({ items: [] });
+    if (/^\/plugins\/[^/]+$/.test(path) && method === "GET") return json({ error: "not found" }, 404);
     if (path === "/plugins/registry") return json({ items: [], errors: [] });
     if (path === "/plugins/registry/install") return json({ pluginId: "demo", name: "Demo", version: "1.0.0", kind: "native", source: "custom" });
     if (path === "/plugins/registry/install/status") return json(null);
@@ -269,6 +281,7 @@ export function installDemoApi() {
         customRegistryUrls: [],
         communityEnabled: true,
         communityRegistryUrl: "https://raw.githubusercontent.com/magpie-community/plugins/main/registry.json",
+        updateCheckInterval: "6h",
       });
     }
     if (path === "/settings/run-mode") {
@@ -283,6 +296,56 @@ export function installDemoApi() {
     if (path === "/settings/pricing") {
       if (method === "PUT") pricingSettings = body as typeof pricingSettings;
       return json(pricingSettings);
+    }
+    if (path === "/settings/default-headers") {
+      if (method === "PUT") {
+        const next = body as { enabled?: boolean; headers?: Record<string, string> } | null;
+        defaultHeadersSettings = {
+          enabled: Boolean(next?.enabled),
+          headers: next?.headers ?? {},
+        };
+      }
+      return json(defaultHeadersSettings);
+    }
+    if (path === "/settings/default-headers/presets") {
+      return json({
+        presets: [
+          {
+            id: "claude_code",
+            headers: {
+              Accept: "application/json",
+              "User-Agent": "claude-cli/2.1.330 (external, sdk-cli)",
+              "X-Claude-Code-Session-Id": "{{session_id}}",
+              "X-Stainless-Arch": "x64",
+              "X-Stainless-Lang": "js",
+              "X-Stainless-OS": "MacOS",
+              "X-Stainless-Package-Version": "0.128.0",
+              "X-Stainless-Retry-Count": "0",
+              "X-Stainless-Runtime": "node",
+              "X-Stainless-Runtime-Version": "v22.12.0",
+              "X-Stainless-Timeout": "600",
+              "anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,thinking-token-count-2026-05-13,advanced-tool-use-2025-11-20",
+              "anthropic-dangerous-direct-browser-access": "true",
+              "anthropic-version": "2023-06-01",
+              "x-app": "cli",
+            },
+          },
+          {
+            id: "codex",
+            headers: {
+              accept: "text/event-stream",
+              originator: "codex_exec",
+              "session-id": "{{session_id}}",
+              "thread-id": "{{thread_id}}",
+              "user-agent": "codex_exec/0.166.0-alpha.5.1 (Mac OS 15.0; x86_64) dumb (codex_exec; 0.166.0-alpha.5.1)",
+              "x-client-request-id": "{{request_id}}",
+              "x-codex-beta-features": "remote_compaction_v2",
+              "x-codex-turn-metadata": "{\"installation_id\":\"{{installation_id}}\",\"session_id\":\"{{session_id}}\",\"thread_id\":\"{{thread_id}}\",\"agent_name\":\"/root\",\"turn_id\":\"{{turn_id}}\",\"window_id\":\"{{session_id}}:0\",\"window_number\":0,\"context_window_id\":\"{{context_window_id}}\",\"request_kind\":\"turn\",\"history_initialization\":\"new\",\"root_turn_id\":\"{{turn_id}}\",\"thread_source\":\"user\",\"turn_trigger\":\"exec\",\"sandbox\":\"seatbelt\",\"sandbox_mode\":\"read-only\",\"auto_review_enabled\":false,\"node_repl_auto_review_required\":false,\"node_repl_disabled\":false,\"turn_started_at_unix_ms\":{{timestamp_ms}},\"analytics_enabled\":true,\"model\":\"{{model}}\"}",
+              "x-codex-window-id": "{{session_id}}:0",
+            },
+          },
+        ],
+      });
     }
     if (path === "/settings/observability") {
       if (method === "PUT") detailed = Boolean((body as { detailed?: unknown } | null)?.detailed);
@@ -495,6 +558,22 @@ function createOverview(params: URLSearchParams): Overview {
     },
     token_usage_granularity: granularity,
     token_usage_series: series,
+    observed_models: Array.from(
+      new Map(
+        calls
+          .filter((call): call is CallSummary & { model_hash: string } => Boolean(call.model_hash))
+          .map((call) => [
+            call.model_hash,
+            {
+              model_hash: call.model_hash,
+              model_id: call.model_id,
+              display_name: call.display_name,
+              provider_type: call.provider_type,
+              provider_url: call.provider_url,
+            },
+          ]),
+      ).values(),
+    ),
   };
 }
 

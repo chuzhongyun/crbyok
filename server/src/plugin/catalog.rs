@@ -85,7 +85,7 @@ impl PluginCatalog {
     }
 
     pub(crate) async fn entries(&self, executable: &Path) -> Vec<PluginEntry> {
-        let mut plugins: BTreeMap<String, PluginEntry> = BTreeMap::new();
+        let mut targets = Vec::new();
         for root in &self.roots {
             let is_installed_root = root == &self.installed_root;
             let mut directories = match child_directories(root) {
@@ -97,34 +97,45 @@ impl PluginCatalog {
             };
             directories.sort();
             for directory in directories {
-                match load_plugin(
+                targets.push((directory, is_installed_root));
+            }
+        }
+
+        let loaded = futures_util::future::join_all(targets.into_iter().map(
+            |(directory, is_installed_root)| async move {
+                let result = load_plugin(
                     &directory,
                     &self.definition_loader,
                     executable,
                     &self.app_version,
                     is_installed_root,
                 )
-                .await
-                {
-                    Ok(entry) => {
-                        if let Some(existing) = plugins.get(&entry.manifest.id) {
-                            if version_greater(&entry.manifest.version, &existing.manifest.version)
-                            {
-                                plugins.insert(entry.manifest.id.clone(), entry);
-                            } else {
-                                tracing::warn!(
-                                    plugin = %entry.manifest.id,
-                                    path = %directory.display(),
-                                    "ignoring duplicate plugin"
-                                );
-                            }
-                        } else {
+                .await;
+                (directory, result)
+            },
+        ))
+        .await;
+
+        let mut plugins: BTreeMap<String, PluginEntry> = BTreeMap::new();
+        for (directory, result) in loaded {
+            match result {
+                Ok(entry) => {
+                    if let Some(existing) = plugins.get(&entry.manifest.id) {
+                        if version_greater(&entry.manifest.version, &existing.manifest.version) {
                             plugins.insert(entry.manifest.id.clone(), entry);
+                        } else {
+                            tracing::warn!(
+                                plugin = %entry.manifest.id,
+                                path = %directory.display(),
+                                "ignoring duplicate plugin"
+                            );
                         }
+                    } else {
+                        plugins.insert(entry.manifest.id.clone(), entry);
                     }
-                    Err(error) => {
-                        tracing::warn!(path = %directory.display(), %error, "ignoring invalid plugin")
-                    }
+                }
+                Err(error) => {
+                    tracing::warn!(path = %directory.display(), %error, "ignoring invalid plugin")
                 }
             }
         }

@@ -20,6 +20,7 @@ const KEYS: [&str; 5] = [
     "cursor.general.disableHttp2",
     "http.experimental.systemCertificatesV2",
 ];
+const UPDATE_MODE_KEY: &str = "update.mode";
 const CONFLICT_PREFIX: &str = "Cursor proxy settings conflict: ";
 
 // The journal and settings form one transaction even when different harness
@@ -491,6 +492,119 @@ fn settings_match_at(settings_path: &Path, proxy_url: &str) -> Result<bool> {
 /// Startup recovery uses the same transactional restore as an explicit stop.
 pub fn clear_stale_managed_settings() -> Result<()> {
     clear_proxy_settings()
+}
+
+fn parse_raw_root(text: &str) -> Result<CstRootNode> {
+    CstRootNode::parse(text, &jsonc_parser::ParseOptions::default())
+        .map_err(|error| Error::Config(format!("parse Cursor settings JSONC: {error}")))
+}
+
+fn is_disabled_update_mode(value: Option<&Value>) -> bool {
+    matches!(
+        value,
+        Some(Value::String(mode))
+            if mode.eq_ignore_ascii_case("none") || mode.eq_ignore_ascii_case("manual")
+    )
+}
+
+fn last_property_value(object: &CstObject, key: &str) -> Option<Value> {
+    object
+        .properties()
+        .into_iter()
+        .rev()
+        .find(|property| property.decoded_name().as_deref() == Some(key))
+        .and_then(|property| property.value()?.to_serde_value())
+}
+
+pub fn read_auto_update_enabled() -> Result<bool> {
+    read_auto_update_enabled_at(&path()?)
+}
+
+fn read_auto_update_enabled_at(settings_path: &Path) -> Result<bool> {
+    let _lock = SETTINGS_LOCK.lock();
+    let Some(text) = read_text(settings_path)? else {
+        return Ok(true);
+    };
+    let root = parse_raw_root(&text)?;
+    let Some(object) = root.object_value() else {
+        return Ok(true);
+    };
+    Ok(!is_disabled_update_mode(
+        last_property_value(&object, UPDATE_MODE_KEY).as_ref(),
+    ))
+}
+
+pub fn write_auto_update_enabled(enabled: bool) -> Result<()> {
+    write_auto_update_enabled_in(&SettingsFiles::managed()?, enabled)
+}
+
+fn write_auto_update_enabled_in(files: &SettingsFiles, enabled: bool) -> Result<()> {
+    let _lock = SETTINGS_LOCK.lock();
+    let current = read_text(&files.settings)?;
+    if enabled && current.is_none() {
+        return Ok(());
+    }
+    let root = parse_raw_root(current.as_deref().unwrap_or_default())?;
+    let changed = if enabled {
+        let Some(object) = root.object_value() else {
+            return Ok(());
+        };
+        let effective = last_property_value(&object, UPDATE_MODE_KEY);
+        if is_disabled_update_mode(effective.as_ref()) {
+            let matching: Vec<_> = object
+                .properties()
+                .into_iter()
+                .filter(|property| property.decoded_name().as_deref() == Some(UPDATE_MODE_KEY))
+                .collect();
+            for property in matching {
+                property.remove();
+            }
+            true
+        } else {
+            false
+        }
+    } else {
+        let object = root
+            .object_value_or_create()
+            .ok_or_else(|| Error::Config("Cursor settings JSONC root is not an object".into()))?;
+        let mut matching: Vec<_> = object
+            .properties()
+            .into_iter()
+            .filter(|property| property.decoded_name().as_deref() == Some(UPDATE_MODE_KEY))
+            .collect();
+        if let Some(last) = matching.pop() {
+            let mut mutated = false;
+            for duplicate in matching {
+                duplicate.remove();
+                mutated = true;
+            }
+            let current_value = last.value().and_then(|value| value.to_serde_value());
+            if current_value != Some(Value::String("none".into())) {
+                last.set_value(CstInputValue::String("none".into()));
+                mutated = true;
+            }
+            mutated
+        } else {
+            object.append(UPDATE_MODE_KEY, CstInputValue::String("none".into()));
+            true
+        }
+    };
+    if !changed {
+        return Ok(());
+    }
+    let text = root.to_string();
+    if current.as_deref() != Some(text.as_str()) {
+        write_document(&files.settings, current.as_deref(), &text)?;
+        // Never let a later proxy takeover restore overwrite this independent
+        // auto-update edit by rolling back to original_text.
+        if let Some(mut journal) = read_journal(files)? {
+            if journal.restore_original {
+                journal.restore_original = false;
+                write_journal(files, &journal)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1140,5 +1254,109 @@ mod tests {
                 & 0o777,
             0o640
         );
+    }
+
+    #[test]
+    fn auto_update_defaults_to_enabled_and_preserves_comments_and_other_settings() {
+        let fixture = TempSettings::new();
+        assert!(read_auto_update_enabled_at(&fixture.files.settings).unwrap());
+
+        // Enabling when settings.json does not exist should not create a file.
+        write_auto_update_enabled_in(&fixture.files, true).unwrap();
+        assert!(!fixture.files.settings.exists());
+
+        fixture.write(USER_SETTINGS);
+        assert!(read_auto_update_enabled_at(&fixture.files.settings).unwrap());
+
+        write_auto_update_enabled_in(&fixture.files, false).unwrap();
+        assert!(!read_auto_update_enabled_at(&fixture.files.settings).unwrap());
+        let disabled_text = fixture.read();
+        assert!(disabled_text.contains("// Editor basics"));
+        assert!(disabled_text.contains("/* Corporate proxy, set by IT */"));
+        assert!(disabled_text.contains(
+            r#""http.noProxy" : [ "*.corp", /* keep bypass formatting */ "10.0.0.0/8", ]"#
+        ));
+        let value = fixture.value();
+        assert_eq!(value["update.mode"], "none");
+        assert_eq!(value["editor.fontSize"], 13);
+
+        write_auto_update_enabled_in(&fixture.files, true).unwrap();
+        assert!(read_auto_update_enabled_at(&fixture.files.settings).unwrap());
+        let enabled_text = fixture.read();
+        assert!(enabled_text.contains("// Editor basics"));
+        assert!(enabled_text.contains("/* Corporate proxy, set by IT */"));
+        let value = fixture.value();
+        assert!(value.get("update.mode").is_none());
+        assert_eq!(value["editor.fontSize"], 13);
+    }
+
+    #[test]
+    fn auto_update_reflects_external_edits_and_preserves_explicit_enabled_modes() {
+        let fixture = TempSettings::new();
+        fixture.write(r#"{"update.mode": "manual", "editor.fontSize": 14}"#);
+        assert!(!read_auto_update_enabled_at(&fixture.files.settings).unwrap());
+
+        write_auto_update_enabled_in(&fixture.files, true).unwrap();
+        assert!(read_auto_update_enabled_at(&fixture.files.settings).unwrap());
+        assert!(fixture.value().get("update.mode").is_none());
+
+        fixture.write(r#"{"update.mode": "start", "editor.fontSize": 14}"#);
+        assert!(read_auto_update_enabled_at(&fixture.files.settings).unwrap());
+        write_auto_update_enabled_in(&fixture.files, true).unwrap();
+        assert_eq!(fixture.value()["update.mode"], "start");
+
+        // Duplicate keys follow JSON last-key-wins semantics on read and collapse on write.
+        fixture.write(r#"{"update.mode": "default", "update.mode": "none"}"#);
+        assert!(!read_auto_update_enabled_at(&fixture.files.settings).unwrap());
+        write_auto_update_enabled_in(&fixture.files, false).unwrap();
+        assert_eq!(fixture.read().matches("update.mode").count(), 1);
+        assert_eq!(fixture.value()["update.mode"], "none");
+    }
+
+    #[test]
+    fn auto_update_is_independent_of_proxy_takeover_lifecycle() {
+        // Case A: disable auto-update before enabling and disabling takeover.
+        let fixture = TempSettings::new();
+        fixture.write(USER_SETTINGS);
+        write_auto_update_enabled_in(&fixture.files, false).unwrap();
+        write_proxy_settings_in(&fixture.files, PROXY).unwrap();
+        assert!(!read_auto_update_enabled_at(&fixture.files.settings).unwrap());
+        clear_proxy_settings_in(&fixture.files).unwrap();
+        assert!(!read_auto_update_enabled_at(&fixture.files.settings).unwrap());
+        assert_eq!(fixture.value()["update.mode"], "none");
+
+        // Case B: enable takeover, then disable auto-update, re-apply port, then disable takeover.
+        let fixture = TempSettings::new();
+        fixture.write(USER_SETTINGS);
+        write_proxy_settings_in(&fixture.files, PROXY).unwrap();
+        write_auto_update_enabled_in(&fixture.files, false).unwrap();
+        assert!(!fixture.journal().restore_original);
+        write_proxy_settings_in(&fixture.files, NEW_PROXY).unwrap();
+        assert_applied(&fixture.value(), NEW_PROXY);
+        assert_eq!(fixture.value()["update.mode"], "none");
+        clear_proxy_settings_in(&fixture.files).unwrap();
+        assert_eq!(fixture.value()["update.mode"], "none");
+        assert_eq!(fixture.value()["http.proxy"], "http://proxy.corp:3128");
+        assert!(fixture.read().contains("// Editor basics"));
+
+        // Case C: start with auto-update disabled, enable takeover, re-enable auto-update, disable takeover.
+        let fixture = TempSettings::new();
+        fixture.write(r#"{"update.mode": "none", "editor.fontSize": 13}"#);
+        write_proxy_settings_in(&fixture.files, PROXY).unwrap();
+        write_auto_update_enabled_in(&fixture.files, true).unwrap();
+        clear_proxy_settings_in(&fixture.files).unwrap();
+        assert!(read_auto_update_enabled_at(&fixture.files.settings).unwrap());
+        assert!(fixture.value().get("update.mode").is_none());
+        assert_eq!(fixture.value()["editor.fontSize"], 13);
+
+        // Case D: absent settings.json -> enable takeover -> disable auto-update -> disable takeover.
+        let fixture = TempSettings::new();
+        write_proxy_settings_in(&fixture.files, PROXY).unwrap();
+        write_auto_update_enabled_in(&fixture.files, false).unwrap();
+        clear_proxy_settings_in(&fixture.files).unwrap();
+        assert!(fixture.files.settings.exists());
+        assert!(!read_auto_update_enabled_at(&fixture.files.settings).unwrap());
+        assert_eq!(fixture.value()["update.mode"], "none");
+        assert!(fixture.value().get("http.proxy").is_none());
     }
 }

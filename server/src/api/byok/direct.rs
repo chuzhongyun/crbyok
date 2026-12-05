@@ -16,7 +16,9 @@ use tokio_stream::wrappers::ReceiverStream;
 use crate::{
     model::{ModelConfig, NewLlmCall, Usage},
     network::NetworkClients,
-    provider::{custom_headers, encode_body, json_request, CallRecorder, FinishReason},
+    provider::{
+        effective_custom_headers_for_model, encode_body, json_request, CallRecorder, FinishReason,
+    },
     storage::Store,
     Error, Result,
 };
@@ -104,8 +106,18 @@ impl NativeForwarder {
                 upstream_headers.append(name, value.clone());
             }
         }
-        if model.custom_headers_enabled {
-            upstream_headers.extend(custom_headers(&model.custom_headers, &call_id)?);
+        let default_headers = self.store.default_headers_settings().await?;
+        let merged_custom = effective_custom_headers_for_model(
+            &default_headers,
+            model.custom_headers_enabled,
+            &model.custom_headers,
+            &call_id,
+            Some(&model.model_id),
+        )?;
+        for (name, value) in merged_custom {
+            if let Some(name) = name {
+                upstream_headers.insert(name, value);
+            }
         }
         match protocol {
             Protocol::Messages => {

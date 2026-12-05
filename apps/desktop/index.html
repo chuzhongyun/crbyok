@@ -17,9 +17,12 @@
     <script>
       (() => {
         try {
-          const theme = localStorage.getItem("crbyok.theme") === "default-light"
-            ? "default-light"
-            : "default-dark";
+          const saved = localStorage.getItem("crbyok.theme");
+          const theme = saved === "default-light" || saved === "default-dark"
+            ? saved
+            : window.matchMedia?.("(prefers-color-scheme: light)").matches
+              ? "default-light"
+              : "default-dark";
           const light = theme === "default-light";
           const background = light ? "#fcfcfc" : "#141414";
           document.documentElement.dataset.theme = theme;

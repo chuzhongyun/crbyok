@@ -6,15 +6,19 @@ mod data;
 mod definition;
 mod descriptor;
 mod installation;
+mod invoke;
 mod manifest;
 pub mod marketplace;
 mod oauth_callback;
+mod oauth_session;
 mod protocol;
 mod registry;
 mod runtime;
+mod scheduler;
 mod state;
 mod wire;
 mod worker;
+mod worker_pool;
 
 pub use descriptor::{
     parse_model_id, PluginDescriptor, PluginModelDescriptor, PluginProviderDescriptor,
@@ -25,10 +29,10 @@ pub use marketplace::{
     InstallRemotePluginInput, InstallRemotePluginResult, PluginInstallPhase, PluginInstallProgress,
     RemotePluginCatalog, RemotePluginInstallStatus, RemotePluginItem,
 };
-pub use registry::{
-    ImportResponse, OAuthBeginResponse, OAuthPollResponse, PluginModelReadiness, PluginRegistry,
-};
+pub use oauth_session::{OAuthBeginResponse, OAuthPollResponse};
+pub use registry::{ImportResponse, PluginModelReadiness, PluginRegistry};
 pub use runtime::{PluginRuntime, PluginRuntimePhase, PluginRuntimeState, PluginRuntimeStatus};
+pub use state::ResourceConcurrencySetting;
 
 /// Windows 下阻止 Deno 子进程弹出控制台窗口(CREATE_NO_WINDOW)。
 #[cfg(windows)]

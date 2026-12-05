@@ -5,6 +5,8 @@ import { controlApi } from "./client";
 import type {
   CommitSettings,
   CommitSettingsView,
+  DefaultHeadersPresetsResponse,
+  DefaultHeadersSettings,
   DesktopSettings,
   ExternalApiSettings,
   ExternalApiSettingsInput,
@@ -130,6 +132,35 @@ export function useTabSettings() {
   return useQuery<TabSettings>({
     queryKey: apiKeys.settings(scope, "tab"),
     queryFn: () => controlApi.settingsTabGet(),
+  });
+}
+
+export function useDefaultHeadersSettings() {
+  const scope = useApiScope();
+  return useQuery<DefaultHeadersSettings>({
+    queryKey: apiKeys.settings(scope, "default-headers"),
+    queryFn: () => controlApi.settingsDefaultHeadersGet(),
+  });
+}
+
+export function useDefaultHeadersPresets(enabled = true) {
+  const scope = useApiScope();
+  return useQuery<DefaultHeadersPresetsResponse>({
+    queryKey: apiKeys.settings(scope, "default-headers-presets"),
+    queryFn: () => controlApi.settingsDefaultHeadersPresets(),
+    enabled,
+    staleTime: 60_000,
+  });
+}
+
+export function useSetDefaultHeadersSettings() {
+  const scope = useApiScope();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: DefaultHeadersSettings) => controlApi.settingsDefaultHeadersUpdate(input),
+    onSuccess: (data) => {
+      client.setQueryData(apiKeys.settings(scope, "default-headers"), data);
+    },
   });
 }
 

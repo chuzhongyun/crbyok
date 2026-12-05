@@ -45,6 +45,8 @@ pub struct ResourceDefinition {
     pub actions: Vec<ResourceActionDefinition>,
     pub can_refresh: bool,
     pub can_remove: bool,
+    #[serde(default)]
+    pub default_max_concurrency: Option<u32>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -186,6 +188,8 @@ pub struct PluginResourceDescriptor {
     pub actions: Vec<ResourceActionDefinition>,
     pub can_refresh: bool,
     pub can_remove: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_max_concurrency: Option<u32>,
     pub resources: Vec<PluginResourceView>,
 }
 
@@ -198,6 +202,12 @@ pub struct PluginResourceView {
     pub display_name: String,
     pub description: LocalizedText,
     pub metrics: Vec<ResourceMetric>,
+    pub preferred: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_concurrency: Option<u32>,
+    pub in_flight: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage_fetched_at_ms: Option<i64>,
     pub created_at_ms: i64,
 }
 
@@ -208,8 +218,22 @@ pub struct ResourceMetric {
     pub label: LocalizedText,
     pub unit: String,
     pub value: f64,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reset_at_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit_label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aside: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runs_out_at_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runs_out: Option<f64>,
 }
 
 /// 插件对一条资源的展示投影(resource.present 的返回值)。
@@ -279,15 +303,41 @@ impl From<ResourceActionResult> for ResourceActionResponse {
 }
 
 impl PluginResourceView {
-    pub fn from_record(record: &ResourceRecord, presentation: ResourcePresentation) -> Self {
+    pub fn from_record(
+        record: &ResourceRecord,
+        presentation: ResourcePresentation,
+        in_flight: u32,
+    ) -> Self {
+        let usage_fetched_at_ms = record
+            .private_data
+            .get("_crbyokUsage")
+            .and_then(|usage| usage.get("fetchedAtMs"))
+            .and_then(serde_json::Value::as_i64);
         Self {
             id: record.id.clone(),
             state: record.state.clone(),
             display_name: presentation.display_name,
             description: presentation.description,
             metrics: presentation.metrics,
+            preferred: record.preferred,
+            max_concurrency: record.max_concurrency,
+            in_flight,
+            usage_fetched_at_ms,
             created_at_ms: record.created_at_ms,
         }
+    }
+
+    /// 轻量本地摘要视图：不启动 Deno Worker，用于列表页快速展示。
+    pub fn summary_from_record(record: &ResourceRecord, in_flight: u32) -> Self {
+        Self::from_record(
+            record,
+            ResourcePresentation {
+                display_name: record.key.clone(),
+                description: serde_json::Value::Null,
+                metrics: Vec::new(),
+            },
+            in_flight,
+        )
     }
 }
 

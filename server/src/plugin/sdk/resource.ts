@@ -38,10 +38,21 @@ export type ResourcePatch = {
 export type ResourceMetric = {
   id: string;
   label: LocalizedText;
-  unit: "percent" | "count";
-  /** percent 指标表示剩余占比,0..100。 */
+  unit: "percent" | "count" | "text";
+  /** percent 指标表示剩余占比,0..100; count 表示数值; text 为 0。 */
   value: number;
   resetAtMs?: number;
+  /** 数量型进度条的当前值与上限（如剩余积分/总积分）及单位后缀。 */
+  amount?: number;
+  limit?: number;
+  unitLabel?: string;
+  /** 展示文案（用于 text 指标、余额、邀请/附加信息，或进度条自定义说明）。 */
+  display?: string;
+  /** 仅用于展示（不参与主额度路由，如邀请码、未来分期等）。 */
+  aside?: boolean;
+  /** 即将过期时间（Unix ms）及过期数量。 */
+  runsOutAtMs?: number;
+  runsOut?: number;
 };
 
 export type ResourceActionTarget = "resource" | "card";
@@ -210,6 +221,7 @@ export type ResourceImportResult = {
 export type ResourceSupport = {
   type: string;
   displayName: LocalizedText;
+  defaultMaxConcurrency?: number;
   add?: ResourceAddMethod[];
   import?: ResourceImportSupport;
   present(resource: ResourceSnapshot): ResourceView;

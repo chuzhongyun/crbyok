@@ -581,24 +581,48 @@ pub(super) async fn snapshot(context: &Context) -> Result<CursorHarnessStatus> {
     let facts = context.facts.read().clone();
     let ca = context.ca.clone();
     let proxy_url = facts.proxy_url.clone();
-    let (ca_state, (cursor_version, compatibility), settings_applied) =
-        tokio::task::spawn_blocking(
-            move || -> Result<(CaState, (Option<String>, CursorCompatibility), bool)> {
-                let ca_state = ca.state()?;
-                let detected = compatibility::detect();
-                let settings_applied = match proxy_url.as_deref() {
-                    Some(url) => match settings::settings_match(url) {
-                        Ok(applied) => applied,
-                        Err(error) if settings::is_conflict(&error) => false,
-                        Err(error) => return Err(error),
-                    },
-                    None => false,
-                };
-                Ok((ca_state, detected, settings_applied))
+    struct SnapshotProbe {
+        ca_state: CaState,
+        cursor_version: Option<String>,
+        compatibility: CursorCompatibility,
+        settings_applied: bool,
+        auto_update_enabled: bool,
+    }
+
+    let SnapshotProbe {
+        ca_state,
+        cursor_version,
+        compatibility,
+        settings_applied,
+        auto_update_enabled,
+    } = tokio::task::spawn_blocking(move || -> Result<SnapshotProbe> {
+        let ca_state = ca.state()?;
+        let (cursor_version, compatibility) = compatibility::detect();
+        let settings_applied = match proxy_url.as_deref() {
+            Some(url) => match settings::settings_match(url) {
+                Ok(applied) => applied,
+                Err(error) if settings::is_conflict(&error) => false,
+                Err(error) => return Err(error),
             },
-        )
-        .await
-        .map_err(|error| Error::Store(format!("integration status task failed: {error}")))??;
+            None => false,
+        };
+        let auto_update_enabled = match settings::read_auto_update_enabled() {
+            Ok(enabled) => enabled,
+            Err(error) => {
+                tracing::warn!(%error, "failed to read Cursor auto-update setting");
+                true
+            }
+        };
+        Ok(SnapshotProbe {
+            ca_state,
+            cursor_version,
+            compatibility,
+            settings_applied,
+            auto_update_enabled,
+        })
+    })
+    .await
+    .map_err(|error| Error::Store(format!("integration status task failed: {error}")))??;
 
     let proxy_running = facts.proxy_alive.load(Ordering::Acquire);
     let integration = facts.phase.integration(proxy_running, settings_applied);
@@ -630,6 +654,7 @@ pub(super) async fn snapshot(context: &Context) -> Result<CursorHarnessStatus> {
         enabled_models,
         integration,
         settings_applied,
+        auto_update_enabled,
         proxy_url: proxy_running.then_some(facts.proxy_url).flatten(),
         ca_install_command: context.ca.install_command(),
         cursor_running: None,

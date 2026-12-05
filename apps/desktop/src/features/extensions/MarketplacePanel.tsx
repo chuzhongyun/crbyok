@@ -4,6 +4,7 @@ import type {
   PluginInstallPhase,
   PluginInstallProgress,
   PluginRegistrySettings,
+  PluginUpdateCheckInterval,
   RemotePluginCatalog,
   RemotePluginItem,
 } from "../../api/generated";
@@ -26,7 +27,7 @@ import { Select } from "../../ui/Select";
 import { Switch } from "../../ui/Switch";
 import { TruncatedButton } from "../../ui/TruncatedButton";
 import { useMessage } from "../../ui/message";
-import styles from "./PluginManagementPage.module.scss";
+import styles from "./ExtensionsPage.module.scss";
 
 const DEFAULT_COMMUNITY_REGISTRY =
   "https://raw.githubusercontent.com/magpie-community/plugins/main/registry.json";
@@ -62,7 +63,7 @@ export function PluginMarketplacePanel({
   installProgress: PluginInstallProgress | null;
   onInstallItem: (item: RemotePluginItem) => Promise<boolean>;
   onDirectInstall: (spec: string) => Promise<boolean>;
-  onOpenPlugin: (pluginId: string, mode: "add" | "settings") => void;
+  onOpenPlugin: (pluginId: string) => void;
   onOpenSettings: () => void;
 }) {
   const { locale } = useI18n();
@@ -130,8 +131,6 @@ export function PluginMarketplacePanel({
   };
 
   const detailInstalled = detailItem ? installedById.get(detailItem.id) ?? null : null;
-  const detailConfigured =
-    detailInstalled?.providers.some((provider) => provider.configured) ?? false;
 
   return (
     <div className={styles.marketplace}>
@@ -259,7 +258,6 @@ export function PluginMarketplacePanel({
             const installing = busyId === item.id;
             const installed = installedById.get(item.id) ?? null;
             const loadFailed = Boolean(installed?.loadError);
-            const configured = !loadFailed && (installed?.providers.some((provider) => provider.configured) ?? false);
             const summary = summaryOf(item);
             const sourceLabel = pluginSourceLabel(item.source);
             const badgeText = loadFailed
@@ -378,27 +376,18 @@ export function PluginMarketplacePanel({
                       {installed && (
                         <TruncatedButton
                           size="small"
-                          label={configured ? t("账号管理") : t("添加账号")}
-                          onClick={() => onOpenPlugin(installed.id, configured ? "settings" : "add")}
+                          label={t("配置供应商")}
+                          onClick={() => onOpenPlugin(installed.id)}
                         />
                       )}
                     </>
                   ) : installed && !loadFailed ? (
-                    <>
-                      <TruncatedButton
-                        size="small"
-                        variant="primary"
-                        label={configured ? t("账号管理") : t("添加账号")}
-                        onClick={() => onOpenPlugin(installed.id, configured ? "settings" : "add")}
-                      />
-                      {configured && (
-                        <TruncatedButton
-                          size="small"
-                          label={t("添加账号")}
-                          onClick={() => onOpenPlugin(installed.id, "add")}
-                        />
-                      )}
-                    </>
+                    <TruncatedButton
+                      size="small"
+                      variant="primary"
+                      label={t("配置供应商")}
+                      onClick={() => onOpenPlugin(installed.id)}
+                    />
                   ) : (
                     <TruncatedButton
                       size="small"
@@ -493,10 +482,10 @@ export function PluginMarketplacePanel({
                   variant="primary"
                   onClick={() => {
                     setDetailItem(null);
-                    onOpenPlugin(detailInstalled.id, detailConfigured ? "settings" : "add");
+                    onOpenPlugin(detailInstalled.id);
                   }}
                 >
-                  {detailConfigured ? t("账号管理") : t("添加账号")}
+                  {t("配置供应商")}
                 </Button>
               ) : (
                 <Button
@@ -647,6 +636,7 @@ export function PluginRegistrySettingsModal({
   const [customText, setCustomText] = useState<string | null>(null);
   const [communityEnabled, setCommunityEnabled] = useState<boolean | null>(null);
   const [communityUrl, setCommunityUrl] = useState<string | null>(null);
+  const [updateCheckInterval, setUpdateCheckInterval] = useState<PluginUpdateCheckInterval | null>(null);
 
   const effectiveCustomText =
     customText ?? (settings?.customRegistryUrls ?? []).join("\n");
@@ -654,11 +644,14 @@ export function PluginRegistrySettingsModal({
     communityEnabled ?? settings?.communityEnabled ?? true;
   const effectiveCommunityUrl =
     communityUrl ?? settings?.communityRegistryUrl ?? DEFAULT_COMMUNITY_REGISTRY;
+  const effectiveUpdateCheckInterval: PluginUpdateCheckInterval =
+    updateCheckInterval ?? settings?.updateCheckInterval ?? "6h";
 
   const resetDraft = () => {
     setCustomText(null);
     setCommunityEnabled(null);
     setCommunityUrl(null);
+    setUpdateCheckInterval(null);
   };
 
   const handleClose = () => {
@@ -675,6 +668,7 @@ export function PluginRegistrySettingsModal({
       customRegistryUrls,
       communityEnabled: effectiveCommunityEnabled,
       communityRegistryUrl: effectiveCommunityUrl.trim() || DEFAULT_COMMUNITY_REGISTRY,
+      updateCheckInterval: effectiveUpdateCheckInterval,
     };
     try {
       await updateSettings.mutateAsync(payload);
@@ -739,6 +733,25 @@ export function PluginRegistrySettingsModal({
               {t("恢复默认")}
             </Button>
           </div>
+        </FormField>
+
+        <FormField
+          label={t("检查更新频率")}
+          hint={t("控制后台自动检查插件更新的频率；选择「仅手动」后仅在点击检查更新或浏览插件市场时拉取插件源。")}
+        >
+          <Select
+            ariaLabel={t("检查更新频率")}
+            value={effectiveUpdateCheckInterval}
+            options={[
+              { value: "manual", label: t("仅手动") },
+              { value: "1h", label: t("每 1 小时") },
+              { value: "6h", label: t("每 6 小时") },
+              { value: "12h", label: t("每 12 小时") },
+              { value: "24h", label: t("每天") },
+              { value: "168h", label: t("每周") },
+            ]}
+            onChange={(value) => setUpdateCheckInterval(value as PluginUpdateCheckInterval)}
+          />
         </FormField>
       </div>
     </Modal>

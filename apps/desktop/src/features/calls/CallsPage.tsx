@@ -1,11 +1,14 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import type { OverviewObservedModel } from "../../api/generated";
 import { useCalls } from "../../api/calls";
 import { useModels } from "../../api/models";
+import { useOverview } from "../../api/overview";
 import { usePlugins } from "../../api/plugins";
 import { useI18n } from "../../i18n/store";
 import { buildModelSelectOptions } from "../../shared/utils/modelOptions";
 import { CallTable } from "./CallTable";
+import { resolveCallSource } from "./callSource";
 import { PageContent } from "../../shell/layout/PageContent";
 import { PageActions } from "../../shell/PageActions";
 import { Button } from "../../ui/Button";
@@ -19,21 +22,42 @@ export function CallsPage() {
   const [modelFilter, setModelFilter] = useState("");
   const { data: catalog } = useModels();
   const { data: plugins = [] } = usePlugins();
+  const { data: allTimeOverview } = useOverview();
   const query = useCalls({
     status: statusFilter || null,
     model_hash: modelFilter || null,
   });
   const navigate = useNavigate();
-  const calls = query.data?.pages.flatMap((page) => page.items) ?? [];
+  const calls = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? [], [query.data]);
+  const observedModels = useMemo(() => {
+    const byHash = new Map<string, OverviewObservedModel>();
+    for (const item of allTimeOverview?.observed_models ?? []) {
+      if (item.model_hash) byHash.set(item.model_hash, item);
+    }
+    for (const call of calls) {
+      if (call.model_hash && !byHash.has(call.model_hash)) {
+        byHash.set(call.model_hash, {
+          model_hash: call.model_hash,
+          model_id: call.model_id,
+          display_name: call.display_name,
+          provider_type: call.provider_type,
+          provider_url: call.provider_url,
+        });
+      }
+    }
+    return [...byHash.values()];
+  }, [allTimeOverview?.observed_models, calls]);
   const modelOptions = useMemo(
     () => buildModelSelectOptions({
       models: catalog?.items ?? [],
       plugins,
       locale,
       leading: [{ value: "", label: t("全部模型"), group: "Cursor" }],
-      includeDisabledPlugins: true,
+      observedModels,
+      onlyObserved: true,
+      fallbackValue: modelFilter || undefined,
     }),
-    [catalog?.items, locale, plugins],
+    [catalog?.items, locale, modelFilter, observedModels, plugins],
   );
 
   const content = (
@@ -54,6 +78,7 @@ export function CallsPage() {
           <div className={styles.tableArea}>
             <CallTable
               calls={calls}
+              sourceForCall={(call) => resolveCallSource(call, catalog?.items ?? [], plugins)}
               onDetails={(call) => navigate(`/calls/${encodeURIComponent(call.call_id)}`)}
             />
           </div>

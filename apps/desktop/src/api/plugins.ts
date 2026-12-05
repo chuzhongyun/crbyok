@@ -9,6 +9,7 @@ import type {
   PluginLocalizedText,
   PluginRegistrySettings,
   PluginRuntimeStatus,
+  PluginUpdateCheckInterval,
   RemotePluginCatalog,
   RemotePluginItem,
 } from "./generated";
@@ -44,6 +45,18 @@ export function usePlugins() {
   return useQuery<PluginDescriptor[]>({
     queryKey: apiKeys.plugins(scope),
     queryFn: async () => (await controlApi.pluginsList()).items,
+  });
+}
+
+export function usePlugin(
+  pluginId: string | null | undefined,
+  { enabled = true }: { enabled?: boolean } = {},
+) {
+  const scope = useApiScope();
+  return useQuery<PluginDescriptor>({
+    queryKey: apiKeys.plugin(scope, pluginId ?? ""),
+    queryFn: () => controlApi.pluginsGet(pluginId!),
+    enabled: enabled && Boolean(pluginId),
   });
 }
 
@@ -104,13 +117,44 @@ export function useUninstallPlugin() {
   });
 }
 
-export function usePluginRegistryCatalog({ enabled = true }: { enabled?: boolean } = {}) {
+const HOUR_MS = 3_600_000;
+
+export function pluginUpdateCheckIntervalMs(
+  interval: PluginUpdateCheckInterval | undefined,
+): number | null {
+  switch (interval ?? "6h") {
+    case "manual":
+      return null;
+    case "1h":
+      return HOUR_MS;
+    case "6h":
+      return 6 * HOUR_MS;
+    case "12h":
+      return 12 * HOUR_MS;
+    case "24h":
+      return 24 * HOUR_MS;
+    case "168h":
+      return 168 * HOUR_MS;
+  }
+}
+
+export function usePluginRegistryCatalog({
+  enabled = true,
+  interval,
+}: {
+  enabled?: boolean;
+  interval?: PluginUpdateCheckInterval;
+} = {}) {
   const scope = useApiScope();
+  const intervalMs = pluginUpdateCheckIntervalMs(interval);
   return useQuery<RemotePluginCatalog>({
     queryKey: apiKeys.pluginRegistry(scope),
     queryFn: () => controlApi.pluginsRegistryList(),
     enabled,
-    staleTime: 60_000,
+    staleTime: intervalMs ?? Infinity,
+    refetchInterval: enabled && intervalMs !== null ? intervalMs : false,
+    refetchOnWindowFocus: false,
+    refetchOnMount: intervalMs !== null,
   });
 }
 
@@ -137,11 +181,12 @@ export function usePluginInstallProgress({ enabled = false }: { enabled?: boolea
   });
 }
 
-export function usePluginRegistrySettings() {
+export function usePluginRegistrySettings({ enabled = true }: { enabled?: boolean } = {}) {
   const scope = useApiScope();
   return useQuery<PluginRegistrySettings>({
     queryKey: apiKeys.settings(scope, "plugin-registries"),
     queryFn: () => controlApi.settingsPluginRegistriesGet(),
+    enabled,
   });
 }
 
@@ -152,8 +197,19 @@ export function useUpdatePluginRegistrySettings() {
     mutationFn: (settings: PluginRegistrySettings) =>
       controlApi.settingsPluginRegistriesUpdate(settings),
     onSuccess: (saved) => {
+      const previous = client.getQueryData<PluginRegistrySettings>(
+        apiKeys.settings(scope, "plugin-registries"),
+      );
       client.setQueryData(apiKeys.settings(scope, "plugin-registries"), saved);
-      void client.invalidateQueries({ queryKey: apiKeys.pluginRegistry(scope) });
+      const sourcesChanged =
+        !previous
+        || previous.communityEnabled !== saved.communityEnabled
+        || previous.communityRegistryUrl !== saved.communityRegistryUrl
+        || previous.customRegistryUrls.length !== saved.customRegistryUrls.length
+        || previous.customRegistryUrls.some((url, index) => url !== saved.customRegistryUrls[index]);
+      if (sourcesChanged) {
+        void client.invalidateQueries({ queryKey: apiKeys.pluginRegistry(scope) });
+      }
     },
   });
 }
@@ -162,6 +218,18 @@ export function useRefreshPlugins() {
   const scope = useApiScope();
   const client = useQueryClient();
   return () => client.invalidateQueries({ queryKey: apiKeys.plugins(scope) });
+}
+
+export function useRefreshPlugin() {
+  const scope = useApiScope();
+  const client = useQueryClient();
+  return (pluginId: string, { includeCatalog = false }: { includeCatalog?: boolean } = {}) =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: apiKeys.plugin(scope, pluginId) }),
+      ...(includeCatalog
+        ? [client.invalidateQueries({ queryKey: apiKeys.plugins(scope) })]
+        : []),
+    ]);
 }
 
 export function exportPluginResources(pluginId: string, resourceType: string): Promise<void> {

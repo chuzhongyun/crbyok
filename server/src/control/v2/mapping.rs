@@ -473,6 +473,7 @@ pub(super) fn harness_status(
             IntegrationState::Degraded => api::IntegrationState::Degraded,
         },
         settings_applied: status.settings_applied,
+        auto_update_enabled: status.auto_update_enabled,
         proxy_url: status.proxy_url,
         ca_install_command: status.ca_install_command,
         cursor_running: status.cursor_running,

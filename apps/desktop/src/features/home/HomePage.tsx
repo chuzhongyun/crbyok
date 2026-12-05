@@ -72,6 +72,7 @@ export function HomePage() {
     () => (preset === "custom" ? customRange : presetRange(preset, new Date(rangeAnchor))),
     [preset, customRange, rangeAnchor],
   );
+  const allTimeOverviewQuery = useOverview();
   const overviewQuery = useOverview(
     selectedRange ? { ...selectedRange, modelHashes: appliedModels } : undefined,
   );
@@ -134,14 +135,28 @@ export function HomePage() {
     setRangeAnchor(Date.now());
     await refreshAll();
   };
+  const observedModels = useMemo(() => {
+    const seen = new Set<string>();
+    const combined = [];
+    for (const item of [
+      ...(allTimeOverviewQuery.data?.observed_models ?? []),
+      ...(filteredOverview.observed_models ?? []),
+    ]) {
+      if (!item.model_hash || seen.has(item.model_hash)) continue;
+      seen.add(item.model_hash);
+      combined.push(item);
+    }
+    return combined;
+  }, [allTimeOverviewQuery.data?.observed_models, filteredOverview.observed_models]);
   const modelOptions = useMemo(
     () => buildModelSelectOptions({
       models,
       plugins,
       locale,
-      observedModels: filteredOverview.observed_models ?? [],
+      observedModels,
+      onlyObserved: true,
     }),
-    [filteredOverview.observed_models, locale, models, plugins],
+    [locale, models, observedModels, plugins],
   );
   const sections: VirtualPageSection[] = [
     {

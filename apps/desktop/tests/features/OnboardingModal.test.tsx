@@ -85,6 +85,7 @@ describe("OnboardingModal", () => {
             enabled_models: 0,
             integration: "disabled",
             settings_applied: false,
+            auto_update_enabled: true,
             proxy_url: null,
             ca_install_command: null,
             public_tab_outage_count: 0,

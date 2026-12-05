@@ -624,6 +624,7 @@ mod tests {
             enabled_models: 2,
             integration: IntegrationState::Enabled,
             settings_applied: true,
+            auto_update_enabled: true,
             proxy_url: Some("http://must-not-export:password@127.0.0.1:1234".into()),
             ca_install_command: Some("sudo install /private/user/ca.crt".into()),
             cursor_running: None,

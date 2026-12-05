@@ -104,6 +104,8 @@ enum ConfigRecord {
         quota: StorageQuota,
         #[serde(default)]
         plugin_registries: Option<PluginRegistrySettings>,
+        #[serde(default)]
+        default_headers: Option<super::DefaultHeadersSettings>,
         proxy_mode: super::ProxyMode,
         proxy_address: String,
         proxy_auth_enabled: bool,
@@ -198,6 +200,7 @@ impl Store {
             retention: self.storage_retention().await?,
             quota: self.storage_quota().await?,
             plugin_registries: Some(self.plugin_registry_settings().await?),
+            default_headers: Some(self.default_headers_settings().await?),
             proxy_mode: proxy.mode,
             proxy_address: proxy.address,
             proxy_auth_enabled: proxy.auth_enabled,
@@ -517,6 +520,7 @@ impl Store {
                         retention,
                         quota,
                         plugin_registries,
+                        default_headers,
                         proxy_mode,
                         proxy_address,
                         proxy_auth_enabled,
@@ -537,6 +541,9 @@ impl Store {
                         }
                         if let Some(registries) = plugin_registries {
                             self.set_plugin_registry_settings(registries).await?;
+                        }
+                        if let Some(headers) = default_headers {
+                            self.set_default_headers_settings(headers).await?;
                         }
                         self.set_proxy_settings(ProxySettingsInput {
                             mode: proxy_mode,
@@ -848,6 +855,7 @@ mod tests {
             custom_registry_urls: vec!["https://plugins.example.com/registry.json".into()],
             community_enabled: false,
             community_registry_url: "https://community.example.com/registry.json".into(),
+            update_check_interval: crate::storage::PluginUpdateCheckInterval::Every24Hours,
         })
         .await
         .unwrap();

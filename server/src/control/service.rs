@@ -75,11 +75,6 @@ fn empty_json_object() -> serde_json::Value {
     serde_json::json!({})
 }
 
-fn empty_json_object_ref() -> &'static serde_json::Value {
-    static EMPTY: std::sync::OnceLock<serde_json::Value> = std::sync::OnceLock::new();
-    EMPTY.get_or_init(empty_json_object)
-}
-
 #[derive(Clone, Debug, Serialize)]
 pub struct ModelConnectivityResult {
     pub duration_ms: u64,
@@ -179,6 +174,10 @@ impl ControlService {
         self.plugins.plugins().await
     }
 
+    pub async fn plugin(&self, plugin_id: &str) -> Result<PluginDescriptor> {
+        self.plugins.plugin(plugin_id).await
+    }
+
     pub async fn plugin_oauth_begin(
         &self,
         plugin_id: &str,
@@ -266,6 +265,25 @@ impl ControlService {
     ) -> Result<()> {
         self.plugins
             .delete_resource(plugin_id, resource_type, resource_id)
+            .await
+    }
+
+    pub async fn plugin_update_resource_settings(
+        &self,
+        plugin_id: &str,
+        resource_type: &str,
+        resource_id: &str,
+        preferred: Option<bool>,
+        concurrency: Option<crate::plugin::ResourceConcurrencySetting>,
+    ) -> Result<()> {
+        self.plugins
+            .update_resource_settings(
+                plugin_id,
+                resource_type,
+                resource_id,
+                preferred,
+                concurrency,
+            )
             .await
     }
 
@@ -780,6 +798,12 @@ impl ControlService {
         let api_key = self.store.provider_api_key(provider_id).await?;
         let client = self.clients.default_client().await?;
         let base_url = crate::model::normalize_request_url(&provider.base_url)?;
+        let default_headers = self.store.default_headers_settings().await?;
+        let merged_headers = crate::provider::merge_header_objects(
+            &default_headers,
+            provider.custom_headers_enabled,
+            &provider.custom_headers,
+        );
         let discovered = discover_models_from_endpoint(
             &client,
             match provider.model_type {
@@ -789,11 +813,7 @@ impl ControlService {
             },
             &base_url,
             &api_key,
-            if provider.custom_headers_enabled {
-                &provider.custom_headers
-            } else {
-                empty_json_object_ref()
-            },
+            &merged_headers,
         )
         .await?;
         self.store
@@ -810,6 +830,12 @@ impl ControlService {
     pub async fn discover_models(&self, input: &ModelDiscoveryInput) -> Result<DiscoveredModels> {
         let client = self.clients.default_client().await?;
         let base_url = crate::model::normalize_request_url(&input.base_url)?;
+        let default_headers = self.store.default_headers_settings().await?;
+        let merged_headers = crate::provider::merge_header_objects(
+            &default_headers,
+            input.custom_headers_enabled,
+            &input.custom_headers,
+        );
         discover_models_from_endpoint(
             &client,
             match input.model_type {
@@ -819,11 +845,7 @@ impl ControlService {
             },
             &base_url,
             &input.api_key,
-            if input.custom_headers_enabled {
-                &input.custom_headers
-            } else {
-                empty_json_object_ref()
-            },
+            &merged_headers,
         )
         .await
     }
@@ -1045,6 +1067,17 @@ impl ControlService {
 
     pub async fn tab_settings(&self) -> Result<TabSettings> {
         self.store.tab_settings().await
+    }
+
+    pub async fn default_headers_settings(&self) -> Result<crate::storage::DefaultHeadersSettings> {
+        self.store.default_headers_settings().await
+    }
+
+    pub async fn set_default_headers_settings(
+        &self,
+        settings: crate::storage::DefaultHeadersSettings,
+    ) -> Result<crate::storage::DefaultHeadersSettings> {
+        self.store.set_default_headers_settings(settings).await
     }
 
     pub async fn set_tab_settings(&self, settings: TabSettings) -> Result<TabSettings> {
@@ -1991,7 +2024,7 @@ mod discovery_tests {
             ProviderType::OpenAiResponses,
             &base_url,
             "sk-test",
-            empty_json_object_ref(),
+            &empty_json_object(),
         )
         .await
         .unwrap();
@@ -2024,7 +2057,7 @@ mod discovery_tests {
             ProviderType::OpenAiResponses,
             &base_url,
             "sk-bad",
-            empty_json_object_ref(),
+            &empty_json_object(),
         )
         .await
         .unwrap_err();
@@ -2067,7 +2100,7 @@ mod discovery_tests {
             ProviderType::Anthropic,
             &base_url,
             "sk-relay",
-            empty_json_object_ref(),
+            &empty_json_object(),
         )
         .await
         .unwrap();
@@ -2097,7 +2130,7 @@ mod discovery_tests {
             ProviderType::Gemini,
             &base_url,
             "AIza-test",
-            empty_json_object_ref(),
+            &empty_json_object(),
         )
         .await
         .unwrap();

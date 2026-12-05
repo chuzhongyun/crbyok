@@ -27,6 +27,7 @@ import { Select } from "../../ui/Select";
 import { Switch } from "../../ui/Switch";
 import { TitledCard } from "../../ui/TitledCard";
 import { useMessage } from "../../ui/message";
+import { CursorAutoUpdateRow } from "./CursorAutoUpdateRow";
 import styles from "./AppLifecycleSettingsCard.module.scss";
 
 function formatLastChecked(timestamp: number, locale: string): string {
@@ -227,7 +228,7 @@ export function AppLifecycleSettingsCard() {
         <div style={{ flex: 1 }}>
           <strong>{t("当前版本")}</strong>
           <small>{versionDetail}</small>
-          {(checking || downloading || installing) && <ProgressBar value={downloadPercent} />}
+          {(downloading || installing) && <ProgressBar value={downloadPercent} />}
         </div>
         {showInstall
           ? <Button size="small" variant="primary" disabled={installing || downloading} onClick={() => void updateNow()}>
@@ -261,6 +262,7 @@ export function AppLifecycleSettingsCard() {
           />
         </div>
       </div>
+      <CursorAutoUpdateRow className={styles.row} />
     </TitledCard>
   </>;
 }

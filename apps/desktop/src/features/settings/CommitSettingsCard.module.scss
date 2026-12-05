@@ -27,9 +27,18 @@
   width: min(320px, 50%);
 }
 
-.value {
+.valueWrap {
   min-width: 0;
   max-width: 70%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.value {
+  min-width: 0;
   color: var(--vscode-descriptionForeground);
   overflow-wrap: anywhere;
   text-align: right;

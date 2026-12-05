@@ -1,6 +1,16 @@
-import { cloneElement, useCallback, useEffect, useId, useRef, useState, type FocusEventHandler, type PointerEventHandler, type ReactElement } from "react";
+import {
+  cloneElement,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FocusEventHandler,
+  type MouseEventHandler,
+  type PointerEventHandler,
+  type ReactElement,
+} from "react";
 import { useTooltip, type TooltipAnchor } from "./Tooltip";
-
 
 function anchorFor(element: HTMLElement): TooltipAnchor {
   return { contextElement: element, getBoundingClientRect: () => element.getBoundingClientRect() };
@@ -11,73 +21,83 @@ type TriggerProps = {
   onPointerMove?: PointerEventHandler<HTMLElement>;
   onPointerLeave?: PointerEventHandler<HTMLElement>;
   onPointerDown?: PointerEventHandler<HTMLElement>;
+  onClick?: MouseEventHandler<HTMLElement>;
   onFocus?: FocusEventHandler<HTMLElement>;
   onBlur?: FocusEventHandler<HTMLElement>;
 };
 
 export function TooltipTrigger({ label, children }: { label: string; children: ReactElement<TriggerProps> }) {
-  const { show: showTooltip, hide: hideTooltip } = useTooltip();
-  const [anchor, setAnchor] = useState<TooltipAnchor | null>(null);
+  const { show: showTooltip, hide: hideTooltip, hideImmediate } = useTooltip();
+  const [open, setOpen] = useState(false);
+  const openRef = useRef(false);
   const tooltipId = useId();
-  const timerRef = useRef<ReturnType<typeof window.setTimeout> | null>(null);
 
-  const clearTimer = useCallback(() => {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  }, []);
-  const hide = useCallback(() => {
-    clearTimer();
-    setAnchor(null);
-    hideTooltip();
-  }, [clearTimer, hideTooltip]);
+  const openWith = useCallback((element: HTMLElement) => {
+    if (!element.isConnected) return;
+    openRef.current = true;
+    setOpen(true);
+    showTooltip(anchorFor(element), tooltipId, label);
+  }, [label, showTooltip, tooltipId]);
+
+  const hideNow = useCallback(() => {
+    openRef.current = false;
+    setOpen(false);
+    hideImmediate(tooltipId);
+  }, [hideImmediate, tooltipId]);
+
   const scheduleHide = useCallback(() => {
-    clearTimer();
-    setAnchor(null);
-    hideTooltip();
-  }, [clearTimer, hideTooltip]);
+    openRef.current = false;
+    setOpen(false);
+    hideTooltip(tooltipId);
+  }, [hideTooltip, tooltipId]);
 
-  useEffect(() => () => clearTimer(), [clearTimer]);
+  useEffect(() => () => {
+    if (openRef.current) {
+      openRef.current = false;
+      hideImmediate(tooltipId);
+    }
+  }, [hideImmediate, tooltipId]);
+
   useEffect(() => {
-    if (!anchor) return;
-    const close = (event: KeyboardEvent) => { if (event.key === "Escape") hide(); };
+    if (!open) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") hideNow();
+    };
     document.addEventListener("keydown", close);
     return () => document.removeEventListener("keydown", close);
-  }, [anchor, hide]);
+  }, [hideNow, open]);
 
   const trigger = cloneElement(children, {
-    "aria-describedby": [children.props["aria-describedby"], anchor ? tooltipId : null].filter(Boolean).join(" ") || undefined,
+    "aria-describedby": [children.props["aria-describedby"], open ? tooltipId : null].filter(Boolean).join(" ") || undefined,
     onPointerMove: (event) => {
       children.props.onPointerMove?.(event);
-      if (event.pointerType !== "touch" && event.buttons === 0 && !anchor) {
-        const nextAnchor = anchorFor(event.currentTarget);
-        setAnchor(nextAnchor);
-        showTooltip(nextAnchor, tooltipId, label);
+      if (event.pointerType !== "touch" && event.buttons === 0 && !openRef.current) {
+        openWith(event.currentTarget);
       }
     },
     onPointerLeave: (event) => {
       children.props.onPointerLeave?.(event);
-      scheduleHide();
+      if (openRef.current) scheduleHide();
     },
     onPointerDown: (event) => {
+      hideNow();
       children.props.onPointerDown?.(event);
-      hide();
+    },
+    onClick: (event) => {
+      hideNow();
+      children.props.onClick?.(event);
     },
     onFocus: (event) => {
       children.props.onFocus?.(event);
-      clearTimer();
       if (event.currentTarget.matches(":focus-visible")) {
-        const nextAnchor = anchorFor(event.currentTarget);
-        setAnchor(nextAnchor);
-        showTooltip(nextAnchor, tooltipId, label);
-      } else {
-        setAnchor(null);
+        openWith(event.currentTarget);
+      } else if (openRef.current) {
+        hideNow();
       }
     },
     onBlur: (event) => {
       children.props.onBlur?.(event);
-      scheduleHide();
+      if (openRef.current) scheduleHide();
     },
   });
 

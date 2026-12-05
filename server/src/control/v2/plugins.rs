@@ -22,6 +22,14 @@ pub(super) async fn list(
     Ok(Json(api::PluginList { items }))
 }
 
+pub(super) async fn get(
+    State(service): State<ControlService>,
+    Path(plugin_id): Path<String>,
+) -> ApiResult<Json<api::PluginDescriptor>> {
+    let domain = service.plugin(&plugin_id).await?;
+    Ok(Json(convert_json(domain)?))
+}
+
 pub(super) async fn remove(
     State(service): State<ControlService>,
     Path(plugin_id): Path<String>,
@@ -197,6 +205,38 @@ pub(super) async fn delete_resource(
 ) -> ApiResult<StatusCode> {
     service
         .plugin_delete_resource(&plugin_id, &resource_type, &resource_id)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) async fn update_resource_settings(
+    State(service): State<ControlService>,
+    Path((plugin_id, resource_type, resource_id)): Path<(String, String, String)>,
+    ApiJson(body): ApiJson<api::PluginResourceSettingsRequest>,
+) -> ApiResult<StatusCode> {
+    let concurrency = match body.concurrency_mode {
+        None => None,
+        Some(api::PluginConcurrencyMode::Inherit) => {
+            Some(crate::plugin::ResourceConcurrencySetting::Inherit)
+        }
+        Some(api::PluginConcurrencyMode::Unlimited) => {
+            Some(crate::plugin::ResourceConcurrencySetting::Unlimited)
+        }
+        Some(api::PluginConcurrencyMode::Custom) => {
+            let limit = body.max_concurrency.ok_or_else(|| {
+                ApiError::invalid("maxConcurrency is required when concurrencyMode is custom")
+            })?;
+            Some(crate::plugin::ResourceConcurrencySetting::Custom(limit))
+        }
+    };
+    service
+        .plugin_update_resource_settings(
+            &plugin_id,
+            &resource_type,
+            &resource_id,
+            body.preferred,
+            concurrency,
+        )
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

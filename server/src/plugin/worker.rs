@@ -8,7 +8,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
         Arc,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use bytes::Bytes;
@@ -96,6 +96,7 @@ struct PluginWorkerInner {
     /// Set when the worker violated the framing contract. The process is
     /// dropped (and killed by `kill_on_drop`) on the next invocation.
     poisoned: Arc<AtomicBool>,
+    last_activity: Arc<parking_lot::Mutex<Instant>>,
 }
 
 struct WorkerProcess {
@@ -107,6 +108,7 @@ struct InvocationState {
     cancellation: CancellationToken,
     recorder: Option<CallRecorder>,
     recorder_claimed: AtomicBool,
+    observability_claimed: AtomicBool,
 }
 
 impl InvocationState {
@@ -117,6 +119,19 @@ impl InvocationState {
                 .ok()
                 .map(|_| recorder.clone())
         })
+    }
+
+    fn claim_observability_recorder(&self) -> Option<CallRecorder> {
+        let recorder = self.claim_recorder()?;
+        self.observability_claimed.store(true, Ordering::Release);
+        Some(recorder)
+    }
+
+    fn observability_recorder(&self) -> Option<CallRecorder> {
+        self.observability_claimed
+            .load(Ordering::Acquire)
+            .then(|| self.recorder.clone())
+            .flatten()
     }
 }
 
@@ -188,8 +203,21 @@ impl PluginWorker {
                 process: Mutex::new(None),
                 pending: Arc::new(Mutex::new(HashMap::new())),
                 poisoned: Arc::new(AtomicBool::new(false)),
+                last_activity: Arc::new(parking_lot::Mutex::new(Instant::now())),
             }),
         }
+    }
+
+    pub fn touch_activity(&self) {
+        *self.inner.last_activity.lock() = Instant::now();
+    }
+
+    pub fn idle_for(&self) -> Duration {
+        self.inner.last_activity.lock().elapsed()
+    }
+
+    pub async fn is_idle(&self) -> bool {
+        self.inner.pending.lock().await.is_empty()
     }
 
     /// 一元调用:忽略事件,等待最终结果,受统一超时约束。
@@ -232,6 +260,7 @@ impl PluginWorker {
         cancellation: CancellationToken,
         recorder: Option<CallRecorder>,
     ) -> Result<mpsc::Receiver<WorkerStreamItem>> {
+        self.touch_activity();
         let id = uuid::Uuid::new_v4().to_string();
         let request_cancellation = CancellationToken::new();
         self.inner.host.invocations.lock().await.insert(
@@ -240,6 +269,7 @@ impl PluginWorker {
                 cancellation: request_cancellation.clone(),
                 recorder,
                 recorder_claimed: AtomicBool::new(false),
+                observability_claimed: AtomicBool::new(false),
             }),
         );
         let (sender, receiver) = mpsc::channel(PLUGIN_STREAM_CAPACITY);
@@ -418,6 +448,7 @@ impl PluginWorker {
             self.inner.pending.clone(),
             self.inner.host.clone(),
             self.inner.poisoned.clone(),
+            self.inner.last_activity.clone(),
         );
         spawn_stderr_reader(self.inner.plugin_id.clone(), stderr);
         Ok(WorkerProcess { child, stdin })
@@ -431,12 +462,16 @@ fn spawn_stdout_reader(
     pending: Pending,
     host: HostContext,
     poisoned: Arc<AtomicBool>,
+    last_activity: Arc<parking_lot::Mutex<Instant>>,
 ) {
     tokio::spawn(async move {
         let mut reader = BufReader::new(stdout);
         loop {
             let frame = match read_frame(&mut reader, MAX_WORKER_FRAME_BYTES).await {
-                Ok(Some(frame)) => frame,
+                Ok(Some(frame)) => {
+                    *last_activity.lock() = Instant::now();
+                    frame
+                }
                 Ok(None) => break,
                 Err(error) => {
                     // A frame larger than the limit means the worker is not
@@ -657,6 +692,13 @@ impl HostContext {
                     .await;
                 Ok(serde_json::Value::Null)
             }
+            "observability.request" => self.observe_request(request_id, &params).await,
+            "observability.response_headers" => {
+                self.observe_response_headers(request_id, &params).await
+            }
+            "observability.response_chunk" => {
+                self.observe_response_chunk(request_id, &params).await
+            }
             _ => Err(Error::Protocol(format!(
                 "unsupported plugin host method: {method}"
             ))),
@@ -688,6 +730,57 @@ impl HostContext {
         for owned in owners.values_mut() {
             owned.remove(stream_id);
         }
+    }
+
+    async fn observe_request(
+        &self,
+        request_id: &str,
+        params: &serde_json::Value,
+    ) -> Result<serde_json::Value> {
+        let invocation = self.invocations.lock().await.get(request_id).cloned();
+        if let Some(recorder) = invocation.and_then(|state| state.claim_observability_recorder()) {
+            let headers = recorded_network_headers(params);
+            let body = recorded_network_body(params);
+            recorder.request(headers, body).await?;
+        }
+        Ok(serde_json::Value::Null)
+    }
+
+    async fn observe_response_headers(
+        &self,
+        request_id: &str,
+        params: &serde_json::Value,
+    ) -> Result<serde_json::Value> {
+        let Some(status) = params
+            .get("status")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|value| u16::try_from(value).ok())
+        else {
+            return Ok(serde_json::Value::Null);
+        };
+        let invocation = self.invocations.lock().await.get(request_id).cloned();
+        if let Some(recorder) = invocation.and_then(|state| state.observability_recorder()) {
+            recorder.response_headers(status).await?;
+        }
+        Ok(serde_json::Value::Null)
+    }
+
+    async fn observe_response_chunk(
+        &self,
+        request_id: &str,
+        params: &serde_json::Value,
+    ) -> Result<serde_json::Value> {
+        let Some(chunk) = params.get("chunk").and_then(serde_json::Value::as_str) else {
+            return Ok(serde_json::Value::Null);
+        };
+        if chunk.is_empty() || chunk.len() as u64 > MAX_NETWORK_RESPONSE_BYTES {
+            return Ok(serde_json::Value::Null);
+        }
+        let invocation = self.invocations.lock().await.get(request_id).cloned();
+        if let Some(recorder) = invocation.and_then(|state| state.observability_recorder()) {
+            recorder.response_chunk(chunk.as_bytes()).await?;
+        }
+        Ok(serde_json::Value::Null)
     }
 
     /// Builds (or reuses) the client for one allowlisted host.
@@ -1133,6 +1226,7 @@ mod tests {
                 cancellation: CancellationToken::new(),
                 recorder: Some(recorder),
                 recorder_claimed: AtomicBool::new(false),
+                observability_claimed: AtomicBool::new(false),
             }),
         );
         HostContext {
@@ -1164,6 +1258,61 @@ mod tests {
             })
         );
         assert_eq!(body, serde_json::json!({ "model": "test", "stream": true }));
+    }
+
+    #[tokio::test]
+    async fn observability_host_calls_persist_direct_plugin_request_and_response() {
+        let (_directory, store, recorder) = recorder(true, "direct-opencode-plugin").await;
+        let host = host_with_recorder(store.clone(), recorder.clone()).await;
+
+        host.call("invocation", "observability.request", network_params())
+            .await
+            .unwrap();
+        host.call(
+            "invocation",
+            "observability.response_headers",
+            serde_json::json!({ "status": 200 }),
+        )
+        .await
+        .unwrap();
+        host.call(
+            "invocation",
+            "observability.response_chunk",
+            serde_json::json!({ "chunk": "data: {\"choices\":[]}\n\n" }),
+        )
+        .await
+        .unwrap();
+        host.call(
+            "invocation",
+            "observability.response_chunk",
+            serde_json::json!({ "chunk": "data: [DONE]\n\n" }),
+        )
+        .await
+        .unwrap();
+        recorder.completed(FinishReason::Stop).await.unwrap();
+
+        let summary = store
+            .llm_call("direct-opencode-plugin")
+            .await
+            .unwrap()
+            .expect("call summary");
+        assert_eq!(summary.http_status, Some(200));
+        let request = store
+            .llm_call_request("direct-opencode-plugin")
+            .await
+            .unwrap()
+            .expect("recorded request");
+        assert!(request.headers.get("Authorization").is_none());
+        assert_eq!(request.headers["content-type"], "application/json");
+        assert_eq!(request.body["model"], "test");
+
+        let chunks = store
+            .llm_call_chunks("direct-opencode-plugin")
+            .await
+            .unwrap();
+        assert_eq!(chunks.len(), 2);
+        assert!(chunks[0].data.contains("choices"));
+        assert!(chunks[1].data.contains("[DONE]"));
     }
 
     #[tokio::test]

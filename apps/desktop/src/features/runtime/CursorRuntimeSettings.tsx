@@ -22,6 +22,7 @@ import { ModelSelect } from "../../ui/ModelSelect";
 import { Select } from "../../ui/Select";
 import { TitledCard } from "../../ui/TitledCard";
 import { useMessage } from "../../ui/message";
+import { CursorAutoUpdateRow } from "../settings/CursorAutoUpdateRow";
 import styles from "./CursorRuntimeSettings.module.scss";
 
 type RuntimeState = {
@@ -121,6 +122,7 @@ export function CursorRuntimeSettings({ status, models, plugins, busy, onRefresh
             <small className={status?.compatibility === "older" || status?.compatibility === "newer" ? styles.warning : undefined}>{compatibilityLabel(status?.compatibility ?? "unknown")}</small>
           </div>
         </div>
+        <CursorAutoUpdateRow className={styles.row} copyClassName={styles.copy} status={status} disabled={disabled} />
         <div className={styles.row}>
           <div className={styles.copy}>
             <strong>{t("运行模式")}</strong>

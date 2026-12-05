@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { applyTheme, isThemeId, type ThemeId } from "../design/theme";
+import { applyTheme, isThemeId, watchSystemTheme, type ThemeId } from "../design/theme";
 
 /**
  * Small local preferences: theme, interface mode, and update mode.
@@ -27,9 +27,9 @@ const ACCOUNT_DISPLAY_MODE_KEY = "crbyok.account-display-mode";
 function savedTheme(): ThemeId {
   try {
     const saved = localStorage.getItem(THEME_KEY);
-    return isThemeId(saved) ? saved : "default-dark";
+    return isThemeId(saved) ? saved : "system";
   } catch {
-    return "default-dark";
+    return "system";
   }
 }
 
@@ -66,6 +66,24 @@ let snapshot: Preferences = {
   accountDisplayMode: savedAccountDisplayMode(),
 };
 const listeners = new Set<() => void>();
+let stopSystemThemeWatch: (() => void) | null = null;
+
+function syncSystemThemeWatcher(theme: ThemeId) {
+  if (theme === "system") {
+    if (!stopSystemThemeWatch) {
+      stopSystemThemeWatch = watchSystemTheme(() => {
+        if (snapshot.theme === "system") {
+          applyTheme("system");
+        }
+      });
+    }
+    return;
+  }
+  stopSystemThemeWatch?.();
+  stopSystemThemeWatch = null;
+}
+
+syncSystemThemeWatcher(snapshot.theme);
 
 function update(patch: Partial<Preferences>) {
   snapshot = { ...snapshot, ...patch };
@@ -84,6 +102,7 @@ export const preferences = {
     } catch {
       // A locked-down WebView can reject storage; the choice still applies now.
     }
+    syncSystemThemeWatcher(theme);
     applyTheme(theme);
     update({ theme });
   },

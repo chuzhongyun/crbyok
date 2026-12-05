@@ -97,4 +97,19 @@ describe("CallTable", () => {
     expect(screen.getByText("插件")).toBeInTheDocument();
     expect(screen.getByText("Cursor 官方")).toBeInTheDocument();
   });
+
+  it("renders inline source badges when sourceForCall is provided", () => {
+    preferences.setMode("simple");
+    render(
+      <TooltipProvider>
+        <CallTable
+          calls={[sampleCall]}
+          sourceForCall={() => "商汤小浣熊"}
+          onDetails={vi.fn()}
+        />
+      </TooltipProvider>,
+    );
+    expect(screen.getByText("Primary")).toBeInTheDocument();
+    expect(screen.getByText("商汤小浣熊")).toBeInTheDocument();
+  });
 });

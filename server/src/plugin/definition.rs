@@ -36,6 +36,7 @@ impl PluginDefinitionLoader {
     fn in_directory(sdk_dir: PathBuf) -> Result<Self> {
         std::fs::create_dir_all(&sdk_dir)?;
         std::fs::create_dir_all(sdk_dir.join("protocol"))?;
+        std::fs::create_dir_all(sdk_dir.join("opencode"))?;
         let import_map = sdk_dir.join("import-map.json");
         let collector = sdk_dir.join("collect.ts");
         let worker = sdk_dir.join("worker.ts");
@@ -46,8 +47,24 @@ impl PluginDefinitionLoader {
             (&collector, include_str!("sdk/collect.ts")),
             (&worker, include_str!("sdk/worker.ts")),
             (
-                &sdk_dir.join("opencode_adapter.ts"),
-                include_str!("sdk/opencode_adapter.ts"),
+                &sdk_dir.join("opencode/index.ts"),
+                include_str!("sdk/opencode/index.ts"),
+            ),
+            (
+                &sdk_dir.join("opencode/types.ts"),
+                include_str!("sdk/opencode/types.ts"),
+            ),
+            (
+                &sdk_dir.join("opencode/auth_methods.ts"),
+                include_str!("sdk/opencode/auth_methods.ts"),
+            ),
+            (
+                &sdk_dir.join("opencode/usage.ts"),
+                include_str!("sdk/opencode/usage.ts"),
+            ),
+            (
+                &sdk_dir.join("opencode/invoke.ts"),
+                include_str!("sdk/opencode/invoke.ts"),
             ),
             (&sdk_dir.join("plugin.ts"), include_str!("sdk/plugin.ts")),
             (
@@ -81,6 +98,10 @@ impl PluginDefinitionLoader {
             std::fs::set_permissions(&sdk_dir, std::fs::Permissions::from_mode(0o700))?;
             std::fs::set_permissions(
                 sdk_dir.join("protocol"),
+                std::fs::Permissions::from_mode(0o700),
+            )?;
+            std::fs::set_permissions(
+                sdk_dir.join("opencode"),
                 std::fs::Permissions::from_mode(0o700),
             )?;
             std::fs::set_permissions(&deno_dir, std::fs::Permissions::from_mode(0o700))?;

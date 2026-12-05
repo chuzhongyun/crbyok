@@ -75,6 +75,7 @@ pub(crate) fn router() -> Router<ControlService> {
             post(harness::initialize_ca),
         )
         .route("/harness/cursor/enabled", put(harness::set_enabled))
+        .route("/harness/cursor/auto-update", put(harness::set_auto_update))
         .route("/harness/cursor/restart", post(harness::restart_cursor))
         .route("/harness/cursor/selftest", post(harness::self_test))
         .route(
@@ -103,7 +104,10 @@ pub(crate) fn router() -> Router<ControlService> {
             "/plugins/oauth/{session_id}/poll",
             post(plugins::oauth_poll),
         )
-        .route("/plugins/{plugin_id}", delete(plugins::remove))
+        .route(
+            "/plugins/{plugin_id}",
+            get(plugins::get).delete(plugins::remove),
+        )
         .route(
             "/plugins/{plugin_id}/resources/{resource_type}/add/{method_id}/begin",
             post(plugins::oauth_begin),
@@ -123,6 +127,10 @@ pub(crate) fn router() -> Router<ControlService> {
         .route(
             "/plugins/{plugin_id}/resources/{resource_type}/{resource_id}",
             delete(plugins::delete_resource),
+        )
+        .route(
+            "/plugins/{plugin_id}/resources/{resource_type}/{resource_id}/settings",
+            put(plugins::update_resource_settings),
         )
         .route(
             "/plugins/{plugin_id}/resources/{resource_type}/{resource_id}/refresh",
@@ -168,6 +176,14 @@ pub(crate) fn router() -> Router<ControlService> {
         .route(
             "/settings/plugin-registries",
             get(settings::get_plugin_registries).put(settings::update_plugin_registries),
+        )
+        .route(
+            "/settings/default-headers",
+            get(settings::get_default_headers).put(settings::update_default_headers),
+        )
+        .route(
+            "/settings/default-headers/presets",
+            get(settings::default_headers_presets),
         )
         .route(
             "/settings/desktop",

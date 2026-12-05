@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { CallRequest, CallResponseChunk, CallSummary, CursorTraceDetail } from "../../api/generated";
 import { Button } from "../../ui/Button";
 import { JsonEditor } from "../../ui/JsonEditor";
+import { SourceBadge } from "../../ui/SourceBadge";
 import { Tabs, type TabItem } from "../../ui/Tabs";
 import { callRouteLabel } from "./CallTable";
 import styles from "./CallDetails.module.scss";
@@ -50,6 +51,7 @@ function useFormattedJson(value: unknown, enabled: boolean): string {
 
 export function CallDetails({
   call,
+  sourceLabel,
   request,
   chunks,
   totalChunks,
@@ -59,6 +61,7 @@ export function CallDetails({
   trace,
 }: {
   call: CallSummary;
+  sourceLabel?: string | null;
   request: CallRequest | null;
   chunks: CallResponseChunk[];
   totalChunks?: number;
@@ -73,46 +76,47 @@ export function CallDetails({
   const loadedBytes = chunks.reduce((total, chunk) => total + chunk.byte_count, 0);
   const totalCount = totalChunks ?? chunks.length;
 
-  const fields: Array<[string, string | number]> = [
-    ["Call ID", call.call_id],
-    [t("调用类型"), call.call_kind === "cursor_official" ? t("Cursor 官方") : "LLM"],
-    [t("路由"), callRouteLabel(call)],
-    ["Run ID", call.run_id],
-    ["Conversation ID", call.conversation_id],
-    [t("上游调用序号"), call.provider_call_index],
-    [t("模型 ID"), show(call.model_hash)],
-    [t("上游类型"), call.provider_type],
-    [t("上游地址"), call.provider_url],
-    [t("最终请求类型"), call.request_type],
-    [t("最终请求地址"), call.request_url],
-    ["Model ID", call.model_id],
-    [t("显示名称"), call.display_name],
-    [t("思考强度"), show(call.reasoning_effort)],
-    ["Fast", call.fast == null ? "-" : call.fast ? t("是") : t("否")],
-    [t("状态"), call.status],
-    ["Finish Reason", show(call.finish_reason)],
-    ["HTTP Status", show(call.http_status)],
-    ["Created At", `${call.created_at_ms} · ${new Date(call.created_at_ms).toLocaleString()}`],
-    [t("耗时"), timing(call.duration_ms)],
-    ["TTFB", timing(call.ttfb_ms)],
-    ["TTFR", timing(call.ttfr_ms)],
-    ["TTFT", timing(call.ttft_ms)],
-    ["Input Token", show(call.input_tokens)],
-    ["Output Token", show(call.output_tokens)],
-    ["Total Token", show(call.total_tokens)],
-    ["Cache Read Token", show(call.cache_read_tokens)],
-    ["Cache Write Token", show(call.cache_write_tokens)],
-    ["Reasoning Token", show(call.reasoning_tokens)],
-    [t("消息数"), call.message_count],
-    [t("工具数"), call.tool_count],
-    [t("详细记录"), call.detailed ? t("是") : t("否")],
-    ["Error Kind", show(call.error_kind)],
-    ["Error Message", show(call.error_message)],
+  const fields: Array<[string, ReactNode]> = [
+    ["Call ID", <code>{call.call_id}</code>],
+    [t("调用类型"), <code>{call.call_kind === "cursor_official" ? t("Cursor 官方") : "LLM"}</code>],
+    [t("路由"), <code>{callRouteLabel(call)}</code>],
+    ...(sourceLabel ? [[t("来源"), <SourceBadge key="source" label={sourceLabel} />] as [string, ReactNode]] : []),
+    ["Run ID", <code>{call.run_id}</code>],
+    ["Conversation ID", <code>{call.conversation_id}</code>],
+    [t("上游调用序号"), <code>{call.provider_call_index}</code>],
+    [t("模型 ID"), <code>{show(call.model_hash)}</code>],
+    [t("上游类型"), <code>{call.provider_type}</code>],
+    [t("上游地址"), <code>{call.provider_url}</code>],
+    [t("最终请求类型"), <code>{call.request_type}</code>],
+    [t("最终请求地址"), <code>{call.request_url}</code>],
+    ["Model ID", <code>{call.model_id}</code>],
+    [t("显示名称"), <code>{call.display_name}</code>],
+    [t("思考强度"), <code>{show(call.reasoning_effort)}</code>],
+    ["Fast", <code>{call.fast == null ? "-" : call.fast ? t("是") : t("否")}</code>],
+    [t("状态"), <code>{call.status}</code>],
+    ["Finish Reason", <code>{show(call.finish_reason)}</code>],
+    ["HTTP Status", <code>{show(call.http_status)}</code>],
+    ["Created At", <code>{`${call.created_at_ms} · ${new Date(call.created_at_ms).toLocaleString()}`}</code>],
+    [t("耗时"), <code>{timing(call.duration_ms)}</code>],
+    ["TTFB", <code>{timing(call.ttfb_ms)}</code>],
+    ["TTFR", <code>{timing(call.ttfr_ms)}</code>],
+    ["TTFT", <code>{timing(call.ttft_ms)}</code>],
+    ["Input Token", <code>{show(call.input_tokens)}</code>],
+    ["Output Token", <code>{show(call.output_tokens)}</code>],
+    ["Total Token", <code>{show(call.total_tokens)}</code>],
+    ["Cache Read Token", <code>{show(call.cache_read_tokens)}</code>],
+    ["Cache Write Token", <code>{show(call.cache_write_tokens)}</code>],
+    ["Reasoning Token", <code>{show(call.reasoning_tokens)}</code>],
+    [t("消息数"), <code>{call.message_count}</code>],
+    [t("工具数"), <code>{call.tool_count}</code>],
+    [t("详细记录"), <code>{call.detailed ? t("是") : t("否")}</code>],
+    ["Error Kind", <code>{show(call.error_kind)}</code>],
+    ["Error Message", <code>{show(call.error_message)}</code>],
   ];
 
   const tabs: TabItem[] = [
     { value: "call", label: t("调用信息"), content: <section>
-      <dl className={styles.details}>{fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd><code>{value}</code></dd></div>)}</dl>
+      <dl className={styles.details}>{fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     </section> },
     { value: "request", label: t("请求"), content: <section>
       {request ? <>

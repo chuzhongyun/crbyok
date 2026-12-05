@@ -103,12 +103,13 @@ function applyEditorTheme(monaco: MonacoApi) {
   monaco.editor.setTheme("crbyok");
 }
 
-export function JsonEditor({ value, onChange, readOnly = false, autoFormat = true, detail = false, ariaLabel }: {
+export function JsonEditor({ value, onChange, readOnly = false, autoFormat = true, detail = false, className, ariaLabel }: {
   value: string;
   onChange?: (value: string) => void;
   readOnly?: boolean;
   autoFormat?: boolean;
   detail?: boolean;
+  className?: string;
   ariaLabel: string;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -223,7 +224,7 @@ export function JsonEditor({ value, onChange, readOnly = false, autoFormat = tru
     editorRef.current?.updateOptions({ readOnly, domReadOnly: readOnly, ariaLabel });
   }, [ariaLabel, readOnly]);
 
-  return <div ref={rootRef} className={[styles.root, detail && styles.detail].filter(Boolean).join(" ")}>
+  return <div ref={rootRef} className={[styles.root, detail && styles.detail, className].filter(Boolean).join(" ")}>
     <div className={styles.toolbar}>
       <button type="button" className={styles.formatButton} onClick={format}>{t("格式化")}</button>
     </div>

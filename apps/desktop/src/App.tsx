@@ -7,7 +7,7 @@ import { updateStore } from "./app/updateStore";
 import { AppRoutes } from "./routes";
 import { ConnectionGate } from "./shell/ConnectionGate";
 import { MessageProvider } from "./ui/MessageProvider";
-import { TooltipProvider } from "./ui/Tooltip";
+import { TooltipProvider, useTooltip } from "./ui/Tooltip";
 import { useMessage } from "./ui/message";
 
 const AUTO_UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1_000;
@@ -27,9 +27,13 @@ export function App() {
 
 function ShellBoundary() {
   const location = useLocation();
+  const { hideImmediate } = useTooltip();
   useEffect(() => {
     mark("app.ready");
   }, []);
+  useEffect(() => {
+    hideImmediate();
+  }, [hideImmediate, location.key]);
   return (
     <ErrorBoundary resetKey={location.pathname}>
       <AppRoutes />

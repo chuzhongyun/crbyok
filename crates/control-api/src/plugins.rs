@@ -63,6 +63,20 @@ pub struct PluginResourceMetric {
     pub value: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reset_at_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit_label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aside: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runs_out_at_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runs_out: Option<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -73,6 +87,14 @@ pub struct PluginResourceView {
     pub display_name: String,
     pub description: Option<PluginLocalizedText>,
     pub metrics: Vec<PluginResourceMetric>,
+    #[serde(default)]
+    pub preferred: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_concurrency: Option<u32>,
+    #[serde(default)]
+    pub in_flight: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage_fetched_at_ms: Option<i64>,
     pub created_at_ms: i64,
 }
 
@@ -178,6 +200,8 @@ pub struct PluginResourceDescriptor {
     pub import: Option<PluginImportDescriptor>,
     pub can_refresh: bool,
     pub can_remove: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_max_concurrency: Option<u32>,
     pub actions: Vec<PluginResourceAction>,
     pub resources: Vec<PluginResourceView>,
 }
@@ -429,4 +453,23 @@ pub struct PluginModelSyncResult {
 pub struct PluginModelEnabledRequest {
     pub model_id: String,
     pub enabled: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PluginConcurrencyMode {
+    Inherit,
+    Unlimited,
+    Custom,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginResourceSettingsRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preferred: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub concurrency_mode: Option<PluginConcurrencyMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_concurrency: Option<u32>,
 }

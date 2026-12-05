@@ -1,13 +1,22 @@
 import { autoUpdate, computePosition, flip, offset, shift, size, type VirtualElement } from "@floating-ui/dom";
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import styles from "./Tooltip.module.scss";
 
 export type TooltipAnchor = VirtualElement;
 
+function isAnchorConnected(anchor: TooltipAnchor | null): boolean {
+  if (!anchor) return false;
+  if ("contextElement" in anchor && anchor.contextElement instanceof Element) {
+    return anchor.contextElement.isConnected;
+  }
+  return true;
+}
+
 type TooltipContextValue = {
   show: (anchor: TooltipAnchor, id: string | undefined, content: ReactNode) => void;
-  hide: () => void;
+  hide: (id?: string) => void;
+  hideImmediate: (id?: string) => void;
 };
 
 const TooltipContext = createContext<TooltipContextValue | null>(null);
@@ -21,25 +30,50 @@ export function useTooltip() {
 export function TooltipProvider({ children }: { children: ReactNode }) {
   const [active, setActive] = useState<{ anchor: TooltipAnchor; id?: string; content: ReactNode } | null>(null);
   const hideTimer = useRef<number | null>(null);
-  const clearHide = () => {
+  const clearHide = useCallback(() => {
     if (hideTimer.current !== null) {
       window.clearTimeout(hideTimer.current);
       hideTimer.current = null;
     }
-  };
+  }, []);
+  const hideImmediate = useCallback((id?: string) => {
+    const targetId = typeof id === "string" ? id : undefined;
+    clearHide();
+    setActive((current) => {
+      if (!current) return null;
+      if (targetId !== undefined && current.id !== targetId) return current;
+      return null;
+    });
+  }, [clearHide]);
   const context = useMemo(() => ({
     show: (anchor: TooltipAnchor, id: string | undefined, content: ReactNode) => {
       clearHide();
+      if (!isAnchorConnected(anchor)) {
+        setActive(null);
+        return;
+      }
       setActive({ anchor, id, content });
     },
-    hide: () => {
+    hide: (id?: string) => {
+      const targetId = typeof id === "string" ? id : undefined;
       clearHide();
       hideTimer.current = window.setTimeout(() => {
-        setActive(null);
+        setActive((current) => {
+          if (!current) return null;
+          if (targetId !== undefined && current.id !== targetId) return current;
+          return null;
+        });
         hideTimer.current = null;
       }, 150);
     },
-  }), []);
+    hideImmediate,
+  }), [clearHide, hideImmediate]);
+
+  useEffect(() => () => clearHide(), [clearHide]);
+
+  const dismissActive = useCallback(() => {
+    hideImmediate(active?.id);
+  }, [active?.id, hideImmediate]);
 
   return <TooltipContext.Provider value={context}>
     {children}
@@ -47,17 +81,19 @@ export function TooltipProvider({ children }: { children: ReactNode }) {
       id={active?.id}
       anchor={active?.anchor ?? null}
       onPointerEnter={clearHide}
-      onPointerLeave={context.hide}
+      onPointerLeave={() => context.hide(active?.id)}
+      onDismiss={dismissActive}
     >{active?.content}</Tooltip>
   </TooltipContext.Provider>;
 }
 
-export function Tooltip({ id, anchor, children, onPointerEnter, onPointerLeave }: {
+export function Tooltip({ id, anchor, children, onPointerEnter, onPointerLeave, onDismiss }: {
   id?: string;
   anchor: TooltipAnchor | null;
   children: ReactNode;
   onPointerEnter?: () => void;
   onPointerLeave?: () => void;
+  onDismiss?: () => void;
 }) {
   const tooltipRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
@@ -70,10 +106,31 @@ export function Tooltip({ id, anchor, children, onPointerEnter, onPointerLeave }
       setAvailableHeight(null);
       return;
     }
+    if (!isAnchorConnected(anchor)) {
+      setPosition(null);
+      setAvailableHeight(null);
+      onDismiss?.();
+      return;
+    }
 
+    let disposed = false;
     setPosition(null);
     setAvailableHeight(null);
+
+    const dismissIfDetached = () => {
+      if (disposed) return true;
+      if (!isAnchorConnected(anchor)) {
+        disposed = true;
+        setPosition(null);
+        setAvailableHeight(null);
+        onDismiss?.();
+        return true;
+      }
+      return false;
+    };
+
     const updatePosition = () => {
+      if (dismissIfDetached()) return;
       void computePosition(anchor, tooltip, {
         placement: "top",
         middleware: [
@@ -83,17 +140,40 @@ export function Tooltip({ id, anchor, children, onPointerEnter, onPointerLeave }
           size({
             padding: 12,
             apply({ availableHeight }) {
-              setAvailableHeight((current) => current === availableHeight ? current : availableHeight);
+              if (!disposed) {
+                setAvailableHeight((current) => current === availableHeight ? current : availableHeight);
+              }
             },
           }),
         ],
-      }).then(({ x, y }) => setPosition({ left: x, top: y }));
+      }).then(({ x, y }) => {
+        if (dismissIfDetached()) return;
+        setPosition({ left: x, top: y });
+      });
     };
 
-    return autoUpdate(anchor, tooltip, updatePosition);
-  }, [anchor]);
+    const cleanupAutoUpdate = autoUpdate(anchor, tooltip, updatePosition);
+    let observer: MutationObserver | null = null;
+    if ("contextElement" in anchor && anchor.contextElement instanceof Element && typeof MutationObserver !== "undefined") {
+      observer = new MutationObserver(() => {
+        dismissIfDetached();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    }
+    const handleWindowBlur = () => {
+      if (!disposed) onDismiss?.();
+    };
+    window.addEventListener("blur", handleWindowBlur);
 
-  if (!anchor) return null;
+    return () => {
+      disposed = true;
+      cleanupAutoUpdate();
+      observer?.disconnect();
+      window.removeEventListener("blur", handleWindowBlur);
+    };
+  }, [anchor, onDismiss]);
+
+  if (!anchor || !isAnchorConnected(anchor)) return null;
 
   // Tooltip overlays always live under body, outside the trigger's layout and stacking context.
   return createPortal(

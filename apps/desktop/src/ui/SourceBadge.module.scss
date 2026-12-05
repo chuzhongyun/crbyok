@@ -1,0 +1,26 @@
+@use "../styles/typography" as type;
+
+.badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  max-width: 180px;
+  padding: 2px 8px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--oa-status-info-bg);
+  border: 1px solid var(--oa-status-info-border);
+  color: var(--oa-status-info);
+  font-size: type.$font-size-2xs;
+  font-weight: 560;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compact {
+  max-width: 136px;
+  padding: 1px 6px;
+  border-radius: 4px;
+}

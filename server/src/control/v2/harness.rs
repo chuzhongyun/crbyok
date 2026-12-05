@@ -37,6 +37,19 @@ pub(super) async fn set_enabled(
     )))
 }
 
+pub(super) async fn set_auto_update(
+    State(service): State<ControlService>,
+    ApiJson(input): ApiJson<api::SetCursorEnabledRequest>,
+) -> ApiResult<Json<api::CursorHarnessStatus>> {
+    Ok(Json(mapping::harness_status(
+        service
+            .cursor_harness()
+            .set_auto_update_enabled(input.enabled)
+            .await?,
+        service.public_tab_outage_count(),
+    )))
+}
+
 pub(super) async fn restart_cursor(
     State(service): State<ControlService>,
 ) -> ApiResult<Json<api::CursorHarnessStatus>> {

@@ -9,6 +9,7 @@
     "e2e",
     "vitest.config.ts",
     "playwright.config.ts",
-    "src/i18n/global.d.ts"
+    "src/i18n/global.d.ts",
+    "src/monaco.d.ts"
   ]
 }

@@ -14,6 +14,8 @@ export function formatBytes(bytes: number): string {
 }
 
 export function ProgressBar({ value, label }: { value?: number | null; label?: string }) {
+  const determinate = typeof value === "number" && Number.isFinite(value);
+  const clamped = determinate ? Math.max(0, Math.min(100, value)) : undefined;
   return (
     <div
       className={controls.progressBar}
@@ -21,9 +23,12 @@ export function ProgressBar({ value, label }: { value?: number | null; label?: s
       aria-label={label}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={value ?? undefined}
+      aria-valuenow={clamped}
     >
-      <div className={controls.progressFill} style={{ width: `${value ?? 100}%` }} />
+      <div
+        className={determinate ? controls.progressFill : controls.progressIndeterminate}
+        style={determinate ? { width: `${clamped}%` } : undefined}
+      />
     </div>
   );
 }

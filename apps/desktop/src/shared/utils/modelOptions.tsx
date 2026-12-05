@@ -5,7 +5,21 @@ import { Icon } from "../../ui/Icon";
 import { type ModelSelectOption } from "../../ui/ModelSelect";
 import { ProviderIcon } from "../../ui/ProviderIcon";
 import { claudeIcon, flatColorOrganizationIcon, geminiIcon, openAiIcon } from "../../ui/icons";
-import { modelProviderName } from "./modelProvider";
+import { modelProviderName, providerDomain } from "./modelProvider";
+
+function parseObservedPluginId(observed: Pick<OverviewObservedModel, "model_hash" | "provider_url">): string | null {
+  const hash = observed.model_hash?.trim() ?? "";
+  if (hash.startsWith("plugin:")) {
+    const id = hash.slice("plugin:".length).split("/")[0]?.trim();
+    if (id) return id;
+  }
+  const url = observed.provider_url?.trim() ?? "";
+  if (url.startsWith("plugin://")) {
+    const id = url.slice("plugin://".length).split("/")[0]?.trim();
+    if (id) return id;
+  }
+  return null;
+}
 
 function modelTypeIcon(type: string) {
   return type === "anthropic" ? claudeIcon : type === "gemini" ? geminiIcon : openAiIcon;
@@ -23,6 +37,7 @@ export function buildModelSelectOptions({
   includeDisabledPlugins = false,
   includeModelIdInLabel = false,
   observedModels = [],
+  onlyObserved = false,
   fallbackValue,
 }: {
   models: readonly Model[];
@@ -32,6 +47,7 @@ export function buildModelSelectOptions({
   includeDisabledPlugins?: boolean;
   includeModelIdInLabel?: boolean;
   observedModels?: readonly OverviewObservedModel[];
+  onlyObserved?: boolean;
   fallbackValue?: string;
 }): ModelSelectOption[] {
   const options: ModelSelectOption[] = [...leading];
@@ -39,6 +55,7 @@ export function buildModelSelectOptions({
   const observedHashes = new Set(observedModels.map((item) => item.model_hash));
 
   for (const model of models) {
+    if (onlyObserved && !observedHashes.has(model.id)) continue;
     seen.add(model.id);
     const group = modelProviderName(model);
     options.push({
@@ -57,8 +74,12 @@ export function buildModelSelectOptions({
     for (const provider of plugin.providers) {
       const group = pluginText(provider.displayName, locale) || plugin.name;
       for (const model of provider.models) {
-        const active = provider.configured && model.enabled;
-        if (!active && !includeDisabledPlugins && !observedHashes.has(model.id)) continue;
+        if (onlyObserved) {
+          if (!observedHashes.has(model.id)) continue;
+        } else {
+          const active = provider.configured && model.enabled;
+          if (!active && !includeDisabledPlugins && !observedHashes.has(model.id)) continue;
+        }
         seen.add(model.id);
         options.push({
           value: model.id,
@@ -75,13 +96,33 @@ export function buildModelSelectOptions({
   for (const observed of observedModels) {
     if (!observed.model_hash || seen.has(observed.model_hash)) continue;
     seen.add(observed.model_hash);
-    const isPlugin = observed.provider_type === "plugin";
+    if (observed.provider_type === "cursor-official" || observed.provider_type === "cursor_official") {
+      options.push({
+        value: observed.model_hash,
+        label: observed.display_name || observed.model_id,
+        group: t("Cursor 官方"),
+      });
+      continue;
+    }
+    const pluginId = parseObservedPluginId(observed);
+    const isPlugin = observed.provider_type === "plugin" || pluginId !== null;
+    if (isPlugin) {
+      options.push({
+        value: observed.model_hash,
+        label: observed.display_name || observed.model_id,
+        group: pluginId ? t("{source}（已移除）", { source: pluginId }) : t("历史插件模型"),
+        groupIcon: <Icon icon={flatColorOrganizationIcon} size="1em" />,
+        icon: flatColorOrganizationIcon,
+      });
+      continue;
+    }
+    const host = observed.provider_url?.trim() ? providerDomain(observed.provider_url) : "";
     options.push({
       value: observed.model_hash,
       label: observed.display_name || observed.model_id,
-      group: isPlugin ? t("历史插件模型") : t("历史模型"),
-      groupIcon: isPlugin ? <Icon icon={flatColorOrganizationIcon} size="1em" /> : undefined,
-      icon: isPlugin ? flatColorOrganizationIcon : modelTypeIcon(observed.provider_type),
+      group: host ? t("{source}（已移除）", { source: host }) : t("历史模型"),
+      groupIcon: host ? <ProviderIcon baseUrl={observed.provider_url} name={host} size="sm" /> : undefined,
+      icon: modelTypeIcon(observed.provider_type),
     });
   }
 

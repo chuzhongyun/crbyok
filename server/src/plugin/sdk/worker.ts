@@ -1,7 +1,7 @@
 import { __getRegisteredPlugin, type JsonValue, type NetworkEventStream, type PluginContext } from "crbyok:plugin";
 import type { ModelEvent, ProviderSupport } from "crbyok:provider";
 import type { ResourceAddMethod, ResourceSupport } from "crbyok:resource";
-import { loadOpenCodePlugin } from "./opencode_adapter.ts";
+import { loadOpenCodePlugin } from "./opencode/index.ts";
 
 const mode = Deno.args[0] === "--opencode" ? "opencode" : "native";
 const entryUrl = mode === "opencode" ? Deno.args[1] : Deno.args[0];
@@ -48,12 +48,54 @@ async function* streamLines(requestId: string, streamId: string): AsyncGenerator
   }
 }
 
-function contextFor(requestId: string, signal: AbortSignal): PluginContext {
+const PROTECTED_DEFAULT_HEADERS = new Set([
+  "authorization",
+  "x-api-key",
+  "x-goog-api-key",
+  "proxy-authorization",
+  "content-type",
+  "content-length",
+  "host",
+  "connection",
+  "transfer-encoding",
+]);
+
+function mergeDefaultHeaders(
+  headers: Record<string, string> | undefined,
+  defaultHeaders: Record<string, string> | undefined,
+): Record<string, string> | undefined {
+  if (!defaultHeaders || Object.keys(defaultHeaders).length === 0) return headers;
+  const merged: Record<string, string> = { ...(headers ?? {}) };
+  for (const [key, value] of Object.entries(defaultHeaders)) {
+    const lower = key.toLowerCase();
+    if (PROTECTED_DEFAULT_HEADERS.has(lower)) continue;
+    for (const existing of Object.keys(merged)) {
+      if (existing.toLowerCase() === lower) delete merged[existing];
+    }
+    merged[key] = value;
+  }
+  return merged;
+}
+
+function contextFor(
+  requestId: string,
+  signal: AbortSignal,
+  defaultHeaders?: Record<string, string>,
+): PluginContext {
   return {
     network: {
-      fetch: (url, init = {}) => hostCall(requestId, "network.fetch", { url, ...init }) as ReturnType<PluginContext["network"]["fetch"]>,
+      fetch: (url, init = {}) =>
+        hostCall(requestId, "network.fetch", {
+          url,
+          ...init,
+          headers: mergeDefaultHeaders(init.headers, defaultHeaders),
+        }) as ReturnType<PluginContext["network"]["fetch"]>,
       stream: async (url, init = {}): Promise<NetworkEventStream> => {
-        const opened = await hostCall(requestId, "network.stream.open", { url, ...init }) as {
+        const opened = await hostCall(requestId, "network.stream.open", {
+          url,
+          ...init,
+          headers: mergeDefaultHeaders(init.headers, defaultHeaders),
+        }) as {
           streamId: string;
           status: number;
           headers: Record<string, string>;
@@ -63,6 +105,33 @@ function contextFor(requestId: string, signal: AbortSignal): PluginContext {
           headers: opened.headers,
           lines: streamLines(requestId, opened.streamId),
         };
+      },
+    },
+    observability: {
+      recordRequest: async (headers, body) => {
+        try {
+          await hostCall(requestId, "observability.request", {
+            headers: headers ?? {},
+            body: body ?? "",
+          });
+        } catch {
+          // Observability is best-effort and must never fail model execution.
+        }
+      },
+      recordResponseHeaders: async (status) => {
+        try {
+          await hostCall(requestId, "observability.response_headers", { status });
+        } catch {
+          // Best-effort.
+        }
+      },
+      recordResponseChunk: async (chunk) => {
+        if (!chunk) return;
+        try {
+          await hostCall(requestId, "observability.response_chunk", { chunk });
+        } catch {
+          // Best-effort.
+        }
       },
     },
     signal,
@@ -90,8 +159,15 @@ function addMethod(support: ResourceSupport, methodId: unknown): ResourceAddMeth
 async function dispatch(message: { id: string; method: string; params?: JsonValue }) {
   const controller = new AbortController();
   controllers.set(message.id, controller);
-  const context = contextFor(message.id, controller.signal);
   const params = (message.params ?? {}) as Record<string, JsonValue>;
+  const defaultHeaders =
+    message.method === "provider.invoke" &&
+    params.defaultHeaders !== null &&
+    typeof params.defaultHeaders === "object" &&
+    !Array.isArray(params.defaultHeaders)
+      ? params.defaultHeaders as Record<string, string>
+      : undefined;
+  const context = contextFor(message.id, controller.signal, defaultHeaders);
   try {
     let result: unknown;
     switch (message.method) {
@@ -104,6 +180,7 @@ async function dispatch(message: { id: string; method: string; params?: JsonValu
             model: params.model as never,
             resource: (params.resource ?? null) as never,
             request: params.request as never,
+            defaultHeaders,
           },
           output,
           context,

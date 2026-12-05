@@ -149,6 +149,53 @@ pub(super) async fn update_proxy(
     Ok(Json(mapping::proxy_settings(saved)))
 }
 
+pub(super) async fn get_default_headers(
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::DefaultHeadersSettings>> {
+    let settings = service.default_headers_settings().await?;
+    Ok(Json(api::DefaultHeadersSettings {
+        enabled: settings.enabled,
+        headers: settings.headers,
+    }))
+}
+
+pub(super) async fn update_default_headers(
+    State(service): State<ControlService>,
+    ApiJson(body): ApiJson<api::DefaultHeadersSettings>,
+) -> ApiResult<Json<api::DefaultHeadersSettings>> {
+    let saved = service
+        .set_default_headers_settings(crate::storage::DefaultHeadersSettings {
+            enabled: body.enabled,
+            headers: body.headers,
+        })
+        .await?;
+    Ok(Json(api::DefaultHeadersSettings {
+        enabled: saved.enabled,
+        headers: saved.headers,
+    }))
+}
+
+pub(super) async fn default_headers_presets() -> ApiResult<Json<api::DefaultHeadersPresetsResponse>>
+{
+    let presets = tokio::task::spawn_blocking(|| {
+        let env = crate::provider::header_presets::HostHeaderEnvironment::detect();
+        crate::provider::header_presets::build_presets(&env)
+    })
+    .await
+    .map_err(|error| {
+        crate::Error::Store(format!("default header preset detection failed: {error}"))
+    })?;
+    Ok(Json(api::DefaultHeadersPresetsResponse {
+        presets: presets
+            .into_iter()
+            .map(|preset| api::DefaultHeaderPreset {
+                id: preset.id.to_owned(),
+                headers: preset.headers,
+            })
+            .collect(),
+    }))
+}
+
 pub(super) async fn get_tab(
     State(service): State<ControlService>,
 ) -> ApiResult<Json<api::TabSettings>> {
@@ -168,6 +215,52 @@ pub(super) async fn update_tab(
     Ok(Json(mapping::tab_settings(saved)))
 }
 
+fn api_plugin_update_check_interval(
+    value: crate::storage::PluginUpdateCheckInterval,
+) -> api::PluginUpdateCheckInterval {
+    match value {
+        crate::storage::PluginUpdateCheckInterval::Manual => api::PluginUpdateCheckInterval::Manual,
+        crate::storage::PluginUpdateCheckInterval::Every1Hour => {
+            api::PluginUpdateCheckInterval::Every1Hour
+        }
+        crate::storage::PluginUpdateCheckInterval::Every6Hours => {
+            api::PluginUpdateCheckInterval::Every6Hours
+        }
+        crate::storage::PluginUpdateCheckInterval::Every12Hours => {
+            api::PluginUpdateCheckInterval::Every12Hours
+        }
+        crate::storage::PluginUpdateCheckInterval::Every24Hours => {
+            api::PluginUpdateCheckInterval::Every24Hours
+        }
+        crate::storage::PluginUpdateCheckInterval::Every7Days => {
+            api::PluginUpdateCheckInterval::Every7Days
+        }
+    }
+}
+
+fn storage_plugin_update_check_interval(
+    value: api::PluginUpdateCheckInterval,
+) -> crate::storage::PluginUpdateCheckInterval {
+    match value {
+        api::PluginUpdateCheckInterval::Manual => crate::storage::PluginUpdateCheckInterval::Manual,
+        api::PluginUpdateCheckInterval::Every1Hour => {
+            crate::storage::PluginUpdateCheckInterval::Every1Hour
+        }
+        api::PluginUpdateCheckInterval::Every6Hours => {
+            crate::storage::PluginUpdateCheckInterval::Every6Hours
+        }
+        api::PluginUpdateCheckInterval::Every12Hours => {
+            crate::storage::PluginUpdateCheckInterval::Every12Hours
+        }
+        api::PluginUpdateCheckInterval::Every24Hours => {
+            crate::storage::PluginUpdateCheckInterval::Every24Hours
+        }
+        api::PluginUpdateCheckInterval::Every7Days => {
+            crate::storage::PluginUpdateCheckInterval::Every7Days
+        }
+    }
+}
+
 pub(super) async fn get_plugin_registries(
     State(service): State<ControlService>,
 ) -> ApiResult<Json<api::PluginRegistrySettings>> {
@@ -176,6 +269,7 @@ pub(super) async fn get_plugin_registries(
         custom_registry_urls: settings.custom_registry_urls,
         community_enabled: settings.community_enabled,
         community_registry_url: settings.community_registry_url,
+        update_check_interval: api_plugin_update_check_interval(settings.update_check_interval),
     }))
 }
 
@@ -188,12 +282,14 @@ pub(super) async fn update_plugin_registries(
             custom_registry_urls: body.custom_registry_urls,
             community_enabled: body.community_enabled,
             community_registry_url: body.community_registry_url,
+            update_check_interval: storage_plugin_update_check_interval(body.update_check_interval),
         })
         .await?;
     Ok(Json(api::PluginRegistrySettings {
         custom_registry_urls: saved.custom_registry_urls,
         community_enabled: saved.community_enabled,
         community_registry_url: saved.community_registry_url,
+        update_check_interval: api_plugin_update_check_interval(saved.update_check_interval),
     }))
 }
 

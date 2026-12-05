@@ -8,6 +8,7 @@ import { usePlugins } from "../../api/plugins";
 import { Button } from "../../ui/Button";
 import { Modal } from "../../ui/Modal";
 import { ModelSelect } from "../../ui/ModelSelect";
+import { SourceBadge } from "../../ui/SourceBadge";
 import { TitledCard } from "../../ui/TitledCard";
 import { useMessage } from "../../ui/message";
 import controls from "../../ui/Controls.module.scss";
@@ -138,9 +139,13 @@ export function CommitSettingsCard() {
     setPromptDraft(view.default_prompt);
   }, [view]);
 
-  const selectedModelLabel = modelOptions.find((option) => option.value === view?.model_id)?.label
+  const selectedOption = modelOptions.find((option) => option.value === view?.model_id);
+  const selectedModelLabel = selectedOption?.label
     ?? view?.model_id
     ?? t("加载中…");
+  const selectedSource = selectedOption && selectedOption.value && selectedOption.group !== "Cursor"
+    ? selectedOption.group
+    : null;
   const action = editing ? (
     <div className={styles.actionGroup}>
       <Button size="small" disabled={savingModel} onClick={cancelModelEdit}>{t("取消")}</Button>
@@ -176,7 +181,12 @@ export function CommitSettingsCard() {
                 label={t("生成模型")}
                 onChange={setModelDraft}
               />
-            </div> : <span className={styles.value}>{selectedModelLabel}</span>}
+            </div> : (
+              <span className={styles.valueWrap}>
+                <span className={styles.value}>{selectedModelLabel}</span>
+                {selectedSource && <SourceBadge label={selectedSource} compact />}
+              </span>
+            )}
           </div>
         </div>
       </TitledCard>
