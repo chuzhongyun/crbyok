@@ -23,7 +23,7 @@
 
 **crbyok 2.0（CR BYOK）** 是一款运行在本机的开源桌面应用，可将 **Grok Build（原 Cursor）** 的 Agent 请求转发到你自己的 **OpenAI**、**Anthropic**、**Google Gemini** 或插件模型服务，同时保留工具调用、Skills、MCP 与多轮对话体验。应用与本地服务集成在单个进程中，开箱即用，支持 macOS、Windows 与 Linux。
 
-当前适配的 Grok Build / Cursor 版本范围：**`3.27.0` – `3.32.25`**。
+当前适配的 Grok Build / Cursor 版本范围：**`3.27.0` – `3.33.23`**。
 
 > [!IMPORTANT]
 > crbyok 免费且开源，但你连接的模型服务商可能会按用量收费。本项目为独立开源项目，与 Grok Build / Cursor 官方无关联，亦未获得其认可。

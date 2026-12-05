@@ -23,7 +23,7 @@ Continued and evolved into 2.0 from [leookun/cursor-byok](https://github.com/leo
 
 **crbyok 2.0 (CR BYOK)** is an open-source local desktop app that routes **Grok Build (formerly Cursor)** Agent requests to your own **OpenAI**, **Anthropic**, **Google Gemini**, or plugin-backed model services while preserving tool calling, Skills, MCP, and multi-turn conversations. Everything runs inside a single desktop app on macOS, Windows, and Linux.
 
-Currently tested and compatible with Grok Build / Cursor **`3.27.0` – `3.32.25`**.
+Currently tested and compatible with Grok Build / Cursor **`3.27.0` – `3.33.23`**.
 
 > [!IMPORTANT]
 > crbyok is free and open source, though the model APIs you connect may charge for usage. This is an independent project and is not affiliated with or endorsed by Grok Build / Cursor.
