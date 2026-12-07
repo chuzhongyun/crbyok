@@ -35,14 +35,20 @@ export function CallsPage() {
       if (item.model_hash) byHash.set(item.model_hash, item);
     }
     for (const call of calls) {
-      if (call.model_hash && !byHash.has(call.model_hash)) {
+      if (!call.model_hash) continue;
+      const testCall = call.call_id.startsWith("model-test-");
+      const existing = byHash.get(call.model_hash);
+      if (!existing) {
         byHash.set(call.model_hash, {
           model_hash: call.model_hash,
           model_id: call.model_id,
           display_name: call.display_name,
           provider_type: call.provider_type,
           provider_url: call.provider_url,
+          test_only: testCall,
         });
+      } else if (existing.test_only && !testCall) {
+        byHash.set(call.model_hash, { ...existing, test_only: false });
       }
     }
     return [...byHash.values()];

@@ -146,7 +146,8 @@ impl Store {
                 display_name,
                 provider_type,
                 provider_url,
-                MAX(created_at_ms) AS last_used_ms
+                MAX(created_at_ms) AS last_used_ms,
+                SUM(CASE WHEN call_id NOT LIKE 'model-test-%' THEN 1 ELSE 0 END) = 0 AS test_only
              FROM llm_calls
              WHERE model_hash IS NOT NULL AND model_hash != ''
                AND (? IS NULL OR created_at_ms >= ?)
@@ -169,6 +170,7 @@ impl Store {
                     display_name: row.try_get("display_name")?,
                     provider_type: row.try_get("provider_type")?,
                     provider_url: row.try_get("provider_url")?,
+                    test_only: row.try_get::<i64, _>("test_only")? != 0,
                 })
             })
             .collect::<Result<Vec<_>>>()?;

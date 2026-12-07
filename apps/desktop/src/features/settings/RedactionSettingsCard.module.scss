@@ -1,0 +1,186 @@
+@use "../../styles/typography" as type;
+
+.body {
+  display: flex;
+  flex-direction: column;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: var(--oa-space-card);
+  border-top: 1px solid var(--vscode-sideBar-border);
+}
+
+.subHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+
+  strong {
+    font-size: type.$font-size-base;
+  }
+}
+
+.hint {
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+  line-height: 1.55;
+}
+
+.inlineControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.inputRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chipList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--vscode-widget-border);
+  border-radius: 999px;
+  background: var(--vscode-sideBar-background);
+  font-size: type.$font-size-xs;
+}
+
+.chipSelected {
+  border-color: var(--vscode-focusBorder);
+  background: color-mix(in srgb, var(--vscode-focusBorder) 14%, transparent);
+}
+
+.chipRemove {
+  border: none;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: type.$font-size-xs;
+  line-height: 1;
+
+  &:hover {
+    color: var(--vscode-foreground);
+  }
+}
+
+.ruleGrid {
+  display: grid;
+  grid-template-columns: 120px 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.ruleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--vscode-widget-border);
+  border-radius: 6px;
+  font-size: type.$font-size-xs;
+
+  code {
+    font-family: var(--oa-code-font);
+  }
+}
+
+.actionGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 8px;
+}
+
+.actionItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--vscode-widget-border);
+  border-radius: 6px;
+  font-size: type.$font-size-xs;
+}
+
+.actionSelect {
+  width: 96px;
+  flex-shrink: 0;
+}
+
+.modelControl {
+  width: 240px;
+  max-width: 100%;
+}
+
+.thresholdControl {
+  width: 108px;
+}
+
+.previewInput {
+  width: 100%;
+  min-height: 76px;
+  padding: 8px 10px;
+  border: 1px solid var(--vscode-input-border, var(--vscode-widget-border));
+  border-radius: 6px;
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  font-family: var(--oa-code-font);
+  font-size: type.$font-size-xs;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.previewOutput {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--vscode-widget-border);
+  border-radius: 6px;
+  background: var(--vscode-sideBar-background);
+  font-family: var(--oa-code-font);
+  font-size: type.$font-size-xs;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.warning {
+  color: var(--vscode-editorWarning-foreground, #d97706);
+  font-size: type.$font-size-xs;
+}
+
+.error {
+  color: var(--vscode-errorForeground);
+  font-size: type.$font-size-xs;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: var(--oa-space-card);
+  border-top: 1px solid var(--vscode-sideBar-border);
+}
+
+.progressWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 var(--oa-space-card) var(--oa-space-card);
+}

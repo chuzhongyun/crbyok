@@ -49,6 +49,9 @@ pub struct OverviewObservedModel {
     pub display_name: String,
     pub provider_type: String,
     pub provider_url: String,
+    /// True when every recorded call for this model was a connectivity test (`model-test-*`).
+    #[serde(default)]
+    pub test_only: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

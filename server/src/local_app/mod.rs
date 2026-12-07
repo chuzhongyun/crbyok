@@ -19,6 +19,7 @@ use std::net::SocketAddr;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    network::NetworkClients,
     plugin::PluginRegistry,
     storage::{Store, TabSettings},
     Result,
@@ -31,7 +32,7 @@ pub(crate) fn proxy_host_allowed(host: &str) -> bool {
 }
 
 pub(crate) fn detected_cursor_version() -> Option<String> {
-    compatibility::detect().0
+    compatibility::detect_version()
 }
 
 pub(crate) fn request_uses_local_cursor_token(headers: &axum::http::HeaderMap) -> bool {
@@ -97,9 +98,13 @@ pub struct CursorHarness {
 }
 
 impl CursorHarness {
-    pub fn new(store: Store, plugins: Option<PluginRegistry>) -> Result<Self> {
+    pub fn new(
+        store: Store,
+        plugins: Option<PluginRegistry>,
+        clients: NetworkClients,
+    ) -> Result<Self> {
         Ok(Self {
-            inner: IntegrationHandle::spawn(store, plugins)?,
+            inner: IntegrationHandle::spawn(store, plugins, clients)?,
         })
     }
 
@@ -127,8 +132,12 @@ impl CursorHarness {
         self.inner.resume_enabled().await
     }
 
-    pub async fn status(&self) -> Result<CursorHarnessStatus> {
-        self.snapshot().await
+    pub async fn status(&self, force_refresh: bool) -> Result<CursorHarnessStatus> {
+        actor::status(self.inner.context(), force_refresh).await
+    }
+
+    pub fn invalidate_compatibility_cache(&self) {
+        actor::invalidate_compatibility_cache(self.inner.context());
     }
 
     pub async fn snapshot(&self) -> Result<CursorHarnessStatus> {

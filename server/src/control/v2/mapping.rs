@@ -276,6 +276,36 @@ pub(super) fn call_summary(route: &str, call: &LlmCallSummary) -> api::CallSumma
         error_kind: call.error_kind.clone(),
         error_message: call.error_message.clone(),
         detailed: call.detailed,
+        redaction: call.redaction.as_ref().map(redaction_audit),
+    }
+}
+
+fn redaction_audit(audit: &crate::redaction::RedactionAudit) -> api::RedactionAudit {
+    api::RedactionAudit {
+        total_masked: audit.total_masked,
+        total_warned: audit.total_warned,
+        blocked: audit.blocked,
+        rerouted_to: audit.rerouted_to.clone(),
+        restored: audit.restored,
+        unresolved: audit.unresolved,
+        model_degraded: audit.model_degraded,
+        items: audit
+            .items
+            .iter()
+            .map(|item| api::RedactionAuditItem {
+                placeholder: item.placeholder.clone(),
+                kind: item.kind.clone(),
+                finder: item.finder.clone(),
+                head: item.head.clone(),
+                len: item.len,
+                count: item.count,
+                action: match item.action {
+                    crate::redaction::RedactionAction::Mask => api::RedactionAction::Mask,
+                    crate::redaction::RedactionAction::Warn => api::RedactionAction::Warn,
+                    crate::redaction::RedactionAction::Block => api::RedactionAction::Block,
+                },
+            })
+            .collect(),
     }
 }
 
@@ -439,6 +469,7 @@ pub(super) fn overview(value: Overview) -> api::Overview {
                 display_name: model.display_name,
                 provider_type: model.provider_type,
                 provider_url: model.provider_url,
+                test_only: model.test_only,
             })
             .collect(),
     }

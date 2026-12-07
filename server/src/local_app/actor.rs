@@ -51,14 +51,20 @@ use tokio::{
 };
 
 use crate::{
+    network::NetworkClients,
     plugin::PluginRegistry,
     storage::{Store, TabMode, TabSettings},
     Error, Result,
 };
 
 use super::{
-    account, ca::CaManager, compatibility, process, proxy::ProxyRuntime, settings, CaState,
-    CursorCompatibility, CursorHarnessStatus, IntegrationState, LinuxCaTrustStatus,
+    account,
+    ca::CaManager,
+    compatibility::{self, CompatibilityCache},
+    process,
+    proxy::ProxyRuntime,
+    settings, CaState, CursorCompatibility, CursorHarnessStatus, IntegrationState,
+    LinuxCaTrustStatus,
 };
 
 /// Commands the actor processes in order. The bound is far above the number of
@@ -110,6 +116,8 @@ pub(super) enum Command {
 pub(super) struct Context {
     store: Store,
     plugins: Option<PluginRegistry>,
+    clients: NetworkClients,
+    compatibility: CompatibilityCache,
     ca: CaManager,
     facts: RwLock<Facts>,
 }
@@ -169,16 +177,27 @@ impl Clone for IntegrationHandle {
 }
 
 impl IntegrationHandle {
-    pub(super) fn spawn(store: Store, plugins: Option<PluginRegistry>) -> Result<Self> {
-        Self::spawn_with(store, CaManager::managed()?, plugins)
+    pub(super) fn spawn(
+        store: Store,
+        plugins: Option<PluginRegistry>,
+        clients: NetworkClients,
+    ) -> Result<Self> {
+        Self::spawn_with(store, CaManager::managed()?, plugins, clients)
     }
 
     /// Shared by production and tests; tests inject a temporary CA directory.
-    fn spawn_with(store: Store, ca: CaManager, plugins: Option<PluginRegistry>) -> Result<Self> {
+    fn spawn_with(
+        store: Store,
+        ca: CaManager,
+        plugins: Option<PluginRegistry>,
+        clients: NetworkClients,
+    ) -> Result<Self> {
         let proxy = ProxyRuntime::default();
         let context = Arc::new(Context {
             store,
             plugins,
+            clients,
+            compatibility: CompatibilityCache::managed(),
             ca,
             facts: RwLock::new(Facts {
                 phase: Phase::Disabled,
@@ -572,6 +591,20 @@ fn respond<T>(reply: Reply<T>, result: Result<T>) {
     }
 }
 
+/// Reads the current status and refreshes remote Cursor compatibility bounds
+/// from GitHub when stale (or immediately when `force_refresh` is set).
+pub(super) async fn status(context: &Context, force_refresh: bool) -> Result<CursorHarnessStatus> {
+    context
+        .compatibility
+        .refresh_if_stale(&context.clients, force_refresh)
+        .await;
+    snapshot(context).await
+}
+
+pub(super) fn invalidate_compatibility_cache(context: &Context) {
+    context.compatibility.invalidate();
+}
+
 /// Reads the current status without taking the command queue.
 ///
 /// Only the published facts are shared with the actor; everything else here is
@@ -581,6 +614,7 @@ pub(super) async fn snapshot(context: &Context) -> Result<CursorHarnessStatus> {
     let facts = context.facts.read().clone();
     let ca = context.ca.clone();
     let proxy_url = facts.proxy_url.clone();
+    let compatibility_bounds = context.compatibility.current_bounds();
     struct SnapshotProbe {
         ca_state: CaState,
         cursor_version: Option<String>,
@@ -597,7 +631,8 @@ pub(super) async fn snapshot(context: &Context) -> Result<CursorHarnessStatus> {
         auto_update_enabled,
     } = tokio::task::spawn_blocking(move || -> Result<SnapshotProbe> {
         let ca_state = ca.state()?;
-        let (cursor_version, compatibility) = compatibility::detect();
+        let (cursor_version, compatibility) =
+            compatibility::detect_with_bounds(compatibility_bounds);
         let settings_applied = match proxy_url.as_deref() {
             Some(url) => match settings::settings_match(url) {
                 Ok(applied) => applied,
@@ -749,11 +784,13 @@ mod tests {
         use crate::storage::{Store, TabMode, TabSettings};
 
         let store = Store::connect("sqlite::memory:").await.unwrap();
+        let clients = crate::network::NetworkClients::new(store.clone());
         let directory = tempfile::tempdir().unwrap();
         let handle = super::IntegrationHandle::spawn_with(
             store.clone(),
             CaManager::at(directory.path().join("ca")),
             None,
+            clients,
         )
         .unwrap();
 

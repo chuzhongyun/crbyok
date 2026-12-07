@@ -6,6 +6,12 @@ import { checkIcon, chevronDownIcon, windowCloseIcon } from "./icons";
 import { VirtualList } from "./VirtualList";
 import styles from "./ModelSelect.module.scss";
 
+const ITEM_HEIGHT = 32;
+const MAX_MENU_HEIGHT = 320;
+const MENU_CHROME_HEIGHT = 10; // 4px vertical padding * 2 + 1px border * 2
+const FOOTER_HEIGHT = 38; // 28px footer button + 4px padding-top + 1px border-top + 4px margin-top (+1px rounding)
+const MIN_MENU_WIDTH = 240;
+
 export type ModelSelectOption = {
   value: string;
   label: string;
@@ -87,7 +93,7 @@ export function ModelSelect(props: ModelSelectProps) {
   const firstOption = useRef<HTMLLabelElement>(null);
   const menuId = useId();
   const [open, setOpen] = useState(false);
-  const [position, setPosition] = useState({ left: 0, top: 0, width: 220, maxHeight: 280 });
+  const [position, setPosition] = useState({ left: 0, top: 0, width: MIN_MENU_WIDTH, maxHeight: MAX_MENU_HEIGHT });
   const items = useMemo(() => groupedItems(options), [options]);
   const selected = useMemo(
     () => new Set(mode === "multiple" ? props.value : [props.value]),
@@ -96,18 +102,45 @@ export function ModelSelect(props: ModelSelectProps) {
 
   useLayoutEffect(() => {
     if (!open || !root.current || !menu.current) return;
-    return autoUpdate(root.current, menu.current, () => void computePosition(root.current!, menu.current!, {
-      placement: "bottom-start",
-      middleware: [offset(5), flip({ padding: 10 }), shift({ padding: 10 }), size({
-        padding: 10,
-        apply: ({ rects, availableHeight }) => setPosition((current) => ({
-          ...current,
-          width: rects.reference.width,
-          maxHeight: Math.max(120, availableHeight),
-        })),
-      })],
-    }).then(({ x, y }) => setPosition((current) => ({ ...current, left: x, top: y }))));
-  }, [open]);
+    return autoUpdate(root.current, menu.current, () => {
+      let nextWidth: number | undefined;
+      let nextMaxHeight: number | undefined;
+      void computePosition(root.current!, menu.current!, {
+        strategy: "fixed",
+        placement: "bottom-start",
+        middleware: [
+          offset(5),
+          flip({ padding: 12 }),
+          shift({ padding: 12 }),
+          size({
+            padding: 12,
+            apply: ({ rects, availableWidth, availableHeight }) => {
+              const maxWidth = Math.max(rects.reference.width, Math.floor(availableWidth));
+              nextWidth = Math.min(Math.max(rects.reference.width, MIN_MENU_WIDTH), maxWidth);
+              const usableHeight = Math.max(64, Math.floor(availableHeight));
+              nextMaxHeight = Math.min(MAX_MENU_HEIGHT, usableHeight);
+            },
+          }),
+        ],
+      }).then(({ x, y }) => {
+        const left = Math.round(x);
+        const top = Math.round(y);
+        setPosition((current) => {
+          const width = nextWidth ?? current.width;
+          const maxHeight = nextMaxHeight ?? current.maxHeight;
+          if (
+            current.left === left
+            && current.top === top
+            && current.width === width
+            && current.maxHeight === maxHeight
+          ) {
+            return current;
+          }
+          return { left, top, width, maxHeight };
+        });
+      });
+    });
+  }, [open, items.length]);
 
   const close = () => {
     setOpen(false);
@@ -151,9 +184,15 @@ export function ModelSelect(props: ModelSelectProps) {
   const openMenu = () => {
     if (disabled) return;
     const width = root.current?.getBoundingClientRect().width;
-    if (width) setPosition((current) => ({ ...current, width }));
+    if (width) setPosition((current) => ({ ...current, width: Math.max(width, MIN_MENU_WIDTH) }));
     setOpen(true);
   };
+
+  const chromeHeight = MENU_CHROME_HEIGHT + (mode === "multiple" && options.length > 0 ? FOOTER_HEIGHT : 0);
+  const listHeight = Math.min(
+    Math.max(1, items.length) * ITEM_HEIGHT,
+    Math.max(ITEM_HEIGHT, position.maxHeight - chromeHeight),
+  );
 
   return <>
     <div ref={root} className={styles.target} data-open={open || undefined} data-disabled={disabled || undefined}>
@@ -192,13 +231,13 @@ export function ModelSelect(props: ModelSelectProps) {
         role="listbox"
         aria-label={label}
         aria-multiselectable={mode === "multiple" ? "true" : undefined}
-        style={{ height: Math.min(items.length * 32, Math.max(32, position.maxHeight - (mode === "multiple" ? 45 : 0))) }}
+        style={{ height: listHeight }}
       ><VirtualList
           items={items}
           itemKey="key"
           className={styles.list}
           style={{ height: "100%" }}
-          estimatedItemHeight={32}
+          estimatedItemHeight={ITEM_HEIGHT}
           overscan={4}
           empty={<div className={styles.empty}>{t("暂无选项")}</div>}
         >{(item, index) => item.kind === "group"

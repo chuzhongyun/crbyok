@@ -18,6 +18,7 @@ import { DefaultHeadersSettingsCard } from "./DefaultHeadersSettingsCard";
 import { ExternalApiSettingsCard } from "./ExternalApiSettingsCard";
 import { PricingSettingsCard } from "./PricingSettingsCard";
 import { ProxySettingsCard, type ProxyDraft } from "./ProxySettingsCard";
+import { RedactionSettingsCard } from "./RedactionSettingsCard";
 import { TabSettingsCard } from "./TabSettingsCard";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
@@ -251,6 +252,7 @@ export function SettingsPage() {
       <ExternalApiSettingsCard servicePort={ports.service_port} />
       <ProxySettingsCard settings={outboundProxy} draft={proxyDraft} editing={editingProxy} saving={setProxy.isPending} onDraftChange={setProxyDraft} onEdit={editProxy} onCancel={cancelProxyEdit} onSave={() => void saveProxy()} />
       <DefaultHeadersSettingsCard />
+      <RedactionSettingsCard />
       <TabSettingsCard settings={tabSettings} draft={tabDraft} editing={editingTab} saving={setTab.isPending} onDraftChange={setTabDraft} onEdit={editTab} onCancel={cancelTabEdit} onSave={() => void saveTab()} />
       <CommitSettingsCard />
       <PricingSettingsCard />

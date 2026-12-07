@@ -51,10 +51,17 @@ export function useRefreshAll() {
   const scope = useApiScope();
   const client = useQueryClient();
   return async () => {
-    await Promise.all(
-      (["models", "calls", "harness", "plugins", "settings", "storage"] as const).map((topic) =>
+    const refreshHarness = controlApi
+      .harnessCursorStatus({ headers: { "cache-control": "no-cache" } })
+      .then((status) => {
+        client.setQueryData(apiKeys.harness(scope), status);
+      })
+      .catch(() => client.invalidateQueries({ queryKey: ["byok", scope, "harness"] }));
+    await Promise.all([
+      refreshHarness,
+      ...(["models", "calls", "plugins", "settings", "storage"] as const).map((topic) =>
         client.invalidateQueries({ queryKey: ["byok", scope, topic] }),
       ),
-    );
+    ]);
   };
 }

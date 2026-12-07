@@ -47,6 +47,7 @@ pub struct ControlService {
     plugin_runtime: PluginRuntime,
     plugins: PluginRegistry,
     clients: crate::network::NetworkClients,
+    redaction: crate::redaction::RedactionEngine,
     app_version: String,
     /// Recreated on every process start so clients can tell two backends
     /// apart even when they share a data root.
@@ -134,16 +135,26 @@ impl ControlService {
         app_version: String,
     ) -> Result<Self> {
         Ok(Self {
-            cursor_harness: CursorHarness::new(store.clone(), Some(plugins.clone()))?,
+            cursor_harness: CursorHarness::new(
+                store.clone(),
+                Some(plugins.clone()),
+                clients.clone(),
+            )?,
             store,
             provider,
             plugin_runtime,
             plugins,
             clients,
+            redaction: crate::redaction::RedactionEngine::new(),
             app_version,
             backend_instance_id: uuid::Uuid::new_v4().to_string(),
             model_tests: Arc::new(Mutex::new(BTreeMap::new())),
         })
+    }
+
+    pub fn with_redaction(mut self, redaction: crate::redaction::RedactionEngine) -> Self {
+        self.redaction = redaction;
+        self
     }
 
     pub fn cursor_harness(&self) -> &CursorHarness {
@@ -1062,6 +1073,7 @@ impl ControlService {
         }
         let settings = self.store.set_proxy_settings(settings).await?;
         self.clients.invalidate().await;
+        self.cursor_harness.invalidate_compatibility_cache();
         Ok(settings)
     }
 
@@ -1071,6 +1083,38 @@ impl ControlService {
 
     pub async fn default_headers_settings(&self) -> Result<crate::storage::DefaultHeadersSettings> {
         self.store.default_headers_settings().await
+    }
+
+    pub async fn redaction_settings(&self) -> Result<crate::redaction::RedactionSettings> {
+        self.store.redaction_settings().await
+    }
+
+    pub async fn set_redaction_settings(
+        &self,
+        settings: crate::redaction::RedactionSettings,
+    ) -> Result<crate::redaction::RedactionSettings> {
+        self.store.set_redaction_settings(settings).await
+    }
+
+    pub async fn preview_redaction(
+        &self,
+        settings: crate::redaction::RedactionSettings,
+        text: &str,
+    ) -> Result<crate::redaction::RedactionPreview> {
+        self.redaction.preview(&settings, text).await
+    }
+
+    pub fn redaction_local_model_status(&self) -> crate::redaction::LocalModelStatus {
+        self.redaction.local_model_status()
+    }
+
+    pub fn download_redaction_local_model(&self) -> crate::redaction::LocalModelStatus {
+        self.redaction
+            .start_local_model_download(self.clients.clone())
+    }
+
+    pub fn delete_redaction_local_model(&self) -> Result<crate::redaction::LocalModelStatus> {
+        self.redaction.delete_local_model()
     }
 
     pub async fn set_default_headers_settings(
@@ -1179,6 +1223,7 @@ pub(crate) fn official_call(trace: CursorRunTraceSummary) -> CallSummary {
             error_kind: error.as_ref().map(|_| "cursor_official".into()),
             error_message: error,
             detailed: true,
+            redaction: None,
         },
         call_kind: "cursor_official",
         route: "cursor_official",

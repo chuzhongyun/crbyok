@@ -6,7 +6,7 @@ export const CONTROL_PROTOCOL_VERSION = 2 as const;
 export const DEFAULT_PAGE_SIZE = 50 as const;
 export const MAX_PAGE_SIZE = 200 as const;
 
-export const CONTROL_SCHEMA_HASH = "7d48dacbbc2b277bd66b3d21c5102768a0a18ce9f4beec05c24e15d763e94046" as const;
+export const CONTROL_SCHEMA_HASH = "7edb70a0885532d916d5cca156d0686d491e6e19936b94e485fc356744fbbdbe" as const;
 
 export type ChangeTopic = "meta" | "models" | "calls" | "settings" | "storage" | "plugins" | "harness";
 
@@ -80,6 +80,12 @@ export const CONTROL_OPERATION_TOPICS = {
   settingsDefaultHeadersGet: "settings",
   settingsDefaultHeadersUpdate: "settings",
   settingsDefaultHeadersPresets: "settings",
+  settingsRedactionGet: "settings",
+  settingsRedactionUpdate: "settings",
+  settingsRedactionPreview: "settings",
+  settingsRedactionLocalModelStatus: "settings",
+  settingsRedactionLocalModelDownload: "settings",
+  settingsRedactionLocalModelDelete: "settings",
   settingsDesktopGet: "settings",
   settingsDesktopUpdate: "settings",
   settingsCommitGet: "settings",
@@ -261,6 +267,7 @@ export interface CallSummary {
   queue_ms?: number | null;
   reasoning_effort?: string | null;
   reasoning_tokens?: number | null;
+  redaction?: RedactionAudit | null;
   request_bytes?: number | null;
   request_started_at_ms?: number | null;
   request_type: string;
@@ -392,6 +399,12 @@ export interface CursorTraceSummary {
   response_event_count: number;
   route: string;
   status: string;
+}
+
+export interface CustomRedactionRule {
+  label: string;
+  prefix?: string;
+  regex?: string;
 }
 
 export interface DefaultHeaderPreset {
@@ -587,6 +600,7 @@ export interface OverviewObservedModel {
   model_id: string;
   provider_type: string;
   provider_url: string;
+  test_only?: boolean;
 }
 
 export interface OverviewQuery {
@@ -1011,6 +1025,79 @@ export interface QuotaStatus {
   used_bytes: number;
 }
 
+export type RedactionAction = "mask" | "warn" | "block";
+
+export interface RedactionAudit {
+  blocked: boolean;
+  items: RedactionAuditItem[];
+  model_degraded: boolean;
+  rerouted_to?: string | null;
+  restored: number;
+  total_masked: number;
+  total_warned: number;
+  unresolved: number;
+}
+
+export interface RedactionAuditItem {
+  action: RedactionAction;
+  count: number;
+  finder: string;
+  head: string;
+  kind: string;
+  len: number;
+  placeholder: string;
+}
+
+export type RedactionLocalModelState = "not_downloaded" | "downloading" | "ready" | "error";
+
+export interface RedactionLocalModelStatus {
+  downloaded_bytes: number;
+  error?: string | null;
+  loaded: boolean;
+  model_id: string;
+  state: RedactionLocalModelState;
+  total_bytes: number;
+}
+
+export interface RedactionPreview {
+  blocked: boolean;
+  hits: RedactionPreviewHit[];
+  masked_text: string;
+  model_degraded: boolean;
+}
+
+export interface RedactionPreviewHit {
+  action: RedactionAction;
+  end: number;
+  finder: string;
+  kind: string;
+  placeholder: string;
+  start: number;
+}
+
+export interface RedactionPreviewInput {
+  settings: RedactionSettings;
+  text: string;
+}
+
+export interface RedactionSettings {
+  actions: Record<string, RedactionAction>;
+  allowlist: string[];
+  custom_rules: CustomRedactionRule[];
+  custom_words: string[];
+  custom_words_ignore_case: boolean;
+  custom_words_whole_word: boolean;
+  enabled: boolean;
+  local_model_enabled: boolean;
+  local_model_min_score: number;
+  mask_personal: boolean;
+  mask_secrets: boolean;
+  record_audit_log?: boolean;
+  sensitive_route_model_id?: string | null;
+  shape_secrets: boolean;
+  unmasked_providers: string[];
+}
+
 export interface RemotePluginCatalog {
   errors: string[];
   items: RemotePluginItem[];
@@ -1344,6 +1431,12 @@ export function createControlApi(transport: ControlTransport) {
     settingsDefaultHeadersGet: (options?: ControlRequestOptions) => transport.request<DefaultHeadersSettings>("GET", `/settings/default-headers`, options),
     settingsDefaultHeadersUpdate: (body: DefaultHeadersSettings, options?: ControlRequestOptions) => transport.request<DefaultHeadersSettings>("PUT", `/settings/default-headers`, { ...options, body }),
     settingsDefaultHeadersPresets: (options?: ControlRequestOptions) => transport.request<DefaultHeadersPresetsResponse>("GET", `/settings/default-headers/presets`, options),
+    settingsRedactionGet: (options?: ControlRequestOptions) => transport.request<RedactionSettings>("GET", `/settings/redaction`, options),
+    settingsRedactionUpdate: (body: RedactionSettings, options?: ControlRequestOptions) => transport.request<RedactionSettings>("PUT", `/settings/redaction`, { ...options, body }),
+    settingsRedactionPreview: (body: RedactionPreviewInput, options?: ControlRequestOptions) => transport.request<RedactionPreview>("POST", `/settings/redaction/preview`, { ...options, body }),
+    settingsRedactionLocalModelStatus: (options?: ControlRequestOptions) => transport.request<RedactionLocalModelStatus>("GET", `/settings/redaction/local-model`, options),
+    settingsRedactionLocalModelDownload: (options?: ControlRequestOptions) => transport.request<RedactionLocalModelStatus>("POST", `/settings/redaction/local-model/download`, options),
+    settingsRedactionLocalModelDelete: (options?: ControlRequestOptions) => transport.request<RedactionLocalModelStatus>("DELETE", `/settings/redaction/local-model`, options),
     settingsDesktopGet: (options?: ControlRequestOptions) => transport.request<DesktopSettings>("GET", `/settings/desktop`, options),
     settingsDesktopUpdate: (body: DesktopSettingsInput, options?: ControlRequestOptions) => transport.request<DesktopSettings>("PUT", `/settings/desktop`, { ...options, body }),
     settingsCommitGet: (options?: ControlRequestOptions) => transport.request<CommitSettingsView>("GET", `/settings/commit`, options),

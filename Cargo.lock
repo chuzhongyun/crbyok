@@ -1206,7 +1206,7 @@ dependencies = [
 
 [[package]]
 name = "crbyok-desktop"
-version = "2.0.2"
+version = "2.0.3"
 dependencies = [
  "axum",
  "crbyok-server",
@@ -1238,6 +1238,7 @@ dependencies = [
 name = "crbyok-server"
 version = "2.0.0"
 dependencies = [
+ "aho-corasick",
  "async-stream",
  "aws-lc-rs",
  "axum",
@@ -1266,6 +1267,7 @@ dependencies = [
  "pem",
  "prost",
  "prost-types",
+ "rayon",
  "rcgen",
  "regex",
  "reqwest 0.12.28",
@@ -1283,6 +1285,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.20",
  "time",
+ "tokenizers",
  "tokio",
  "tokio-stream",
  "tokio-util",

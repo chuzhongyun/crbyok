@@ -621,6 +621,16 @@
               "null"
             ]
           },
+          "redaction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RedactionAudit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "request_bytes": {
             "format": "int64",
             "type": [
@@ -1252,6 +1262,26 @@
           "status"
         ],
         "title": "CursorTraceSummary",
+        "type": "object"
+      },
+      "CustomRedactionRule": {
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "prefix": {
+            "default": "",
+            "type": "string"
+          },
+          "regex": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "CustomRedactionRule",
         "type": "object"
       },
       "DefaultHeaderPreset": {
@@ -2093,6 +2123,11 @@
           },
           "provider_url": {
             "type": "string"
+          },
+          "test_only": {
+            "default": false,
+            "description": "True when every recorded call for this model was a connectivity test (`model-test-*`).",
+            "type": "boolean"
           }
         },
         "required": [
@@ -4059,6 +4094,321 @@
           "used_bytes"
         ],
         "title": "QuotaStatus",
+        "type": "object"
+      },
+      "RedactionAction": {
+        "enum": [
+          "mask",
+          "warn",
+          "block"
+        ],
+        "title": "RedactionAction",
+        "type": "string"
+      },
+      "RedactionAudit": {
+        "properties": {
+          "blocked": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RedactionAuditItem"
+            },
+            "type": "array"
+          },
+          "model_degraded": {
+            "type": "boolean"
+          },
+          "rerouted_to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "restored": {
+            "format": "uint",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "total_masked": {
+            "format": "uint",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "total_warned": {
+            "format": "uint",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "unresolved": {
+            "format": "uint",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "blocked",
+          "items",
+          "model_degraded",
+          "restored",
+          "total_masked",
+          "total_warned",
+          "unresolved"
+        ],
+        "title": "RedactionAudit",
+        "type": "object"
+      },
+      "RedactionAuditItem": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/RedactionAction"
+          },
+          "count": {
+            "format": "uint",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "finder": {
+            "type": "string"
+          },
+          "head": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "len": {
+            "format": "uint",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "placeholder": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "count",
+          "finder",
+          "head",
+          "kind",
+          "len",
+          "placeholder"
+        ],
+        "title": "RedactionAuditItem",
+        "type": "object"
+      },
+      "RedactionLocalModelState": {
+        "enum": [
+          "not_downloaded",
+          "downloading",
+          "ready",
+          "error"
+        ],
+        "title": "RedactionLocalModelState",
+        "type": "string"
+      },
+      "RedactionLocalModelStatus": {
+        "properties": {
+          "downloaded_bytes": {
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "loaded": {
+            "type": "boolean"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RedactionLocalModelState"
+          },
+          "total_bytes": {
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "downloaded_bytes",
+          "loaded",
+          "model_id",
+          "state",
+          "total_bytes"
+        ],
+        "title": "RedactionLocalModelStatus",
+        "type": "object"
+      },
+      "RedactionPreview": {
+        "properties": {
+          "blocked": {
+            "type": "boolean"
+          },
+          "hits": {
+            "items": {
+              "$ref": "#/components/schemas/RedactionPreviewHit"
+            },
+            "type": "array"
+          },
+          "masked_text": {
+            "type": "string"
+          },
+          "model_degraded": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "blocked",
+          "hits",
+          "masked_text",
+          "model_degraded"
+        ],
+        "title": "RedactionPreview",
+        "type": "object"
+      },
+      "RedactionPreviewHit": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/RedactionAction"
+          },
+          "end": {
+            "format": "uint",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "finder": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "placeholder": {
+            "type": "string"
+          },
+          "start": {
+            "format": "uint",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action",
+          "end",
+          "finder",
+          "kind",
+          "placeholder",
+          "start"
+        ],
+        "title": "RedactionPreviewHit",
+        "type": "object"
+      },
+      "RedactionPreviewInput": {
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/RedactionSettings"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "settings",
+          "text"
+        ],
+        "title": "RedactionPreviewInput",
+        "type": "object"
+      },
+      "RedactionSettings": {
+        "properties": {
+          "actions": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RedactionAction"
+            },
+            "type": "object"
+          },
+          "allowlist": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "custom_rules": {
+            "items": {
+              "$ref": "#/components/schemas/CustomRedactionRule"
+            },
+            "type": "array"
+          },
+          "custom_words": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "custom_words_ignore_case": {
+            "type": "boolean"
+          },
+          "custom_words_whole_word": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "local_model_enabled": {
+            "type": "boolean"
+          },
+          "local_model_min_score": {
+            "format": "double",
+            "type": "number"
+          },
+          "mask_personal": {
+            "type": "boolean"
+          },
+          "mask_secrets": {
+            "type": "boolean"
+          },
+          "record_audit_log": {
+            "default": true,
+            "type": "boolean"
+          },
+          "sensitive_route_model_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "shape_secrets": {
+            "type": "boolean"
+          },
+          "unmasked_providers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "actions",
+          "allowlist",
+          "custom_rules",
+          "custom_words",
+          "custom_words_ignore_case",
+          "custom_words_whole_word",
+          "enabled",
+          "local_model_enabled",
+          "local_model_min_score",
+          "mask_personal",
+          "mask_secrets",
+          "shape_secrets",
+          "unmasked_providers"
+        ],
+        "title": "RedactionSettings",
         "type": "object"
       },
       "RemotePluginCatalog": {
@@ -9986,6 +10336,334 @@
         "x-change-topic": "settings"
       }
     },
+    "/settings/redaction": {
+      "put": {
+        "operationId": "settingsRedactionUpdate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedactionSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedactionSettings"
+                }
+              }
+            },
+            "description": "Successful response."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request did not satisfy the contract.",
+            "x-error-code": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The control session is missing or expired.",
+            "x-error-code": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The addressed record does not exist.",
+            "x-error-code": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The supplied revision is stale.",
+            "x-error-code": "revision_conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The backend failed unexpectedly.",
+            "x-error-code": "internal"
+          }
+        },
+        "summary": "Update privacy redaction settings.",
+        "tags": [
+          "settings"
+        ],
+        "x-change-topic": "settings"
+      }
+    },
+    "/settings/redaction/local-model": {
+      "delete": {
+        "operationId": "settingsRedactionLocalModelDelete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedactionLocalModelStatus"
+                }
+              }
+            },
+            "description": "Successful response."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request did not satisfy the contract.",
+            "x-error-code": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The control session is missing or expired.",
+            "x-error-code": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The addressed record does not exist.",
+            "x-error-code": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The supplied revision is stale.",
+            "x-error-code": "revision_conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The backend failed unexpectedly.",
+            "x-error-code": "internal"
+          }
+        },
+        "summary": "Unload and delete cached local AstrLink Guard privacy model files.",
+        "tags": [
+          "settings"
+        ],
+        "x-change-topic": "settings"
+      }
+    },
+    "/settings/redaction/local-model/download": {
+      "post": {
+        "operationId": "settingsRedactionLocalModelDownload",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedactionLocalModelStatus"
+                }
+              }
+            },
+            "description": "Successful response."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request did not satisfy the contract.",
+            "x-error-code": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The control session is missing or expired.",
+            "x-error-code": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The addressed record does not exist.",
+            "x-error-code": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The supplied revision is stale.",
+            "x-error-code": "revision_conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The backend failed unexpectedly.",
+            "x-error-code": "internal"
+          }
+        },
+        "summary": "Start downloading the local AstrLink Guard privacy model.",
+        "tags": [
+          "settings"
+        ],
+        "x-change-topic": "settings"
+      }
+    },
+    "/settings/redaction/preview": {
+      "post": {
+        "operationId": "settingsRedactionPreview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedactionPreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedactionPreview"
+                }
+              }
+            },
+            "description": "Successful response."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request did not satisfy the contract.",
+            "x-error-code": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The control session is missing or expired.",
+            "x-error-code": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The addressed record does not exist.",
+            "x-error-code": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The supplied revision is stale.",
+            "x-error-code": "revision_conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The backend failed unexpectedly.",
+            "x-error-code": "internal"
+          }
+        },
+        "summary": "Run an isolated preview of privacy redaction against sample text.",
+        "tags": [
+          "settings"
+        ],
+        "x-change-topic": "settings"
+      }
+    },
     "/settings/run-mode": {
       "put": {
         "operationId": "settingsRunModeUpdate",
@@ -11437,5 +12115,5 @@
     }
   ],
   "x-control-protocol-version": 2,
-  "x-schema-hash": "7d48dacbbc2b277bd66b3d21c5102768a0a18ce9f4beec05c24e15d763e94046"
+  "x-schema-hash": "7edb70a0885532d916d5cca156d0686d491e6e19936b94e485fc356744fbbdbe"
 }

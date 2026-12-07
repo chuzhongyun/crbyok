@@ -20,6 +20,7 @@ const STORAGE_RETENTION_KEY: &str = "storage_retention";
 const STORAGE_QUOTA_KEY: &str = "storage_quota";
 const PLUGIN_REGISTRIES_KEY: &str = "plugin_registries";
 const DEFAULT_HEADERS_KEY: &str = "default_headers";
+const REDACTION_SETTINGS_KEY: &str = "redaction_settings";
 const DEFAULT_RETENTION_DAYS: u32 = 90;
 const RUN_MODE_KEY: &str = "run_mode";
 
@@ -732,6 +733,35 @@ impl Store {
             .execute(&self.configuration_pool)
             .await?;
         Ok(settings)
+    }
+
+    pub async fn redaction_settings(&self) -> Result<crate::redaction::RedactionSettings> {
+        let value = sqlx::query_scalar::<_, String>(
+            "SELECT value_json FROM service_settings WHERE setting_key = ?",
+        )
+        .bind(REDACTION_SETTINGS_KEY)
+        .fetch_optional(&self.configuration_pool)
+        .await?;
+        value
+            .map(|value| serde_json::from_str(&value).map_err(Into::into))
+            .unwrap_or_else(|| Ok(crate::redaction::RedactionSettings::default()))
+    }
+
+    pub async fn set_redaction_settings(
+        &self,
+        input: crate::redaction::RedactionSettings,
+    ) -> Result<crate::redaction::RedactionSettings> {
+        let normalized = input.validated()?;
+        let _write = self.writes.lock().await;
+        sqlx::query(
+            "INSERT INTO service_settings(setting_key, value_json, updated_at_ms) VALUES (?, ?, ?) ON CONFLICT(setting_key) DO UPDATE SET value_json = excluded.value_json, updated_at_ms = excluded.updated_at_ms",
+        )
+        .bind(REDACTION_SETTINGS_KEY)
+        .bind(serde_json::to_string(&normalized)?)
+        .bind(now_ms())
+        .execute(&self.configuration_pool)
+        .await?;
+        Ok(normalized)
     }
 
     pub async fn default_headers_settings(&self) -> Result<DefaultHeadersSettings> {

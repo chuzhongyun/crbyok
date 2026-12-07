@@ -103,4 +103,68 @@ describe("buildModelSelectOptions", () => {
     expect(options.find((o) => o.value === "deleted-provider-model")?.group).toBe("relay.example.com（已移除）");
     expect(options.find((o) => o.value === "cursor-official-auto")?.group).toBe("Cursor 官方");
   });
+
+  it("hides removed models/plugins that were only tested, while keeping active tested models and removed called models", () => {
+    const options = buildModelSelectOptions({
+      models,
+      plugins,
+      locale: "zh-CN",
+      leading: [{ value: "", label: "全部模型", group: "Cursor" }],
+      observedModels: [
+        // Still configured built-in model, only tested -> keep
+        {
+          model_hash: "model-called",
+          model_id: "claude-sonnet-4",
+          display_name: "Claude Sonnet 4",
+          provider_type: "anthropic",
+          provider_url: "https://api.anthropic.com",
+          test_only: true,
+        },
+        // Still installed plugin model, only tested -> keep
+        {
+          model_hash: "plugin:magpie-dumate/dumate/glm-53",
+          model_id: "glm-53",
+          display_name: "glm-53",
+          provider_type: "plugin",
+          provider_url: "plugin://magpie-dumate/dumate",
+          test_only: true,
+        },
+        // Removed plugin model, only tested -> hide
+        {
+          model_hash: "plugin:community.opencode/p/big-pickle",
+          model_id: "big-pickle",
+          display_name: "Big Pickle",
+          provider_type: "plugin",
+          provider_url: "plugin://community.opencode/p",
+          test_only: true,
+        },
+        // Removed built-in model, only tested -> hide
+        {
+          model_hash: "removed-tested-only",
+          model_id: "gpt-test",
+          display_name: "Removed Tested Only",
+          provider_type: "openai",
+          provider_url: "https://relay.example.com/v1/responses",
+          test_only: true,
+        },
+        // Removed plugin model with real calls -> keep
+        {
+          model_hash: "plugin:community.opencode/p/real-used",
+          model_id: "real-used",
+          display_name: "Real Used Model",
+          provider_type: "plugin",
+          provider_url: "plugin://community.opencode/p",
+          test_only: false,
+        },
+      ],
+      onlyObserved: true,
+    });
+
+    expect(options.map((o) => o.value)).toEqual([
+      "",
+      "model-called",
+      "plugin:magpie-dumate/dumate/glm-53",
+      "plugin:community.opencode/p/real-used",
+    ]);
+  });
 });

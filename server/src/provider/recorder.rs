@@ -102,6 +102,7 @@ struct AttemptState {
     /// still counted in the call summary at finish.
     dropped_bytes: i64,
     dropped_events: i64,
+    redaction: Option<crate::redaction::RedactionAudit>,
 }
 
 impl AttemptState {
@@ -116,6 +117,7 @@ impl AttemptState {
             usage: None,
             dropped_bytes: 0,
             dropped_events: 0,
+            redaction: None,
         }
     }
 }
@@ -161,6 +163,7 @@ struct FinishTelemetry {
     usage: Option<Usage>,
     dropped_bytes: i64,
     dropped_events: i64,
+    redaction: Option<crate::redaction::RedactionAudit>,
     done: oneshot::Sender<Result<()>>,
 }
 
@@ -309,6 +312,10 @@ impl CallRecorder {
         Ok(())
     }
 
+    pub async fn set_redaction(&self, audit: crate::redaction::RedactionAudit) {
+        self.inner.attempt.lock().await.redaction = Some(audit);
+    }
+
     pub async fn completed(&self, reason: FinishReason) -> Result<()> {
         self.finish("completed", Some(finish_reason(reason)), None, None)
             .await
@@ -354,6 +361,7 @@ impl CallRecorder {
             usage: attempt.usage,
             dropped_bytes: attempt.dropped_bytes,
             dropped_events: attempt.dropped_events,
+            redaction: attempt.redaction.clone(),
             done,
         }));
         drop(attempt);
@@ -459,11 +467,15 @@ async fn run_writer(store: Store, mut telemetry: mpsc::Receiver<Telemetry>) {
                     usage,
                     dropped_bytes,
                     dropped_events,
+                    redaction,
                     done,
                 } = *finish;
                 let result = async {
                     if let Some(usage) = usage {
                         store.record_llm_usage(&call_id, usage).await?;
+                    }
+                    if let Some(redaction) = redaction {
+                        store.record_llm_redaction(&call_id, &redaction).await?;
                     }
                     if let Some(at_ms) = first_valid_response_at_ms {
                         store

@@ -110,6 +110,24 @@ export function CallDetails({
     [t("消息数"), <code>{call.message_count}</code>],
     [t("工具数"), <code>{call.tool_count}</code>],
     [t("详细记录"), <code>{call.detailed ? t("是") : t("否")}</code>],
+    ...(call.redaction
+      ? [[
+          t("隐私脱敏"),
+          <code key="redaction">
+            {call.redaction.blocked
+              ? t("已阻断（命中 {count} 处）", { count: call.redaction.total_masked })
+              : call.redaction.rerouted_to
+                ? t("已改道至 {model}（命中 {count} 处）", {
+                    model: call.redaction.rerouted_to,
+                    count: call.redaction.total_masked,
+                  })
+                : t("已脱敏 {masked} 处 · 已还原 {restored} 处", {
+                    masked: call.redaction.total_masked,
+                    restored: call.redaction.restored,
+                  })}
+          </code>,
+        ] as [string, ReactNode]]
+      : []),
     ["Error Kind", <code>{show(call.error_kind)}</code>],
     ["Error Message", <code>{show(call.error_message)}</code>],
   ];
@@ -151,6 +169,57 @@ export function CallDetails({
       </> : <div className={styles.empty}>{t("未记录响应内容，请开启详细记录后重试。")}</div>}
     </section> },
   ];
+
+  if (call.redaction) {
+    const audit = call.redaction;
+    tabs.push({
+      value: "redaction",
+      label: t("隐私脱敏"),
+      content: <section>
+        <div className={styles.meta}>
+          {t("已脱敏 {masked} 处 · 已还原 {restored} 处 · 告警 {warned} 处 · 未解析 {unresolved} 处", {
+            masked: audit.total_masked,
+            restored: audit.restored,
+            warned: audit.total_warned,
+            unresolved: audit.unresolved,
+          })}
+          {audit.blocked ? ` · ${t("已阻断")}` : ""}
+          {audit.rerouted_to ? ` · ${t("已改道：{model}", { model: audit.rerouted_to })}` : ""}
+          {audit.model_degraded ? ` · ${t("本地模型降级为纯规则")}` : ""}
+        </div>
+        {audit.items.length > 0 ? (
+          <table className={styles.auditTable}>
+            <thead>
+              <tr>
+                <th>{t("分类")}</th>
+                <th>{t("来源")}</th>
+                <th>{t("前缀提示")}</th>
+                <th>{t("长度")}</th>
+                <th>{t("次数")}</th>
+                <th>{t("动作")}</th>
+                <th>{t("占位符")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {audit.items.map((item, idx) => (
+                <tr key={`${item.kind}-${item.placeholder}-${idx}`}>
+                  <td><code>{item.kind}</code></td>
+                  <td><code>{item.finder}</code></td>
+                  <td><code>{item.head || "-"}</code></td>
+                  <td>{item.len}</td>
+                  <td>{item.count}</td>
+                  <td><code>{item.action}</code></td>
+                  <td><code>{item.placeholder || "-"}</code></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <div className={styles.empty}>{t("无命中明细")}</div>
+        )}
+      </section>,
+    });
+  }
 
   if (trace) tabs.push({ value: "cursor-trace", label: t("Cursor 追踪"), content: <section>
       <div className={styles.meta}>

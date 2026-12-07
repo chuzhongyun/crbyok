@@ -23,7 +23,7 @@
 
 **crbyok 2.0（CR BYOK）** 是一款运行在本机的开源桌面应用，可将 **Grok Build（原 Cursor）** 的 Agent 请求转发到你自己的 **OpenAI**、**Anthropic**、**Google Gemini** 或插件模型服务，同时保留工具调用、Skills、MCP 与多轮对话体验。应用与本地服务集成在单个进程中，开箱即用，支持 macOS、Windows 与 Linux。
 
-当前适配的 Grok Build / Cursor 版本范围：**`3.27.0` – `3.33.23`**。
+当前适配的 Grok Build / Cursor 版本范围：**`3.27.0` – `3.33.30`**。
 
 > [!IMPORTANT]
 > crbyok 免费且开源，但你连接的模型服务商可能会按用量收费。本项目为独立开源项目，与 Grok Build / Cursor 官方无关联，亦未获得其认可。
@@ -41,17 +41,17 @@
 
 ## 下载安装
 
-当前最新版本：**`v2.0.2`**（也可前往 [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest) 查看全部文件与 [`SHA256SUMS.txt`](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.2/SHA256SUMS.txt) 校验和）。
+当前最新版本：**`v2.0.3`**（也可前往 [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest) 查看全部文件与 [`SHA256SUMS.txt`](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.3/SHA256SUMS.txt) 校验和）。
 
 | 平台 | 架构 / 发行版 | 安装包 | 下载链接 |
 | --- | --- | --- | --- |
-| **macOS** | Apple Silicon（M1/M2/M3/M4） | 磁盘映像（`.dmg`） | [crbyok-2.0.2-macos-arm64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.2/crbyok-2.0.2-macos-arm64.dmg) |
-| **macOS** | Intel（x64） | 磁盘映像（`.dmg`） | [crbyok-2.0.2-macos-amd64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.2/crbyok-2.0.2-macos-amd64.dmg) |
-| **Windows** | x64（推荐） | 安装向导（`.exe`） | [CR.BYOK_2.0.2_x64-setup.exe](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.2/CR.BYOK_2.0.2_x64-setup.exe) |
-| **Windows** | x64（便携版） | 免安装压缩包（`.zip`） | [crbyok-2.0.2-windows-amd64.zip](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.2/crbyok-2.0.2-windows-amd64.zip) |
-| **Linux** | x64 通用 | `.AppImage` | [CR.BYOK_2.0.2_amd64.AppImage](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.2/CR.BYOK_2.0.2_amd64.AppImage) |
-| **Linux** | Debian / Ubuntu（x64） | `.deb` | [CR.BYOK_2.0.2_amd64.deb](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.2/CR.BYOK_2.0.2_amd64.deb) |
-| **Linux** | Fedora / RHEL（x64） | `.rpm` | [CR.BYOK-2.0.2-1.x86_64.rpm](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.2/CR.BYOK-2.0.2-1.x86_64.rpm) |
+| **macOS** | Apple Silicon（M1/M2/M3/M4） | 磁盘映像（`.dmg`） | [crbyok-2.0.3-macos-arm64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.3/crbyok-2.0.3-macos-arm64.dmg) |
+| **macOS** | Intel（x64） | 磁盘映像（`.dmg`） | [crbyok-2.0.3-macos-amd64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.3/crbyok-2.0.3-macos-amd64.dmg) |
+| **Windows** | x64（推荐） | 安装向导（`.exe`） | [CR.BYOK_2.0.3_x64-setup.exe](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.3/CR.BYOK_2.0.3_x64-setup.exe) |
+| **Windows** | x64（便携版） | 免安装压缩包（`.zip`） | [crbyok-2.0.3-windows-amd64.zip](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.3/crbyok-2.0.3-windows-amd64.zip) |
+| **Linux** | x64 通用 | `.AppImage` | [CR.BYOK_2.0.3_amd64.AppImage](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.3/CR.BYOK_2.0.3_amd64.AppImage) |
+| **Linux** | Debian / Ubuntu（x64） | `.deb` | [CR.BYOK_2.0.3_amd64.deb](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.3/CR.BYOK_2.0.3_amd64.deb) |
+| **Linux** | Fedora / RHEL（x64） | `.rpm` | [CR.BYOK-2.0.3-1.x86_64.rpm](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.3/CR.BYOK-2.0.3-1.x86_64.rpm) |
 
 > macOS 打开 `.dmg` 后将 `CR BYOK.app` 拖入「应用程序」目录即可运行（[GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest) 同时提供 `.tar.gz` 压缩包）。
 

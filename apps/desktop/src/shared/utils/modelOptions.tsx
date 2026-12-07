@@ -104,6 +104,7 @@ export function buildModelSelectOptions({
       });
       continue;
     }
+    if (observed.test_only) continue;
     const pluginId = parseObservedPluginId(observed);
     const isPlugin = observed.provider_type === "plugin" || pluginId !== null;
     if (isPlugin) {

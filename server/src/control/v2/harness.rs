@@ -1,5 +1,10 @@
 //! Cursor harness, CA trust, self-test, and diagnostics archive endpoints.
-use axum::{extract::State, response::Response, Json};
+use axum::{
+    extract::State,
+    http::{header, HeaderMap},
+    response::Response,
+    Json,
+};
 use control_api as api;
 
 use crate::control::{diagnostics, selftest, ControlService};
@@ -10,10 +15,19 @@ use super::{
 };
 
 pub(super) async fn status(
+    headers: HeaderMap,
     State(service): State<ControlService>,
 ) -> ApiResult<Json<api::CursorHarnessStatus>> {
+    let force_refresh = headers
+        .get(header::CACHE_CONTROL)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| {
+            value
+                .split(',')
+                .any(|directive| directive.trim().eq_ignore_ascii_case("no-cache"))
+        });
     Ok(Json(mapping::harness_status(
-        service.cursor_harness().status().await?,
+        service.cursor_harness().status(force_refresh).await?,
         service.public_tab_outage_count(),
     )))
 }

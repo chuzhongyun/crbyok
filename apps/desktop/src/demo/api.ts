@@ -107,6 +107,31 @@ let externalApiSettings: ExternalApiSettings = { enabled: false, has_secret: fal
 let proxySettings: ProxySettings = { mode: "default", address: "", auth_enabled: false, username: "", has_secret: false };
 let tabSettings: TabSettings = { mode: "direct", address: "" };
 let defaultHeadersSettings = { enabled: false, headers: {} as Record<string, string> };
+let demoRedactionSettings = {
+  enabled: false,
+  record_audit_log: true,
+  mask_secrets: true,
+  mask_personal: false,
+  shape_secrets: false,
+  custom_words: [] as string[],
+  custom_words_ignore_case: false,
+  custom_words_whole_word: false,
+  custom_rules: [] as Array<{ label: string; prefix: string; regex: string }>,
+  allowlist: [] as string[],
+  actions: {} as Record<string, "mask" | "warn" | "block">,
+  unmasked_providers: [] as string[],
+  sensitive_route_model_id: null as string | null,
+  local_model_enabled: false,
+  local_model_min_score: 0.8,
+};
+let demoRedactionLocalModel = {
+  model_id: "astrlink-guard",
+  state: "not_downloaded" as "not_downloaded" | "downloading" | "ready" | "error",
+  downloaded_bytes: 0,
+  total_bytes: 38_958_270,
+  loaded: false,
+  error: null as string | null,
+};
 let storage: StatisticsStorage = { call_count: calls.length, trace_count: calls.length };
 let quota: QuotaStatus = {
   enabled: true,
@@ -306,6 +331,32 @@ export function installDemoApi() {
         };
       }
       return json(defaultHeadersSettings);
+    }
+    if (path === "/settings/redaction") {
+      if (method === "PUT" && body && typeof body === "object") {
+        demoRedactionSettings = body as typeof demoRedactionSettings;
+      }
+      return json(demoRedactionSettings);
+    }
+    if (path === "/settings/redaction/preview") {
+      const payload = body as { text?: string } | null;
+      const text = payload?.text ?? "";
+      return json({
+        masked_text: text.replace(/sk-[A-Za-z0-9_-]{12,}/g, "{{API_KEY_demo1234}}"),
+        blocked: false,
+        model_degraded: false,
+        hits: [],
+      });
+    }
+    if (path === "/settings/redaction/local-model") {
+      if (method === "DELETE") {
+        demoRedactionLocalModel = { ...demoRedactionLocalModel, state: "not_downloaded", downloaded_bytes: 0, loaded: false };
+      }
+      return json(demoRedactionLocalModel);
+    }
+    if (path === "/settings/redaction/local-model/download") {
+      demoRedactionLocalModel = { ...demoRedactionLocalModel, state: "ready", downloaded_bytes: demoRedactionLocalModel.total_bytes };
+      return json(demoRedactionLocalModel);
     }
     if (path === "/settings/default-headers/presets") {
       return json({
@@ -559,20 +610,26 @@ function createOverview(params: URLSearchParams): Overview {
     token_usage_granularity: granularity,
     token_usage_series: series,
     observed_models: Array.from(
-      new Map(
-        calls
-          .filter((call): call is CallSummary & { model_hash: string } => Boolean(call.model_hash))
-          .map((call) => [
-            call.model_hash,
-            {
+      calls
+        .filter((call): call is CallSummary & { model_hash: string } => Boolean(call.model_hash))
+        .reduce((map, call) => {
+          const testCall = call.call_id.startsWith("model-test-");
+          const existing = map.get(call.model_hash);
+          if (!existing) {
+            map.set(call.model_hash, {
               model_hash: call.model_hash,
               model_id: call.model_id,
               display_name: call.display_name,
               provider_type: call.provider_type,
               provider_url: call.provider_url,
-            },
-          ]),
-      ).values(),
+              test_only: testCall,
+            });
+          } else if (existing.test_only && !testCall) {
+            map.set(call.model_hash, { ...existing, test_only: false });
+          }
+          return map;
+        }, new Map<string, { model_hash: string; model_id: string; display_name: string; provider_type: string; provider_url: string; test_only: boolean }>())
+        .values(),
     ),
   };
 }

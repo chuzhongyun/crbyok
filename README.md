@@ -23,7 +23,7 @@ Continued and evolved into 2.0 from [leookun/cursor-byok](https://github.com/leo
 
 **crbyok 2.0 (CR BYOK)** is an open-source local desktop app that routes **Grok Build (formerly Cursor)** Agent requests to your own **OpenAI**, **Anthropic**, **Google Gemini**, or plugin-backed model services while preserving tool calling, Skills, MCP, and multi-turn conversations. Everything runs inside a single desktop app on macOS, Windows, and Linux.
 
-Currently tested and compatible with Grok Build / Cursor **`3.27.0` – `3.33.23`**.
+Currently tested and compatible with Grok Build / Cursor **`3.27.0` – `3.33.30`**.
 
 > [!IMPORTANT]
 > crbyok is free and open source, though the model APIs you connect may charge for usage. This is an independent project and is not affiliated with or endorsed by Grok Build / Cursor.
@@ -41,17 +41,17 @@ Currently tested and compatible with Grok Build / Cursor **`3.27.0` – `3.33.23
 
 ## Download
 
-Latest release: **`v2.0.2`** (see [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest) for all assets and [`SHA256SUMS.txt`](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.2/SHA256SUMS.txt)).
+Latest release: **`v2.0.3`** (see [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest) for all assets and [`SHA256SUMS.txt`](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.3/SHA256SUMS.txt)).
 
 | Platform | Architecture / Distro | Format | Download |
 | --- | --- | --- | --- |
-| **macOS** | Apple Silicon (M1–M4) | Disk Image (`.dmg`) | [crbyok-2.0.2-macos-arm64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.2/crbyok-2.0.2-macos-arm64.dmg) |
-| **macOS** | Intel (x64) | Disk Image (`.dmg`) | [crbyok-2.0.2-macos-amd64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.2/crbyok-2.0.2-macos-amd64.dmg) |
-| **Windows** | x64 (Recommended) | Installer (`.exe`) | [CR.BYOK_2.0.2_x64-setup.exe](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.2/CR.BYOK_2.0.2_x64-setup.exe) |
-| **Windows** | x64 (Portable) | Archive (`.zip`) | [crbyok-2.0.2-windows-amd64.zip](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.2/crbyok-2.0.2-windows-amd64.zip) |
-| **Linux** | x64 Universal | `.AppImage` | [CR.BYOK_2.0.2_amd64.AppImage](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.2/CR.BYOK_2.0.2_amd64.AppImage) |
-| **Linux** | Debian / Ubuntu (x64) | `.deb` | [CR.BYOK_2.0.2_amd64.deb](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.2/CR.BYOK_2.0.2_amd64.deb) |
-| **Linux** | Fedora / RHEL (x64) | `.rpm` | [CR.BYOK-2.0.2-1.x86_64.rpm](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.2/CR.BYOK-2.0.2-1.x86_64.rpm) |
+| **macOS** | Apple Silicon (M1–M4) | Disk Image (`.dmg`) | [crbyok-2.0.3-macos-arm64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.3/crbyok-2.0.3-macos-arm64.dmg) |
+| **macOS** | Intel (x64) | Disk Image (`.dmg`) | [crbyok-2.0.3-macos-amd64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.3/crbyok-2.0.3-macos-amd64.dmg) |
+| **Windows** | x64 (Recommended) | Installer (`.exe`) | [CR.BYOK_2.0.3_x64-setup.exe](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.3/CR.BYOK_2.0.3_x64-setup.exe) |
+| **Windows** | x64 (Portable) | Archive (`.zip`) | [crbyok-2.0.3-windows-amd64.zip](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.3/crbyok-2.0.3-windows-amd64.zip) |
+| **Linux** | x64 Universal | `.AppImage` | [CR.BYOK_2.0.3_amd64.AppImage](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.3/CR.BYOK_2.0.3_amd64.AppImage) |
+| **Linux** | Debian / Ubuntu (x64) | `.deb` | [CR.BYOK_2.0.3_amd64.deb](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.3/CR.BYOK_2.0.3_amd64.deb) |
+| **Linux** | Fedora / RHEL (x64) | `.rpm` | [CR.BYOK-2.0.3-1.x86_64.rpm](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.3/CR.BYOK-2.0.3-1.x86_64.rpm) |
 
 > On macOS, open the `.dmg` and drag `CR BYOK.app` into `Applications` (`.tar.gz` archives are also available on [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest)).
 

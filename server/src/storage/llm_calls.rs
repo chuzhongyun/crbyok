@@ -50,7 +50,7 @@ const LLM_CALL_SELECT_COLUMNS: &str = "\
     output_tokens, total_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, \
     usage_json, message_count, tool_count, request_bytes, response_bytes, stream_event_count, \
     http_status, error_kind, error_message, detailed, reasoning_effort, fast, \
-    first_valid_response_at_ms, ttfr_ms";
+    first_valid_response_at_ms, ttfr_ms, redaction_json";
 
 /// One keyset page request over provider calls and official Cursor traces.
 ///
@@ -158,6 +158,21 @@ impl Store {
             .execute(&mut *transaction)
             .await?;
         transaction.commit().await?;
+        Ok(())
+    }
+
+    pub async fn record_llm_redaction(
+        &self,
+        call_id: &str,
+        audit: &crate::redaction::RedactionAudit,
+    ) -> Result<()> {
+        let json = serde_json::to_string(audit)?;
+        let _write = self.writes.lock_low().await;
+        sqlx::query("UPDATE llm_calls SET redaction_json = ? WHERE call_id = ?")
+            .bind(json)
+            .bind(call_id)
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 
@@ -499,6 +514,7 @@ fn as_i64(value: Option<u64>) -> Option<i64> {
 
 fn summary_from_row(row: sqlx::sqlite::SqliteRow) -> Result<LlmCallSummary> {
     let usage = row.try_get::<Option<String>, _>("usage_json")?;
+    let redaction = row.try_get::<Option<String>, _>("redaction_json")?;
     Ok(LlmCallSummary {
         call_id: row.try_get("call_id")?,
         run_id: row.try_get("run_id")?,
@@ -545,6 +561,9 @@ fn summary_from_row(row: sqlx::sqlite::SqliteRow) -> Result<LlmCallSummary> {
         error_kind: row.try_get("error_kind")?,
         error_message: row.try_get("error_message")?,
         detailed: row.try_get("detailed")?,
+        redaction: redaction
+            .map(|value| serde_json::from_str(&value))
+            .transpose()?,
     })
 }
 
@@ -697,5 +716,160 @@ mod tests {
             })
         );
         assert_eq!(store.latest_context_usage("other").await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn redaction_settings_and_call_audit_roundtrip_without_raw_secrets() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = Store::connect(&format!(
+            "sqlite://{}",
+            directory.path().join("test.db").display()
+        ))
+        .await
+        .unwrap();
+
+        let saved_settings = store
+            .set_redaction_settings(crate::redaction::RedactionSettings {
+                enabled: true,
+                mask_secrets: true,
+                shape_secrets: true,
+                custom_words: vec!["Nightjar".into()],
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(store.redaction_settings().await.unwrap(), saved_settings);
+
+        store
+            .start_llm_call(&NewLlmCall {
+                call_id: "redacted-call".into(),
+                run_id: "run-r".into(),
+                conversation_id: "conv-r".into(),
+                provider_call_index: 0,
+                model_hash: "m1".into(),
+                provider_type: ProviderType::OpenAiChat,
+                provider_url: "https://api.example.com".into(),
+                request_type: ProviderType::OpenAiChat,
+                request_url: "https://api.example.com/v1/chat/completions".into(),
+                model_id: "gpt-test".into(),
+                display_name: "GPT Test".into(),
+                reasoning_effort: None,
+                fast: false,
+                message_count: 1,
+                tool_count: 0,
+                detailed: false,
+            })
+            .await
+            .unwrap();
+        let audit = crate::redaction::RedactionAudit {
+            total_masked: 2,
+            total_warned: 0,
+            blocked: false,
+            rerouted_to: None,
+            restored: 2,
+            unresolved: 0,
+            model_degraded: false,
+            items: vec![crate::redaction::RedactionAuditItem {
+                placeholder: "{{API_KEY_1234abcd}}".into(),
+                kind: "API_KEY".into(),
+                finder: "rule".into(),
+                head: "sk-proj-".into(),
+                len: 40,
+                count: 2,
+                action: crate::redaction::RedactionAction::Mask,
+            }],
+        };
+        store
+            .record_llm_redaction("redacted-call", &audit)
+            .await
+            .unwrap();
+        store
+            .finish_llm_call("redacted-call", "completed", Some("stop"), 12, None, None)
+            .await
+            .unwrap();
+
+        let loaded = store.llm_call("redacted-call").await.unwrap().unwrap();
+        assert_eq!(loaded.redaction, Some(audit));
+    }
+
+    #[tokio::test]
+    async fn observed_models_mark_test_only_when_only_model_tests_exist() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = Store::connect(&format!(
+            "sqlite://{}",
+            directory.path().join("observed.db").display()
+        ))
+        .await
+        .unwrap();
+
+        let make_call = |call_id: &str, model_hash: &str| NewLlmCall {
+            call_id: call_id.into(),
+            run_id: call_id.into(),
+            conversation_id: call_id.into(),
+            provider_call_index: 0,
+            model_hash: model_hash.into(),
+            provider_type: ProviderType::Plugin,
+            provider_url: "plugin://community.opencode/p".into(),
+            request_type: ProviderType::Plugin,
+            request_url: "plugin://community.opencode/p".into(),
+            model_id: "m".into(),
+            display_name: "Model".into(),
+            reasoning_effort: None,
+            fast: false,
+            message_count: 1,
+            tool_count: 0,
+            detailed: false,
+        };
+
+        // 1. Model with only connectivity test calls -> test_only = true.
+        store
+            .start_llm_call(&make_call(
+                "model-test-1",
+                "plugin:community.opencode/p/test-only",
+            ))
+            .await
+            .unwrap();
+        store
+            .finish_llm_call("model-test-1", "completed", None, 10, None, None)
+            .await
+            .unwrap();
+
+        // 2. Model with both a test call and a real call -> test_only = false.
+        store
+            .start_llm_call(&make_call(
+                "model-test-2",
+                "plugin:community.opencode/p/mixed",
+            ))
+            .await
+            .unwrap();
+        store
+            .finish_llm_call("model-test-2", "completed", None, 10, None, None)
+            .await
+            .unwrap();
+        store
+            .start_llm_call(&make_call(
+                "real-call-1",
+                "plugin:community.opencode/p/mixed",
+            ))
+            .await
+            .unwrap();
+        store
+            .finish_llm_call("real-call-1", "completed", None, 10, None, None)
+            .await
+            .unwrap();
+
+        let overview = store.overview(None, None, None, None).await.unwrap();
+        let test_only_model = overview
+            .observed_models
+            .iter()
+            .find(|item| item.model_hash == "plugin:community.opencode/p/test-only")
+            .unwrap();
+        let mixed_model = overview
+            .observed_models
+            .iter()
+            .find(|item| item.model_hash == "plugin:community.opencode/p/mixed")
+            .unwrap();
+        assert!(test_only_model.test_only);
+        assert!(!mixed_model.test_only);
     }
 }

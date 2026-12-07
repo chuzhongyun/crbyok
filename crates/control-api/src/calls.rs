@@ -3,6 +3,32 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::settings::RedactionAction;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RedactionAuditItem {
+    pub placeholder: String,
+    pub kind: String,
+    pub finder: String,
+    pub head: String,
+    pub len: usize,
+    pub count: usize,
+    pub action: RedactionAction,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RedactionAudit {
+    pub total_masked: usize,
+    pub total_warned: usize,
+    pub blocked: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rerouted_to: Option<String>,
+    pub restored: usize,
+    pub unresolved: usize,
+    pub model_degraded: bool,
+    pub items: Vec<RedactionAuditItem>,
+}
+
 /// Query accepted by `GET /calls`.
 ///
 /// Ordering is `(created_at_ms DESC, call_id DESC)`; `cursor` is the opaque
@@ -68,6 +94,8 @@ pub struct CallSummary {
     pub error_kind: Option<String>,
     pub error_message: Option<String>,
     pub detailed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redaction: Option<RedactionAudit>,
 }
 
 /// One page of calls.

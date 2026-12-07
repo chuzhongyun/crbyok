@@ -294,6 +294,7 @@ fn valid_preflight(headers: &HeaderMap) -> bool {
                         matches!(
                             name.trim().to_ascii_lowercase().as_str(),
                             "accept"
+                                | "cache-control"
                                 | "content-type"
                                 | "accept-language"
                                 | "disable-ad-ids"
@@ -417,6 +418,7 @@ fn desktop_cors(auth: ControlAuth) -> CorsLayer {
             CONTENT_TYPE,
             header::ACCEPT,
             header::ACCEPT_LANGUAGE,
+            header::CACHE_CONTROL,
             header::HeaderName::from_static("disable-ad-ids"),
             header::HeaderName::from_static(CONTROL_TOKEN_HEADER),
             header::HeaderName::from_static(control_api::IF_MATCH_HEADER),

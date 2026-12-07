@@ -96,13 +96,17 @@ impl App {
             config.app_version.clone(),
         )?;
         let clients = crate::network::NetworkClients::new(store.clone());
-        let provider = std::sync::Arc::new(ProviderRouter::new(
-            store.clone(),
-            plugins.clone(),
-            clients.clone(),
-            config.provider_request_timeout,
-            config.provider_stream_idle_timeout,
-        ));
+        let redaction = crate::redaction::RedactionEngine::new();
+        let provider = std::sync::Arc::new(
+            ProviderRouter::new(
+                store.clone(),
+                plugins.clone(),
+                clients.clone(),
+                config.provider_request_timeout,
+                config.provider_stream_idle_timeout,
+            )
+            .with_redaction(redaction.clone()),
+        );
         let byok = api::byok::router(
             store.clone(),
             plugins.clone(),
@@ -129,7 +133,8 @@ impl App {
             plugins,
             clients.clone(),
             config.app_version.clone(),
-        )?;
+        )?
+        .with_redaction(redaction);
         let harness = control.cursor_harness().clone();
         let mut auth = control::ControlAuth::new(config.control_token.clone(), config.listen_addr)?;
         if config.accept_desktop_webview_origins {

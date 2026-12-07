@@ -73,3 +73,26 @@
   display: flex;
   justify-content: center;
 }
+
+.auditTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: type.$font-size-xs;
+
+  th,
+  td {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--vscode-sideBar-border);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  th {
+    color: var(--vscode-descriptionForeground);
+    font-weight: 500;
+  }
+
+  code {
+    font-family: var(--oa-code-font);
+  }
+}

@@ -136,17 +136,20 @@ export function HomePage() {
     await refreshAll();
   };
   const observedModels = useMemo(() => {
-    const seen = new Set<string>();
-    const combined = [];
+    const byHash = new Map<string, NonNullable<Overview["observed_models"]>[number]>();
     for (const item of [
       ...(allTimeOverviewQuery.data?.observed_models ?? []),
       ...(filteredOverview.observed_models ?? []),
     ]) {
-      if (!item.model_hash || seen.has(item.model_hash)) continue;
-      seen.add(item.model_hash);
-      combined.push(item);
+      if (!item.model_hash) continue;
+      const existing = byHash.get(item.model_hash);
+      if (!existing) {
+        byHash.set(item.model_hash, item);
+      } else if (existing.test_only && !item.test_only) {
+        byHash.set(item.model_hash, { ...existing, test_only: false });
+      }
     }
-    return combined;
+    return [...byHash.values()];
   }, [allTimeOverviewQuery.data?.observed_models, filteredOverview.observed_models]);
   const modelOptions = useMemo(
     () => buildModelSelectOptions({

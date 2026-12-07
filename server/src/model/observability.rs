@@ -169,6 +169,8 @@ mod llm_call {
         pub error_kind: Option<String>,
         pub error_message: Option<String>,
         pub detailed: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub redaction: Option<crate::redaction::RedactionAudit>,
     }
 
     #[derive(Clone, Debug, Serialize)]
@@ -272,6 +274,7 @@ mod overview {
         pub display_name: String,
         pub provider_type: String,
         pub provider_url: String,
+        pub test_only: bool,
     }
 
     #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]

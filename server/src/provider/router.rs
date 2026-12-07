@@ -9,6 +9,7 @@ use crate::{
     config::{ProviderConfig, ProviderKind},
     model::{ModelInvocation, ModelLatency, NewLlmCall, ProviderType},
     plugin::{PluginRegistry, ADAPTER_ID_PREFIX},
+    redaction::{RedactionAudit, RedactionDecision, RedactionEngine, RestoreMetrics},
     storage::Store,
     Error, Result,
 };
@@ -23,6 +24,7 @@ pub struct ProviderRouter {
     store: Store,
     plugins: PluginRegistry,
     clients: crate::network::NetworkClients,
+    redaction: RedactionEngine,
     request_timeout: Duration,
     stream_idle_timeout: Duration,
 }
@@ -39,9 +41,15 @@ impl ProviderRouter {
             store,
             plugins,
             clients,
+            redaction: RedactionEngine::new(),
             request_timeout,
             stream_idle_timeout,
         }
+    }
+
+    pub fn with_redaction(mut self, redaction: RedactionEngine) -> Self {
+        self.redaction = redaction;
+        self
     }
 }
 
@@ -54,13 +62,88 @@ impl Provider for ProviderRouter {
         let store = self.store.clone();
         let plugins = self.plugins.clone();
         let clients = self.clients.clone();
+        let redaction = self.redaction.clone();
         let request_timeout = self.request_timeout;
         let stream_idle_timeout = self.stream_idle_timeout;
         Box::pin(try_stream! {
-            let selected = invocation.request.model.model_id.clone();
+            let mut selected = invocation.request.model.model_id.clone();
+            let redaction_settings = store.redaction_settings().await?;
+            let target_provider_key =
+                resolve_redaction_provider_key(&store, &selected).await;
+
+            let mut invocation = invocation;
+            let mut redaction_audit: Option<RedactionAudit> = None;
+            let mut active_shaped_tokens: Vec<String> = Vec::new();
+            let mut should_restore = false;
+
+            if redaction_settings.is_active()
+                && !target_provider_key
+                    .as_deref()
+                    .is_some_and(|key| redaction_settings.is_provider_unmasked(key))
+            {
+                match redaction
+                    .evaluate_invocation(&redaction_settings, invocation)
+                    .await
+                {
+                    RedactionDecision::Proceed {
+                        invocation: next_invocation,
+                        audit,
+                        active_shaped_tokens: shaped,
+                    } => {
+                        invocation = next_invocation;
+                        should_restore = audit
+                            .as_ref()
+                            .is_some_and(|a| a.total_masked > 0);
+                        redaction_audit = audit;
+                        active_shaped_tokens = shaped;
+                    }
+                    RedactionDecision::Reroute {
+                        invocation: unmasked,
+                        target_model_id,
+                        audit,
+                    } => {
+                        // Fail-closed: sensitive request reroutes to the configured trusted
+                        // model unmasked and NEVER falls back to the original public model.
+                        invocation = unmasked;
+                        selected = target_model_id;
+                        redaction_audit = Some(audit);
+                        should_restore = false;
+                    }
+                    RedactionDecision::Block {
+                        invocation: blocked_inv,
+                        reason,
+                        audit,
+                    } => {
+                        let error = Error::Provider(reason);
+                        if let Ok(recorder) = start_recorder(
+                            &store,
+                            &blocked_inv,
+                            &selected,
+                            &selected,
+                            if selected.starts_with(ADAPTER_ID_PREFIX) {
+                                ProviderType::Plugin
+                            } else {
+                                ProviderType::OpenAiChat
+                            },
+                            "redaction://blocked",
+                            &selected,
+                        )
+                        .await
+                        {
+                            if redaction_settings.record_audit_log {
+                                recorder.set_redaction(audit).await;
+                            }
+                            let _ = recorder.failed(&error).await;
+                        }
+                        Err(error)?;
+                        unreachable!()
+                    }
+                }
+            }
+
             // 两条分支只负责装配 Recorder 与 Provider 流;
             // 事件消费(空闲超时看门狗、记录、错误规范化)对两者完全一致。
-            let (recorder, _cancel_on_drop, mut stream): (CallRecorder, CancelOnDrop, ProviderStream) =
+            let (recorder, _cancel_on_drop, raw_stream): (CallRecorder, CancelOnDrop, ProviderStream) =
                 if selected.starts_with(ADAPTER_ID_PREFIX) {
                     // 插件模型与内置模型走完全相同的流程:资源选择与将来的
                     // 负载均衡都在插件 Provider 内部。
@@ -114,6 +197,20 @@ impl Provider for ProviderRouter {
                     let provider = build_observed(&config, recorder.clone(), client)?;
                     (recorder, guard, provider.stream(routed, cancellation.clone()))
                 };
+
+            let (mut stream, restore_metrics): (ProviderStream, Option<Arc<RestoreMetrics>>) =
+                if should_restore {
+                    let (wrapped, metrics) =
+                        redaction.wrap_restore_stream(raw_stream, active_shaped_tokens);
+                    (wrapped, Some(metrics))
+                } else {
+                    (raw_stream, None)
+                };
+            if redaction_settings.record_audit_log {
+                if let Some(audit) = redaction_audit.clone() {
+                    recorder.set_redaction(audit).await;
+                }
+            }
 
             let stream_started = std::time::Instant::now();
             tracing::debug!(
@@ -226,9 +323,32 @@ impl Provider for ProviderRouter {
                     }
                 }
             }
+            if redaction_settings.record_audit_log {
+                if let (Some(mut audit), Some(metrics)) = (redaction_audit, restore_metrics) {
+                    let (restored, unresolved) = metrics.snapshot();
+                    audit.restored = restored;
+                    audit.unresolved = unresolved;
+                    recorder.set_redaction(audit).await;
+                }
+            }
             finish_stream(&recorder, &cancellation, done).await?;
         })
     }
+}
+
+async fn resolve_redaction_provider_key(store: &Store, selected: &str) -> Option<String> {
+    if let Some(rest) = selected.strip_prefix(ADAPTER_ID_PREFIX) {
+        let mut parts = rest.splitn(3, '/');
+        let plugin_id = parts.next()?;
+        let provider_id = parts.next()?;
+        return Some(format!("{ADAPTER_ID_PREFIX}{plugin_id}/{provider_id}"));
+    }
+    store
+        .model(selected)
+        .await
+        .ok()
+        .flatten()
+        .map(|m| m.provider_id)
 }
 
 fn event_name(event: &super::ModelEvent) -> &'static str {

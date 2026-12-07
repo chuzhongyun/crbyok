@@ -186,6 +186,22 @@ pub(crate) fn router() -> Router<ControlService> {
             get(settings::default_headers_presets),
         )
         .route(
+            "/settings/redaction",
+            get(settings::get_redaction).put(settings::update_redaction),
+        )
+        .route(
+            "/settings/redaction/preview",
+            post(settings::preview_redaction),
+        )
+        .route(
+            "/settings/redaction/local-model",
+            get(settings::get_redaction_local_model).delete(settings::delete_redaction_local_model),
+        )
+        .route(
+            "/settings/redaction/local-model/download",
+            post(settings::download_redaction_local_model),
+        )
+        .route(
             "/settings/desktop",
             get(settings::get_desktop).put(settings::update_desktop),
         )

@@ -14,6 +14,10 @@ import type {
   PortSettings,
   ProxySettings,
   ProxySettingsInput,
+  RedactionLocalModelStatus,
+  RedactionPreview,
+  RedactionPreviewInput,
+  RedactionSettings,
   RunMode,
   RunModeSettings,
   TabSettings,
@@ -160,6 +164,81 @@ export function useSetDefaultHeadersSettings() {
     mutationFn: (input: DefaultHeadersSettings) => controlApi.settingsDefaultHeadersUpdate(input),
     onSuccess: (data) => {
       client.setQueryData(apiKeys.settings(scope, "default-headers"), data);
+    },
+  });
+}
+
+export const DEFAULT_REDACTION_SETTINGS: RedactionSettings = {
+  enabled: false,
+  record_audit_log: true,
+  mask_secrets: true,
+  mask_personal: false,
+  shape_secrets: false,
+  custom_words: [],
+  custom_words_ignore_case: false,
+  custom_words_whole_word: false,
+  custom_rules: [],
+  allowlist: [],
+  actions: {},
+  unmasked_providers: [],
+  sensitive_route_model_id: null,
+  local_model_enabled: false,
+  local_model_min_score: 0.8,
+};
+
+export function useRedactionSettings() {
+  const scope = useApiScope();
+  return useQuery<RedactionSettings>({
+    queryKey: apiKeys.settings(scope, "redaction"),
+    queryFn: () => controlApi.settingsRedactionGet(),
+  });
+}
+
+export function useSetRedactionSettings() {
+  const scope = useApiScope();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: RedactionSettings) => controlApi.settingsRedactionUpdate(input),
+    onSuccess: (data) => {
+      client.setQueryData(apiKeys.settings(scope, "redaction"), data);
+    },
+  });
+}
+
+export function usePreviewRedaction() {
+  return useMutation<RedactionPreview, Error, RedactionPreviewInput>({
+    mutationFn: (input) => controlApi.settingsRedactionPreview(input),
+  });
+}
+
+export function useRedactionLocalModelStatus(enabled = true) {
+  const scope = useApiScope();
+  return useQuery<RedactionLocalModelStatus>({
+    queryKey: apiKeys.settings(scope, "redaction-local-model"),
+    queryFn: () => controlApi.settingsRedactionLocalModelStatus(),
+    enabled,
+    refetchInterval: (query) => (query.state.data?.state === "downloading" ? 1_000 : false),
+  });
+}
+
+export function useDownloadRedactionLocalModel() {
+  const scope = useApiScope();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => controlApi.settingsRedactionLocalModelDownload(),
+    onSuccess: (data) => {
+      client.setQueryData(apiKeys.settings(scope, "redaction-local-model"), data);
+    },
+  });
+}
+
+export function useDeleteRedactionLocalModel() {
+  const scope = useApiScope();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => controlApi.settingsRedactionLocalModelDelete(),
+    onSuccess: (data) => {
+      client.setQueryData(apiKeys.settings(scope, "redaction-local-model"), data);
     },
   });
 }

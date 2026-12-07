@@ -93,11 +93,13 @@ export function CursorRuntimeSettings({ status, models, plugins, busy, onRefresh
   const message = useMessage();
   const [selfTestOpen, setSelfTestOpen] = useState(false);
   const [removeTrustOpen, setRemoveTrustOpen] = useState(false);
-  const disabled = busy || runtime.loading || runtime.busy !== null;
+  const [refreshing, setRefreshing] = useState(false);
+  const disabled = busy || runtime.loading || refreshing || runtime.busy !== null;
 
   const refresh = () => {
     runtime.refresh();
-    void onRefresh();
+    setRefreshing(true);
+    void onRefresh().finally(() => setRefreshing(false));
   };
   const updateTrust = async (install: boolean) => {
     if (await runtime.run("trust", async () => {
@@ -114,7 +116,7 @@ export function CursorRuntimeSettings({ status, models, plugins, busy, onRefresh
   const trust = runtime.trust;
 
   return <>
-    <TitledCard title={t("运行与诊断")} action={<Button size="small" disabled={disabled} onClick={refresh}>{runtime.loading ? t("刷新中…") : t("刷新状态")}</Button>}>
+    <TitledCard title={t("运行与诊断")} action={<Button size="small" disabled={disabled} onClick={refresh}>{runtime.loading || refreshing ? t("刷新中…") : t("刷新状态")}</Button>}>
       <div className={styles.body}>
         <div className={styles.row}>
           <div className={styles.copy}>

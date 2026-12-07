@@ -41,6 +41,10 @@ const CACHE_STAGING_RETENTION_MS: i64 = 60 * 60 * 1000;
 /// Cache subdirectory whose contents are expensive to re-download. It is
 /// counted against the quota but only a pressure pass may remove it.
 const MODEL_CACHE_DIRECTORY: &str = "models";
+/// Cache subdirectory holding user-managed local privacy redaction models
+/// (for example AstrLink Guard). Counted against the quota, never auto-swept;
+/// removed only when the user clears the model in Settings.
+const REDACTION_MODEL_CACHE_DIRECTORY: &str = "redaction";
 
 /// Free space the process keeps for SQLite commits and the OS. Below this the
 /// runtime is under pressure whatever the configured limit says.
@@ -401,6 +405,13 @@ fn sweep_cache_directory(root: &Path, now_ms: i64, pressure: bool) -> CacheSweep
             };
             let path = entry.path();
             if file_type.is_dir() {
+                if directory == root
+                    && path
+                        .file_name()
+                        .is_some_and(|name| name == REDACTION_MODEL_CACHE_DIRECTORY)
+                {
+                    continue;
+                }
                 if path
                     .file_name()
                     .is_some_and(|name| name == MODEL_CACHE_DIRECTORY)
@@ -545,8 +556,9 @@ pub fn validate_quota(quota: StorageQuota) -> Result<StorageQuota> {
 #[cfg(test)]
 mod tests {
     use super::{
-        cache_file_cutoff, quota_level, suggested_limit_bytes, AD_CACHE_RETENTION_MS,
-        CACHE_STAGING_RETENTION_MS, INDEX_CACHE_RETENTION_MS, WEB_CACHE_RETENTION_MS,
+        cache_file_cutoff, quota_level, suggested_limit_bytes, sweep_cache_directory,
+        AD_CACHE_RETENTION_MS, CACHE_STAGING_RETENTION_MS, INDEX_CACHE_RETENTION_MS,
+        WEB_CACHE_RETENTION_MS,
     };
     use crate::storage::QuotaLevel;
 
@@ -635,6 +647,41 @@ mod tests {
         assert_eq!(
             quota_level(20 * GIB, GIB, Some(64 * 1024 * 1024)),
             QuotaLevel::Critical
+        );
+    }
+
+    #[test]
+    fn sweep_cache_directory_preserves_redaction_models_even_under_pressure() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+
+        let redaction_model = root.join("redaction/astrlink-guard/abc123/model.onnx");
+        let embedding_model = root.join("models/embed.onnx");
+        let web_cache = root.join("web/page.txt");
+        for path in [&redaction_model, &embedding_model, &web_cache] {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, b"payload").unwrap();
+        }
+
+        // Advance clock far beyond every cache TTL (60 days).
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as i64
+            + 60 * 24 * 60 * 60 * 1000;
+
+        let normal = sweep_cache_directory(root, now_ms, false);
+        assert_eq!(normal.removed_files, 1);
+        assert!(!web_cache.exists());
+        assert!(embedding_model.exists());
+        assert!(redaction_model.exists());
+
+        let pressure = sweep_cache_directory(root, now_ms, true);
+        assert_eq!(pressure.removed_files, 1);
+        assert!(!embedding_model.exists());
+        assert!(
+            redaction_model.exists(),
+            "user-managed local privacy redaction model must not be auto-swept"
         );
     }
 

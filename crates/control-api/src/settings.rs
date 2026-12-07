@@ -99,6 +99,90 @@ pub struct DefaultHeadersPresetsResponse {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+pub enum RedactionAction {
+    Mask,
+    Warn,
+    Block,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CustomRedactionRule {
+    pub label: String,
+    #[serde(default)]
+    pub prefix: String,
+    #[serde(default)]
+    pub regex: String,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct RedactionSettings {
+    pub enabled: bool,
+    #[serde(default = "default_true")]
+    pub record_audit_log: bool,
+    pub mask_secrets: bool,
+    pub mask_personal: bool,
+    pub shape_secrets: bool,
+    pub custom_words: Vec<String>,
+    pub custom_words_ignore_case: bool,
+    pub custom_words_whole_word: bool,
+    pub custom_rules: Vec<CustomRedactionRule>,
+    pub allowlist: Vec<String>,
+    pub actions: BTreeMap<String, RedactionAction>,
+    pub unmasked_providers: Vec<String>,
+    pub sensitive_route_model_id: Option<String>,
+    pub local_model_enabled: bool,
+    pub local_model_min_score: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct RedactionPreviewInput {
+    pub text: String,
+    pub settings: RedactionSettings,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RedactionPreviewHit {
+    pub kind: String,
+    pub finder: String,
+    pub placeholder: String,
+    pub action: RedactionAction,
+    pub start: usize,
+    pub end: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RedactionPreview {
+    pub masked_text: String,
+    pub blocked: bool,
+    pub model_degraded: bool,
+    pub hits: Vec<RedactionPreviewHit>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RedactionLocalModelState {
+    NotDownloaded,
+    Downloading,
+    Ready,
+    Error,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RedactionLocalModelStatus {
+    pub model_id: String,
+    pub state: RedactionLocalModelState,
+    pub downloaded_bytes: u64,
+    pub total_bytes: u64,
+    pub loaded: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
 pub enum TabMode {
     Public,
     Direct,

@@ -369,6 +369,176 @@ pub(super) async fn update_pricing(
     Ok(Json(mapping::pricing(saved)))
 }
 
+fn api_redaction_action(action: crate::redaction::RedactionAction) -> api::RedactionAction {
+    match action {
+        crate::redaction::RedactionAction::Mask => api::RedactionAction::Mask,
+        crate::redaction::RedactionAction::Warn => api::RedactionAction::Warn,
+        crate::redaction::RedactionAction::Block => api::RedactionAction::Block,
+    }
+}
+
+fn domain_redaction_action(action: api::RedactionAction) -> crate::redaction::RedactionAction {
+    match action {
+        api::RedactionAction::Mask => crate::redaction::RedactionAction::Mask,
+        api::RedactionAction::Warn => crate::redaction::RedactionAction::Warn,
+        api::RedactionAction::Block => crate::redaction::RedactionAction::Block,
+    }
+}
+
+fn api_redaction_settings(s: crate::redaction::RedactionSettings) -> api::RedactionSettings {
+    api::RedactionSettings {
+        enabled: s.enabled,
+        record_audit_log: s.record_audit_log,
+        mask_secrets: s.mask_secrets,
+        mask_personal: s.mask_personal,
+        shape_secrets: s.shape_secrets,
+        custom_words: s.custom_words,
+        custom_words_ignore_case: s.custom_words_ignore_case,
+        custom_words_whole_word: s.custom_words_whole_word,
+        custom_rules: s
+            .custom_rules
+            .into_iter()
+            .map(|r| api::CustomRedactionRule {
+                label: r.label,
+                prefix: r.prefix,
+                regex: r.regex,
+            })
+            .collect(),
+        allowlist: s.allowlist,
+        actions: s
+            .actions
+            .into_iter()
+            .map(|(k, v)| (k, api_redaction_action(v)))
+            .collect(),
+        unmasked_providers: s.unmasked_providers,
+        sensitive_route_model_id: s.sensitive_route_model_id,
+        local_model_enabled: s.local_model_enabled,
+        local_model_min_score: s.local_model_min_score,
+    }
+}
+
+fn domain_redaction_settings(s: api::RedactionSettings) -> crate::redaction::RedactionSettings {
+    crate::redaction::RedactionSettings {
+        enabled: s.enabled,
+        record_audit_log: s.record_audit_log,
+        mask_secrets: s.mask_secrets,
+        mask_personal: s.mask_personal,
+        shape_secrets: s.shape_secrets,
+        custom_words: s.custom_words,
+        custom_words_ignore_case: s.custom_words_ignore_case,
+        custom_words_whole_word: s.custom_words_whole_word,
+        custom_rules: s
+            .custom_rules
+            .into_iter()
+            .map(|r| crate::redaction::CustomRedactionRule {
+                label: r.label,
+                prefix: r.prefix,
+                regex: r.regex,
+            })
+            .collect(),
+        allowlist: s.allowlist,
+        actions: s
+            .actions
+            .into_iter()
+            .map(|(k, v)| (k, domain_redaction_action(v)))
+            .collect(),
+        unmasked_providers: s.unmasked_providers,
+        sensitive_route_model_id: s.sensitive_route_model_id,
+        local_model_enabled: s.local_model_enabled,
+        local_model_min_score: s.local_model_min_score,
+    }
+}
+
+fn api_local_model_status(
+    status: crate::redaction::LocalModelStatus,
+) -> api::RedactionLocalModelStatus {
+    api::RedactionLocalModelStatus {
+        model_id: status.model_id,
+        state: match status.state {
+            crate::redaction::LocalModelState::NotDownloaded => {
+                api::RedactionLocalModelState::NotDownloaded
+            }
+            crate::redaction::LocalModelState::Downloading => {
+                api::RedactionLocalModelState::Downloading
+            }
+            crate::redaction::LocalModelState::Ready => api::RedactionLocalModelState::Ready,
+            crate::redaction::LocalModelState::Error => api::RedactionLocalModelState::Error,
+        },
+        downloaded_bytes: status.downloaded_bytes,
+        total_bytes: status.total_bytes,
+        loaded: status.loaded,
+        error: status.error,
+    }
+}
+
+pub(super) async fn get_redaction(
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::RedactionSettings>> {
+    Ok(Json(api_redaction_settings(
+        service.redaction_settings().await?,
+    )))
+}
+
+pub(super) async fn update_redaction(
+    State(service): State<ControlService>,
+    ApiJson(body): ApiJson<api::RedactionSettings>,
+) -> ApiResult<Json<api::RedactionSettings>> {
+    let saved = service
+        .set_redaction_settings(domain_redaction_settings(body))
+        .await?;
+    Ok(Json(api_redaction_settings(saved)))
+}
+
+pub(super) async fn preview_redaction(
+    State(service): State<ControlService>,
+    ApiJson(body): ApiJson<api::RedactionPreviewInput>,
+) -> ApiResult<Json<api::RedactionPreview>> {
+    let result = service
+        .preview_redaction(domain_redaction_settings(body.settings), &body.text)
+        .await?;
+    Ok(Json(api::RedactionPreview {
+        masked_text: result.masked_text,
+        blocked: result.blocked,
+        model_degraded: result.model_degraded,
+        hits: result
+            .hits
+            .into_iter()
+            .map(|h| api::RedactionPreviewHit {
+                kind: h.kind,
+                finder: h.finder,
+                placeholder: h.placeholder,
+                action: api_redaction_action(h.action),
+                start: h.start,
+                end: h.end,
+            })
+            .collect(),
+    }))
+}
+
+pub(super) async fn get_redaction_local_model(
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::RedactionLocalModelStatus>> {
+    Ok(Json(api_local_model_status(
+        service.redaction_local_model_status(),
+    )))
+}
+
+pub(super) async fn download_redaction_local_model(
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::RedactionLocalModelStatus>> {
+    Ok(Json(api_local_model_status(
+        service.download_redaction_local_model(),
+    )))
+}
+
+pub(super) async fn delete_redaction_local_model(
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::RedactionLocalModelStatus>> {
+    Ok(Json(api_local_model_status(
+        service.delete_redaction_local_model()?,
+    )))
+}
+
 fn requested_commit_locale(headers: &HeaderMap) -> CommitPromptLocale {
     headers
         .get(header::ACCEPT_LANGUAGE)

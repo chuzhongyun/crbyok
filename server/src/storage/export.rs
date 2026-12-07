@@ -106,6 +106,8 @@ enum ConfigRecord {
         plugin_registries: Option<PluginRegistrySettings>,
         #[serde(default)]
         default_headers: Option<super::DefaultHeadersSettings>,
+        #[serde(default)]
+        redaction: Option<crate::redaction::RedactionSettings>,
         proxy_mode: super::ProxyMode,
         proxy_address: String,
         proxy_auth_enabled: bool,
@@ -201,6 +203,7 @@ impl Store {
             quota: self.storage_quota().await?,
             plugin_registries: Some(self.plugin_registry_settings().await?),
             default_headers: Some(self.default_headers_settings().await?),
+            redaction: Some(self.redaction_settings().await?),
             proxy_mode: proxy.mode,
             proxy_address: proxy.address,
             proxy_auth_enabled: proxy.auth_enabled,
@@ -521,6 +524,7 @@ impl Store {
                         quota,
                         plugin_registries,
                         default_headers,
+                        redaction,
                         proxy_mode,
                         proxy_address,
                         proxy_auth_enabled,
@@ -544,6 +548,9 @@ impl Store {
                         }
                         if let Some(headers) = default_headers {
                             self.set_default_headers_settings(headers).await?;
+                        }
+                        if let Some(redaction) = redaction {
+                            self.set_redaction_settings(redaction).await?;
                         }
                         self.set_proxy_settings(ProxySettingsInput {
                             mode: proxy_mode,
@@ -884,5 +891,48 @@ mod tests {
             imported.community_registry_url,
             "https://community.example.com/registry.json"
         );
+    }
+
+    #[tokio::test]
+    async fn portable_archive_roundtrips_redaction_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = Store::connect(&format!("sqlite://{}", dir.path().join("src.db").display()))
+            .await
+            .unwrap();
+        let dst = Store::connect(&format!("sqlite://{}", dir.path().join("dst.db").display()))
+            .await
+            .unwrap();
+
+        let expected = crate::redaction::RedactionSettings {
+            enabled: true,
+            record_audit_log: false,
+            mask_secrets: true,
+            mask_personal: true,
+            shape_secrets: true,
+            custom_words: vec!["AcmeSecret".into()],
+            custom_words_ignore_case: true,
+            custom_words_whole_word: true,
+            custom_rules: vec![crate::redaction::CustomRedactionRule {
+                label: "INTERNAL".into(),
+                prefix: "INT_".into(),
+                regex: "INT_[0-9]{4}".into(),
+            }],
+            allowlist: vec!["public-token".into()],
+            actions: [("EMAIL".to_owned(), crate::redaction::RedactionAction::Warn)]
+                .into_iter()
+                .collect(),
+            unmasked_providers: vec!["ollama".into()],
+            sensitive_route_model_id: Some("local-model".into()),
+            local_model_enabled: true,
+            local_model_min_score: 0.75,
+        };
+        src.set_redaction_settings(expected.clone()).await.unwrap();
+
+        let bytes = src.export_portable_archive().await.unwrap();
+        let report = dst.import_portable_archive(&bytes, true).await.unwrap();
+
+        assert!(report.settings_imported);
+        let imported = dst.redaction_settings().await.unwrap();
+        assert_eq!(imported, expected);
     }
 }
