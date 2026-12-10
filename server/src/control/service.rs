@@ -314,6 +314,22 @@ impl ControlService {
             .await
     }
 
+    pub async fn plugin_update_settings(
+        &self,
+        plugin_id: &str,
+        patch: crate::plugin::PluginSettingsPatch,
+    ) -> Result<()> {
+        self.plugins.update_plugin_settings(plugin_id, patch).await
+    }
+
+    pub fn plugin_browsers(&self) -> Vec<crate::plugin::DetectedBrowser> {
+        self.plugins.detected_browsers()
+    }
+
+    pub async fn plugin_open_login_url(&self, plugin_id: &str, url: &str) -> Result<()> {
+        self.plugins.open_login_url(plugin_id, url).await
+    }
+
     pub async fn remove_plugin_configuration(&self, plugin_id: &str) -> Result<()> {
         self.plugins.remove(plugin_id).await
     }

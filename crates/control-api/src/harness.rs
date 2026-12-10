@@ -54,6 +54,12 @@ pub struct SetCursorEnabledRequest {
     pub enabled: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReinstallCursorCaRequest {
+    #[serde(default)]
+    pub regenerate: bool,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CursorSelfTestInput {
     pub model_id: Option<String>,

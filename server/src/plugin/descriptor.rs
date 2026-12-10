@@ -131,6 +131,14 @@ pub const FORM_ADD_METHOD: &str = "form";
 pub struct PluginDescriptor {
     pub id: String,
     pub name: String,
+    pub default_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_name: Option<String>,
+    pub enabled: bool,
+    #[serde(default)]
+    pub ignore_default_headers: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login_browser: Option<String>,
     pub version: String,
     pub author: Option<String>,
     pub icon: String,

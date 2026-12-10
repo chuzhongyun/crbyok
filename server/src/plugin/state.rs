@@ -49,6 +49,53 @@ pub struct ResourceRecord {
 }
 
 pub const MAX_RESOURCE_CONCURRENCY: u32 = 1000;
+pub const MAX_PLUGIN_CUSTOM_NAME_CHARS: usize = 80;
+pub const MAX_PLUGIN_LOGIN_BROWSER_CHARS: usize = 512;
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub struct PluginSettings {
+    #[serde(default = "default_plugin_enabled")]
+    pub enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_name: Option<String>,
+    #[serde(default)]
+    pub ignore_default_headers: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login_browser: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PluginSettingsPatch {
+    pub enabled: Option<bool>,
+    pub custom_name: Option<String>,
+    pub ignore_default_headers: Option<bool>,
+    pub login_browser: Option<String>,
+}
+
+fn default_plugin_enabled() -> bool {
+    true
+}
+
+impl Default for PluginSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            custom_name: None,
+            ignore_default_headers: false,
+            login_browser: None,
+        }
+    }
+}
+
+impl PluginSettings {
+    pub fn effective_name<'a>(&'a self, default_name: &'a str) -> &'a str {
+        self.custom_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .unwrap_or(default_name)
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResourceConcurrencySetting {
@@ -435,6 +482,59 @@ impl PluginStateStore {
             .await
     }
 
+    pub async fn plugin_settings(&self, plugin_id: &str) -> Result<PluginSettings> {
+        let value = self.data.read(plugin_id, PLUGIN_SETTINGS_KEY).await?;
+        if value.is_null() {
+            return Ok(PluginSettings::default());
+        }
+        Ok(serde_json::from_value(value)?)
+    }
+
+    pub async fn update_plugin_settings(
+        &self,
+        plugin_id: &str,
+        patch: PluginSettingsPatch,
+    ) -> Result<PluginSettings> {
+        let mut settings = self.plugin_settings(plugin_id).await?;
+        if let Some(enabled) = patch.enabled {
+            settings.enabled = enabled;
+        }
+        if let Some(name) = patch.custom_name {
+            let trimmed = name.trim();
+            if trimmed.chars().count() > MAX_PLUGIN_CUSTOM_NAME_CHARS {
+                return Err(Error::Config(format!(
+                    "plugin custom name must be at most {MAX_PLUGIN_CUSTOM_NAME_CHARS} characters"
+                )));
+            }
+            settings.custom_name = (!trimmed.is_empty()).then(|| trimmed.to_owned());
+        }
+        if let Some(ignore_default_headers) = patch.ignore_default_headers {
+            settings.ignore_default_headers = ignore_default_headers;
+        }
+        if let Some(browser) = patch.login_browser {
+            let trimmed = browser.trim();
+            if trimmed.chars().count() > MAX_PLUGIN_LOGIN_BROWSER_CHARS {
+                return Err(Error::Config(format!(
+                    "plugin login browser must be at most {MAX_PLUGIN_LOGIN_BROWSER_CHARS} characters"
+                )));
+            }
+            if trimmed.chars().any(char::is_control) {
+                return Err(Error::Config(
+                    "plugin login browser must not contain control characters".into(),
+                ));
+            }
+            settings.login_browser = (!trimmed.is_empty()).then(|| trimmed.to_owned());
+        }
+        self.data
+            .update(
+                plugin_id,
+                PLUGIN_SETTINGS_KEY,
+                &serde_json::to_value(&settings)?,
+            )
+            .await?;
+        Ok(settings)
+    }
+
     pub async fn clear(&self, plugin_id: &str) -> Result<()> {
         self.data.clear(plugin_id).await
     }
@@ -461,6 +561,8 @@ pub fn now_ms() -> i64 {
         .map(|duration| duration.as_millis().min(i64::MAX as u128) as i64)
         .unwrap_or_default()
 }
+
+const PLUGIN_SETTINGS_KEY: &str = "plugin-settings";
 
 fn resource_key(resource_type: &str) -> String {
     format!("resources-{resource_type}")
@@ -642,6 +744,101 @@ mod tests {
                 &first_id,
                 None,
                 Some(ResourceConcurrencySetting::Custom(1001)),
+            )
+            .await
+            .is_err());
+    }
+
+    #[tokio::test]
+    async fn updates_plugin_enabled_and_custom_name_settings() {
+        let (_root, store) = store();
+        let initial = store.plugin_settings("dev.example").await.unwrap();
+        assert!(initial.enabled);
+        assert_eq!(initial.custom_name, None);
+        assert!(!initial.ignore_default_headers);
+        assert_eq!(initial.login_browser, None);
+        assert_eq!(initial.effective_name("Default Plugin"), "Default Plugin");
+
+        let renamed = store
+            .update_plugin_settings(
+                "dev.example",
+                PluginSettingsPatch {
+                    custom_name: Some("  My Custom Provider  ".into()),
+                    ignore_default_headers: Some(true),
+                    login_browser: Some("  /Applications/Microsoft Edge.app  ".into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert!(renamed.enabled);
+        assert_eq!(renamed.custom_name.as_deref(), Some("My Custom Provider"));
+        assert!(renamed.ignore_default_headers);
+        assert_eq!(
+            renamed.login_browser.as_deref(),
+            Some("/Applications/Microsoft Edge.app")
+        );
+        assert_eq!(
+            renamed.effective_name("Default Plugin"),
+            "My Custom Provider"
+        );
+
+        // Toggling master switch preserves custom name, header flag, and login browser.
+        let disabled = store
+            .update_plugin_settings(
+                "dev.example",
+                PluginSettingsPatch {
+                    enabled: Some(false),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert!(!disabled.enabled);
+        assert_eq!(disabled.custom_name.as_deref(), Some("My Custom Provider"));
+        assert!(disabled.ignore_default_headers);
+        assert_eq!(
+            disabled.login_browser.as_deref(),
+            Some("/Applications/Microsoft Edge.app")
+        );
+
+        // Clearing custom name and login browser with blank strings restores defaults.
+        let cleared = store
+            .update_plugin_settings(
+                "dev.example",
+                PluginSettingsPatch {
+                    custom_name: Some("   ".into()),
+                    ignore_default_headers: Some(false),
+                    login_browser: Some("  ".into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert!(!cleared.enabled);
+        assert_eq!(cleared.custom_name, None);
+        assert!(!cleared.ignore_default_headers);
+        assert_eq!(cleared.login_browser, None);
+        assert_eq!(cleared.effective_name("Default Plugin"), "Default Plugin");
+
+        // Overlong custom name or control characters in browser path are rejected.
+        assert!(store
+            .update_plugin_settings(
+                "dev.example",
+                PluginSettingsPatch {
+                    custom_name: Some("x".repeat(81)),
+                    ..Default::default()
+                },
+            )
+            .await
+            .is_err());
+        assert!(store
+            .update_plugin_settings(
+                "dev.example",
+                PluginSettingsPatch {
+                    login_browser: Some("/bin/chrome\n--bad".into()),
+                    ..Default::default()
+                },
             )
             .await
             .is_err());

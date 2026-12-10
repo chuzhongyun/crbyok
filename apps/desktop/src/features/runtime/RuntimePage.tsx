@@ -17,7 +17,7 @@ export function RuntimePage() {
 
   return <PageContent title={t("运行与诊断")} sections={[{
     key: "runtime",
-    estimatedHeight: status?.platform === "linux" ? 680 : 540,
+    estimatedHeight: status?.platform === "linux" ? 720 : 620,
     content: <CursorRuntimeSettings status={status} models={models} plugins={plugins} busy={busy} onRefresh={refreshAll} />,
   }]} />;
 }

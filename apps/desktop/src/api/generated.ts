@@ -6,7 +6,7 @@ export const CONTROL_PROTOCOL_VERSION = 2 as const;
 export const DEFAULT_PAGE_SIZE = 50 as const;
 export const MAX_PAGE_SIZE = 200 as const;
 
-export const CONTROL_SCHEMA_HASH = "7edb70a0885532d916d5cca156d0686d491e6e19936b94e485fc356744fbbdbe" as const;
+export const CONTROL_SCHEMA_HASH = "b3d9ba0169ad3d4a35b9e379f0cb7e9f5a239b2b5faaba5f2fc07c9843c3adc6" as const;
 
 export type ChangeTopic = "meta" | "models" | "calls" | "settings" | "storage" | "plugins" | "harness";
 
@@ -36,6 +36,7 @@ export const CONTROL_OPERATION_TOPICS = {
   callsTrace: "calls",
   harnessCursorStatus: "harness",
   harnessCursorInitializeCa: "harness",
+  harnessCursorReinstallCa: "harness",
   harnessCursorSetEnabled: "harness",
   harnessCursorSetAutoUpdate: "harness",
   harnessCursorRestart: "harness",
@@ -63,6 +64,9 @@ export const CONTROL_OPERATION_TOPICS = {
   pluginsUpdateResourceSettings: "plugins",
   pluginsSyncModels: "plugins",
   pluginsSetModelEnabled: "plugins",
+  pluginsUpdateSettings: "plugins",
+  pluginsListBrowsers: "plugins",
+  pluginsOpenUrl: "plugins",
   settingsObservabilityGet: "settings",
   settingsObservabilityUpdate: "settings",
   settingsRunModeGet: "settings",
@@ -422,7 +426,7 @@ export interface DefaultHeadersSettings {
 }
 
 export interface DesktopSettings {
-  show_dock_icon: boolean;
+  dock_icon_mode: DockIconMode;
   silent_start: boolean;
 }
 
@@ -433,6 +437,8 @@ export interface DesktopSettingsInput {
 export interface DiscoveredModels {
   models: string[];
 }
+
+export type DockIconMode = "always" | "hide_when_closed" | "never";
 
 export interface ExternalApiSettings {
   enabled: boolean;
@@ -636,15 +642,31 @@ export interface PluginAddMethod {
   type: string;
 }
 
+export interface PluginBrowserList {
+  items: PluginBrowserOption[];
+}
+
+export interface PluginBrowserOption {
+  chromium: boolean;
+  id: string;
+  name: string;
+  path: string;
+}
+
 export type PluginConcurrencyMode = "inherit" | "unlimited" | "custom";
 
 export interface PluginDescriptor {
   author?: string | null;
   canUninstall: boolean;
+  customName?: string | null;
+  defaultName?: string;
+  enabled?: boolean;
   icon: string;
   id: string;
+  ignoreDefaultHeaders?: boolean;
   kind: PluginKind;
   loadError?: string | null;
+  loginBrowser?: string | null;
   name: string;
   providers: PluginProviderDescriptor[];
   resources: PluginResourceDescriptor[];
@@ -773,6 +795,10 @@ export interface PluginOAuthPollRequest {
   code?: string | null;
 }
 
+export interface PluginOpenUrlRequest {
+  url: string;
+}
+
 export interface PluginProviderDescriptor {
   configured: boolean;
   description?: PluginLocalizedText | null;
@@ -889,6 +915,13 @@ export interface PluginRuntimeStatus {
   target?: string | null;
   total_bytes?: number | null;
   version: string;
+}
+
+export interface PluginSettingsRequest {
+  customName?: string | null;
+  enabled?: boolean | null;
+  ignoreDefaultHeaders?: boolean | null;
+  loginBrowser?: string | null;
 }
 
 export type PluginSourceKind = "builtin" | "custom" | "community";
@@ -1096,6 +1129,10 @@ export interface RedactionSettings {
   sensitive_route_model_id?: string | null;
   shape_secrets: boolean;
   unmasked_providers: string[];
+}
+
+export interface ReinstallCursorCaRequest {
+  regenerate?: boolean;
 }
 
 export interface RemotePluginCatalog {
@@ -1324,6 +1361,7 @@ export interface TabSettings {
 export interface TokenPricingSettings {
   cache_read_per_million: number;
   cache_write_per_million: number;
+  enabled: boolean;
   input_per_million: number;
   output_per_million: number;
 }
@@ -1387,6 +1425,7 @@ export function createControlApi(transport: ControlTransport) {
     callsTrace: (callId: string, options?: ControlRequestOptions) => transport.request<CursorTraceDetail | null>("GET", `/calls/${pathParam(callId)}/trace`, options),
     harnessCursorStatus: (options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("GET", `/harness/cursor/status`, options),
     harnessCursorInitializeCa: (options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("POST", `/harness/cursor/ca/initialize`, options),
+    harnessCursorReinstallCa: (body: ReinstallCursorCaRequest, options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("POST", `/harness/cursor/ca/reinstall`, { ...options, body }),
     harnessCursorSetEnabled: (body: SetCursorEnabledRequest, options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("PUT", `/harness/cursor/enabled`, { ...options, body }),
     harnessCursorSetAutoUpdate: (body: SetCursorEnabledRequest, options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("PUT", `/harness/cursor/auto-update`, { ...options, body }),
     harnessCursorRestart: (options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("POST", `/harness/cursor/restart`, options),
@@ -1414,6 +1453,9 @@ export function createControlApi(transport: ControlTransport) {
     pluginsUpdateResourceSettings: (pluginId: string, resourceType: string, resourceId: string, body: PluginResourceSettingsRequest, options?: ControlRequestOptions) => transport.request<void>("PUT", `/plugins/${pathParam(pluginId)}/resources/${pathParam(resourceType)}/${pathParam(resourceId)}/settings`, { ...options, body }),
     pluginsSyncModels: (pluginId: string, providerId: string, options?: ControlRequestOptions) => transport.request<PluginModelSyncResult>("POST", `/plugins/${pathParam(pluginId)}/providers/${pathParam(providerId)}/models/sync`, options),
     pluginsSetModelEnabled: (pluginId: string, providerId: string, body: PluginModelEnabledRequest, options?: ControlRequestOptions) => transport.request<void>("PUT", `/plugins/${pathParam(pluginId)}/providers/${pathParam(providerId)}/models/enabled`, { ...options, body }),
+    pluginsUpdateSettings: (pluginId: string, body: PluginSettingsRequest, options?: ControlRequestOptions) => transport.request<void>("PUT", `/plugins/${pathParam(pluginId)}/settings`, { ...options, body }),
+    pluginsListBrowsers: (options?: ControlRequestOptions) => transport.request<PluginBrowserList>("GET", `/plugins/browsers`, options),
+    pluginsOpenUrl: (pluginId: string, body: PluginOpenUrlRequest, options?: ControlRequestOptions) => transport.request<void>("POST", `/plugins/${pathParam(pluginId)}/open-url`, { ...options, body }),
     settingsObservabilityGet: (options?: ControlRequestOptions) => transport.request<ObservabilitySettings>("GET", `/settings/observability`, options),
     settingsObservabilityUpdate: (body: ObservabilitySettings, options?: ControlRequestOptions) => transport.request<ObservabilitySettings>("PUT", `/settings/observability`, { ...options, body }),
     settingsRunModeGet: (options?: ControlRequestOptions) => transport.request<RunModeSettings>("GET", `/settings/run-mode`, options),

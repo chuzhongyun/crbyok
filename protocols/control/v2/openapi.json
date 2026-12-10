@@ -1339,15 +1339,15 @@
       },
       "DesktopSettings": {
         "properties": {
-          "show_dock_icon": {
-            "type": "boolean"
+          "dock_icon_mode": {
+            "$ref": "#/components/schemas/DockIconMode"
           },
           "silent_start": {
             "type": "boolean"
           }
         },
         "required": [
-          "show_dock_icon",
+          "dock_icon_mode",
           "silent_start"
         ],
         "title": "DesktopSettings",
@@ -1379,6 +1379,15 @@
         ],
         "title": "DiscoveredModels",
         "type": "object"
+      },
+      "DockIconMode": {
+        "enum": [
+          "always",
+          "hide_when_closed",
+          "never"
+        ],
+        "title": "DockIconMode",
+        "type": "string"
       },
       "ExternalApiSettings": {
         "description": "Read shape for external API settings: exposes `has_secret`, never the key.",
@@ -2285,6 +2294,45 @@
         ],
         "type": "object"
       },
+      "PluginBrowserList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PluginBrowserOption"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PluginBrowserList",
+        "type": "object"
+      },
+      "PluginBrowserOption": {
+        "properties": {
+          "chromium": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "chromium",
+          "id",
+          "name",
+          "path"
+        ],
+        "title": "PluginBrowserOption",
+        "type": "object"
+      },
       "PluginConcurrencyMode": {
         "enum": [
           "inherit",
@@ -2305,16 +2353,40 @@
           "canUninstall": {
             "type": "boolean"
           },
+          "customName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "defaultName": {
+            "default": "",
+            "type": "string"
+          },
+          "enabled": {
+            "default": true,
+            "type": "boolean"
+          },
           "icon": {
             "type": "string"
           },
           "id": {
             "type": "string"
           },
+          "ignoreDefaultHeaders": {
+            "default": false,
+            "type": "boolean"
+          },
           "kind": {
             "$ref": "#/components/schemas/PluginKind"
           },
           "loadError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "loginBrowser": {
             "type": [
               "string",
               "null"
@@ -2894,6 +2966,18 @@
         "title": "PluginOAuthPollRequest",
         "type": "object"
       },
+      "PluginOpenUrlRequest": {
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "PluginOpenUrlRequest",
+        "type": "object"
+      },
       "PluginProviderDescriptor": {
         "properties": {
           "configured": {
@@ -3446,6 +3530,36 @@
           "version"
         ],
         "title": "PluginRuntimeStatus",
+        "type": "object"
+      },
+      "PluginSettingsRequest": {
+        "properties": {
+          "customName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "ignoreDefaultHeaders": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "loginBrowser": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "title": "PluginSettingsRequest",
         "type": "object"
       },
       "PluginSourceKind": {
@@ -4411,6 +4525,16 @@
         "title": "RedactionSettings",
         "type": "object"
       },
+      "ReinstallCursorCaRequest": {
+        "properties": {
+          "regenerate": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "title": "ReinstallCursorCaRequest",
+        "type": "object"
+      },
       "RemotePluginCatalog": {
         "properties": {
           "errors": {
@@ -5342,6 +5466,9 @@
             "format": "double",
             "type": "number"
           },
+          "enabled": {
+            "type": "boolean"
+          },
           "input_per_million": {
             "format": "double",
             "type": "number"
@@ -5354,6 +5481,7 @@
         "required": [
           "cache_read_per_million",
           "cache_write_per_million",
+          "enabled",
           "input_per_million",
           "output_per_million"
         ],
@@ -6084,6 +6212,93 @@
           }
         },
         "summary": "Initialize or repair the local CA certificate.",
+        "tags": [
+          "harness"
+        ],
+        "x-change-topic": "harness"
+      }
+    },
+    "/harness/cursor/ca/reinstall": {
+      "post": {
+        "operationId": "harnessCursorReinstallCa",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReinstallCursorCaRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorHarnessStatus"
+                }
+              }
+            },
+            "description": "Successful response."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request did not satisfy the contract.",
+            "x-error-code": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The control session is missing or expired.",
+            "x-error-code": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The addressed record does not exist.",
+            "x-error-code": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The supplied revision is stale.",
+            "x-error-code": "revision_conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The backend failed unexpectedly.",
+            "x-error-code": "internal"
+          }
+        },
+        "summary": "Reinstall local CA trust, repairing invalid files or optionally regenerating the CA certificate.",
         "tags": [
           "harness"
         ],
@@ -7214,6 +7429,83 @@
         "x-change-topic": "plugins"
       }
     },
+    "/plugins/browsers": {
+      "get": {
+        "operationId": "pluginsListBrowsers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginBrowserList"
+                }
+              }
+            },
+            "description": "Successful response."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request did not satisfy the contract.",
+            "x-error-code": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The control session is missing or expired.",
+            "x-error-code": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The addressed record does not exist.",
+            "x-error-code": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The supplied revision is stale.",
+            "x-error-code": "revision_conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The backend failed unexpectedly.",
+            "x-error-code": "internal"
+          }
+        },
+        "summary": "List installed browsers detected on this machine for plugin login.",
+        "tags": [
+          "plugins"
+        ],
+        "x-change-topic": "plugins"
+      }
+    },
     "/plugins/installed/{plugin_id}": {
       "delete": {
         "operationId": "pluginsUninstall",
@@ -7790,6 +8082,96 @@
           }
         },
         "summary": "Remove all saved configuration for a plugin.",
+        "tags": [
+          "plugins"
+        ],
+        "x-change-topic": "plugins"
+      }
+    },
+    "/plugins/{plugin_id}/open-url": {
+      "post": {
+        "operationId": "pluginsOpenUrl",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plugin_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginOpenUrlRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The operation completed with no body."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request did not satisfy the contract.",
+            "x-error-code": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The control session is missing or expired.",
+            "x-error-code": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The addressed record does not exist.",
+            "x-error-code": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The supplied revision is stale.",
+            "x-error-code": "revision_conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The backend failed unexpectedly.",
+            "x-error-code": "internal"
+          }
+        },
+        "summary": "Open a plugin login URL using the plugin's configured browser.",
         "tags": [
           "plugins"
         ],
@@ -8733,6 +9115,96 @@
           }
         },
         "summary": "Update preferred routing and concurrency settings for one plugin resource.",
+        "tags": [
+          "plugins"
+        ],
+        "x-change-topic": "plugins"
+      }
+    },
+    "/plugins/{plugin_id}/settings": {
+      "put": {
+        "operationId": "pluginsUpdateSettings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plugin_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The operation completed with no body."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request did not satisfy the contract.",
+            "x-error-code": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The control session is missing or expired.",
+            "x-error-code": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The addressed record does not exist.",
+            "x-error-code": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The supplied revision is stale.",
+            "x-error-code": "revision_conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The backend failed unexpectedly.",
+            "x-error-code": "internal"
+          }
+        },
+        "summary": "Update plugin provider settings (enabled, custom name, default headers, login browser).",
         "tags": [
           "plugins"
         ],
@@ -12115,5 +12587,5 @@
     }
   ],
   "x-control-protocol-version": 2,
-  "x-schema-hash": "7edb70a0885532d916d5cca156d0686d491e6e19936b94e485fc356744fbbdbe"
+  "x-schema-hash": "b3d9ba0169ad3d4a35b9e379f0cb7e9f5a239b2b5faaba5f2fc07c9843c3adc6"
 }

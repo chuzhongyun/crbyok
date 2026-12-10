@@ -167,4 +167,45 @@ describe("buildModelSelectOptions", () => {
       "plugin:community.opencode/p/real-used",
     ]);
   });
+
+  it("respects plugin master switch and customName group override when listing active models", () => {
+    const customPlugins = [
+      {
+        ...plugins[0],
+        name: "我的百度搭子",
+        defaultName: "百度搭子 DuMate",
+        customName: "我的百度搭子",
+        enabled: true,
+      },
+      {
+        id: "disabled-plugin",
+        name: "已停用插件",
+        defaultName: "已停用插件",
+        enabled: false,
+        icon: "",
+        providers: [
+          {
+            id: "p",
+            displayName: { "zh-CN": "已停用供应商" },
+            configured: true,
+            models: [
+              { id: "plugin:disabled-plugin/p/m1", displayName: "m1", enabled: true, icon: "" },
+            ],
+          },
+        ],
+      },
+    ] as unknown as PluginDescriptor[];
+
+    const options = buildModelSelectOptions({
+      models: [],
+      plugins: customPlugins,
+      locale: "zh-CN",
+    });
+
+    expect(options.map((o) => o.value)).toEqual([
+      "plugin:magpie-dumate/dumate/glm-53",
+      "plugin:magpie-dumate/dumate/never-used",
+    ]);
+    expect(options[0].group).toBe("我的百度搭子");
+  });
 });

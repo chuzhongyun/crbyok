@@ -32,6 +32,7 @@ const AUTO_REFRESH_CONCURRENCY = 3;
 
 export function AccountPoolSection({
   pluginId,
+  loginBrowser,
   resource,
   busyKey,
   onAction,
@@ -40,6 +41,7 @@ export function AccountPoolSection({
   onDelete,
 }: {
   pluginId: string;
+  loginBrowser?: string | null;
   resource: PluginResourceDescriptor;
   busyKey: string | null;
   onAction: (item: PluginResourceView, action: PluginResourceAction) => void;
@@ -283,6 +285,7 @@ export function AccountPoolSection({
       {addOpen && canAdd && (
         <AccountAddDrawer
           pluginId={pluginId}
+          loginBrowser={loginBrowser}
           resource={resource}
           onClose={() => setAddOpen(false)}
         />

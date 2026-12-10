@@ -74,6 +74,7 @@ pub(crate) fn router() -> Router<ControlService> {
             "/harness/cursor/ca/initialize",
             post(harness::initialize_ca),
         )
+        .route("/harness/cursor/ca/reinstall", post(harness::reinstall_ca))
         .route("/harness/cursor/enabled", put(harness::set_enabled))
         .route("/harness/cursor/auto-update", put(harness::set_auto_update))
         .route("/harness/cursor/restart", post(harness::restart_cursor))
@@ -87,6 +88,7 @@ pub(crate) fn router() -> Router<ControlService> {
         .route("/diagnostics", get(harness::download_diagnostics))
         // Plugins
         .route("/plugins", get(plugins::list))
+        .route("/plugins/browsers", get(plugins::list_browsers))
         .route("/plugins/registry", get(plugins::registry_list))
         .route("/plugins/registry/install", post(plugins::registry_install))
         .route(
@@ -108,6 +110,11 @@ pub(crate) fn router() -> Router<ControlService> {
             "/plugins/{plugin_id}",
             get(plugins::get).delete(plugins::remove),
         )
+        .route(
+            "/plugins/{plugin_id}/settings",
+            put(plugins::update_settings),
+        )
+        .route("/plugins/{plugin_id}/open-url", post(plugins::open_url))
         .route(
             "/plugins/{plugin_id}/resources/{resource_type}/add/{method_id}/begin",
             post(plugins::oauth_begin),
@@ -269,4 +276,14 @@ pub(crate) fn router() -> Router<ControlService> {
 
 async fn not_found() -> ApiError {
     ApiError::not_found("no such v2 control route")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::router;
+
+    #[test]
+    fn router_builds_without_overlapping_routes() {
+        let _ = router();
+    }
 }

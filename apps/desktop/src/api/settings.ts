@@ -27,6 +27,7 @@ import { apiKeys } from "./keys";
 
 /** Prices the backend uses until the user saves their own. */
 export const DEFAULT_TOKEN_PRICING: TokenPricingSettings = {
+  enabled: false,
   input_per_million: 5.0,
   output_per_million: 25.0,
   cache_read_per_million: 0.5,

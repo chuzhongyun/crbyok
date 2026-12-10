@@ -59,7 +59,8 @@ function InfoTooltip({ content }: { content: string }) {
 }
 
 /**
- * Four accessible stat tiles for the overview dashboard.
+ * Three or four accessible stat tiles for the overview dashboard (cost
+ * estimation is opt-in and hidden by default).
  *
  * The legacy ECharts gauge for cache hit rate was replaced with a stat tile per
  * the 2.0 UI plan (eliminating the gauge renderer from the overview chunk and
@@ -68,6 +69,7 @@ function InfoTooltip({ content }: { content: string }) {
 export function HomeMetrics({ data }: { data: HomeMetricsData }) {
   const { data: savedPricing } = usePricing();
   const pricing = savedPricing ?? DEFAULT_TOKEN_PRICING;
+  const costEstimationEnabled = pricing.enabled;
   const inputTokens = Math.max(0, data.promptTokens - data.cacheReadTokens - data.cacheWriteTokens);
   const outputTokens = Math.max(0, data.tokenUsage - data.promptTokens);
   const defaultCacheHitRate = calculateRate(data.cacheReadTokens, data.cacheReadTokens + inputTokens);
@@ -76,14 +78,16 @@ export function HomeMetrics({ data }: { data: HomeMetricsData }) {
     data.cacheReadTokens + data.cacheWriteTokens + inputTokens,
   );
   const successfulCallRate = calculateRate(data.successfulCalls, data.llmCalls);
-  const costs = {
-    input: priceTokens(inputTokens, pricing.input_per_million),
-    output: priceTokens(outputTokens, pricing.output_per_million),
-    cacheRead: priceTokens(data.cacheReadTokens, pricing.cache_read_per_million),
-    cacheWrite: priceTokens(data.cacheWriteTokens, pricing.cache_write_per_million),
-  };
-  const totalCost = costs.input + costs.output + costs.cacheRead + costs.cacheWrite;
-  const cacheCost = costs.cacheRead + costs.cacheWrite;
+  const costs = costEstimationEnabled
+    ? {
+      input: priceTokens(inputTokens, pricing.input_per_million),
+      output: priceTokens(outputTokens, pricing.output_per_million),
+      cacheRead: priceTokens(data.cacheReadTokens, pricing.cache_read_per_million),
+      cacheWrite: priceTokens(data.cacheWriteTokens, pricing.cache_write_per_million),
+    }
+    : null;
+  const totalCost = costs ? costs.input + costs.output + costs.cacheRead + costs.cacheWrite : 0;
+  const cacheCost = costs ? costs.cacheRead + costs.cacheWrite : 0;
   const cacheTooltip = [
     t("当前：{rate}", { rate: formatRate(defaultCacheHitRate) }),
     t("公式：缓存读取 /（缓存读取 + 非缓存输入）"),
@@ -112,7 +116,7 @@ export function HomeMetrics({ data }: { data: HomeMetricsData }) {
     "",
     t("缓存读写已计入提示词侧统计。"),
   ].join("\n");
-  const costTooltip = [
+  const costTooltip = costs ? [
     t("按配置的 Token 价格估算。"),
     t("缓存统计策略：默认口径（{rate}）", { rate: formatRate(defaultCacheHitRate) }),
     "",
@@ -138,7 +142,7 @@ export function HomeMetrics({ data }: { data: HomeMetricsData }) {
     }),
     "",
     t("合计：{cost}", { cost: formatUSD(totalCost) }),
-  ].join("\n");
+  ].join("\n") : "";
 
   return <div className={styles.scroller}>
     <section className={styles.root} aria-label={t("调用统计")}>
@@ -170,13 +174,15 @@ export function HomeMetrics({ data }: { data: HomeMetricsData }) {
           <div className={styles.secondary}>{t("提示词 {tokens}", { tokens: formatCompactInteger(data.promptTokens) })}</div>
         </div>
       </article>
-      <article className={styles.metric}>
-        <div className={styles.label}>{t("价值估算")}<InfoTooltip content={costTooltip} /></div>
-        <div className={styles.body}>
-          <div className={styles.value} title={formatUSD(totalCost)}>{formatUSD(totalCost)}</div>
-          <div className={styles.secondary}>{t("缓存读写 {cost}", { cost: formatUSD(cacheCost) })}</div>
-        </div>
-      </article>
+      {costEstimationEnabled && (
+        <article className={styles.metric}>
+          <div className={styles.label}>{t("价值估算")}<InfoTooltip content={costTooltip} /></div>
+          <div className={styles.body}>
+            <div className={styles.value} title={formatUSD(totalCost)}>{formatUSD(totalCost)}</div>
+            <div className={styles.secondary}>{t("缓存读写 {cost}", { cost: formatUSD(cacheCost) })}</div>
+          </div>
+        </article>
+      )}
     </section>
   </div>;
 }

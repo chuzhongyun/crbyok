@@ -6,6 +6,7 @@ use tokio::sync::RwLock;
 use tokio_util::sync::CancellationToken;
 
 use super::{
+    browsers::{self, DetectedBrowser},
     catalog::{PluginCatalog, PluginEntry, StaticPluginInfo},
     data::PluginDataStore,
     descriptor::{
@@ -22,8 +23,8 @@ use super::{
     runtime::PluginRuntime,
     scheduler::{self, ResourceSlotTracker},
     state::{
-        PluginStateStore, ResourceConcurrencySetting, ResourceDraft, ResourcePatch, ResourceRecord,
-        StoredModel,
+        PluginSettings, PluginSettingsPatch, PluginStateStore, ResourceConcurrencySetting,
+        ResourceDraft, ResourcePatch, ResourceRecord, StoredModel,
     },
     worker::PluginWorker,
     worker_pool::WorkerPool,
@@ -92,13 +93,17 @@ impl PluginRegistry {
     /// 列表接口：并行拼装静态能力与本地落盘资源摘要，不冷启动任何插件 Worker。
     pub async fn plugins(&self) -> Vec<PluginDescriptor> {
         let Some(executable) = self.inner.runtime.executable() else {
-            return self
-                .inner
-                .catalog
-                .manifests()
-                .into_iter()
-                .map(static_descriptor)
-                .collect();
+            let manifests = self.inner.catalog.manifests();
+            return futures_util::future::join_all(manifests.into_iter().map(|info| async move {
+                let settings = self
+                    .inner
+                    .state
+                    .plugin_settings(&info.manifest.id)
+                    .await
+                    .unwrap_or_default();
+                static_descriptor(info, settings)
+            }))
+            .await;
         };
         let entries = self.entries(&executable).await;
         futures_util::future::join_all(entries.iter().map(|entry| self.descriptor_summary(entry)))
@@ -108,17 +113,77 @@ impl PluginRegistry {
     /// 单插件详情接口：按需启动该插件 Worker 并执行 `resource.present` 返回完整展示与配额指标。
     pub async fn plugin(&self, plugin_id: &str) -> Result<PluginDescriptor> {
         let Some(executable) = self.inner.runtime.executable() else {
-            return self
+            let info = self
                 .inner
                 .catalog
                 .manifests()
                 .into_iter()
                 .find(|info| info.manifest.id == plugin_id)
-                .map(static_descriptor)
-                .ok_or_else(|| Error::RunNotFound(format!("plugin {plugin_id}")));
+                .ok_or_else(|| Error::RunNotFound(format!("plugin {plugin_id}")))?;
+            let settings = self
+                .inner
+                .state
+                .plugin_settings(plugin_id)
+                .await
+                .unwrap_or_default();
+            return Ok(static_descriptor(info, settings));
         };
         let entry = self.find_entry(&executable, plugin_id).await?;
         Ok(self.descriptor_detailed(&entry, &executable).await)
+    }
+
+    pub async fn update_plugin_settings(
+        &self,
+        plugin_id: &str,
+        patch: PluginSettingsPatch,
+    ) -> Result<()> {
+        let exists = self
+            .inner
+            .catalog
+            .manifests()
+            .into_iter()
+            .any(|info| info.manifest.id == plugin_id);
+        if !exists {
+            return Err(Error::RunNotFound(format!("plugin {plugin_id}")));
+        }
+        let previous = self
+            .inner
+            .state
+            .plugin_settings(plugin_id)
+            .await
+            .unwrap_or_default();
+        let updated = self
+            .inner
+            .state
+            .update_plugin_settings(plugin_id, patch)
+            .await?;
+        if previous.login_browser != updated.login_browser {
+            self.inner.workers.stop_one(plugin_id).await;
+        }
+        Ok(())
+    }
+
+    pub fn detected_browsers(&self) -> Vec<DetectedBrowser> {
+        browsers::detect_installed_browsers()
+    }
+
+    pub async fn open_login_url(&self, plugin_id: &str, url: &str) -> Result<()> {
+        let exists = self
+            .inner
+            .catalog
+            .manifests()
+            .into_iter()
+            .any(|info| info.manifest.id == plugin_id);
+        if !exists {
+            return Err(Error::RunNotFound(format!("plugin {plugin_id}")));
+        }
+        let settings = self
+            .inner
+            .state
+            .plugin_settings(plugin_id)
+            .await
+            .unwrap_or_default();
+        browsers::open_url_in_browser(url, settings.login_browser.as_deref())
     }
 
     pub(crate) fn installed_root(&self) -> &Path {
@@ -185,6 +250,16 @@ impl PluginRegistry {
         };
         let mut models = Vec::new();
         for entry in self.entries(&executable).await {
+            let settings = self
+                .inner
+                .state
+                .plugin_settings(&entry.manifest.id)
+                .await
+                .unwrap_or_default();
+            if !settings.enabled {
+                continue;
+            }
+            let effective_name = settings.effective_name(&entry.manifest.name);
             for provider in &entry.definition.providers {
                 if !self.provider_configured(&entry, provider).await {
                     continue;
@@ -198,7 +273,7 @@ impl PluginRegistry {
                 models.extend(stored.iter().filter(|model| model.enabled).map(|model| {
                     PluginModelDescriptor::new(
                         &entry.manifest.id,
-                        &entry.manifest.name,
+                        effective_name,
                         &entry.icon,
                         provider,
                         model,
@@ -223,9 +298,15 @@ impl PluginRegistry {
             .into_iter()
             .find(|model| model.id == upstream_id)
             .ok_or_else(|| Error::RunNotFound(format!("plugin model {model_id}")))?;
+        let settings = self
+            .inner
+            .state
+            .plugin_settings(plugin_id)
+            .await
+            .unwrap_or_default();
         Ok(PluginModelDescriptor::new(
             plugin_id,
-            &entry.manifest.name,
+            settings.effective_name(&entry.manifest.name),
             &entry.icon,
             provider,
             &stored,
@@ -248,6 +329,15 @@ impl PluginRegistry {
         let Ok(entry) = self.find_entry(&executable, plugin_id).await else {
             return PluginModelReadiness::ModelUnavailable;
         };
+        let settings = self
+            .inner
+            .state
+            .plugin_settings(plugin_id)
+            .await
+            .unwrap_or_default();
+        if !settings.enabled {
+            return PluginModelReadiness::ModelUnavailable;
+        }
         let Ok(provider) = self.find_provider(&entry, provider_id) else {
             return PluginModelReadiness::ModelUnavailable;
         };
@@ -290,10 +380,17 @@ impl PluginRegistry {
         let executable = self.executable()?;
         let entry = self.find_entry(&executable, plugin_id).await?;
         let resource = self.find_resource(&entry, resource_type)?;
+        let settings = self
+            .inner
+            .state
+            .plugin_settings(plugin_id)
+            .await
+            .unwrap_or_default();
+        let plugin_name = settings.effective_name(&entry.manifest.name).to_owned();
         let worker = self.worker(&entry, &executable).await;
         self.inner
             .oauth
-            .begin(&entry, resource, method_id, values, worker)
+            .begin(&entry, plugin_name, resource, method_id, values, worker)
             .await
     }
 
@@ -893,6 +990,13 @@ impl PluginRegistry {
     }
 
     pub(crate) async fn worker(&self, entry: &PluginEntry, executable: &Path) -> Arc<PluginWorker> {
+        let settings = self
+            .inner
+            .state
+            .plugin_settings(&entry.manifest.id)
+            .await
+            .unwrap_or_default();
+        let extra_env = browsers::worker_browser_env(settings.login_browser.as_deref());
         self.inner
             .workers
             .get_or_spawn(
@@ -900,13 +1004,21 @@ impl PluginRegistry {
                 executable,
                 self.inner.catalog.loader(),
                 &self.inner.store,
+                extra_env,
             )
             .await
     }
 
     async fn descriptor_summary(&self, entry: &PluginEntry) -> PluginDescriptor {
-        let providers = self.provider_descriptors(entry).await;
         let plugin_id = &entry.manifest.id;
+        let settings = self
+            .inner
+            .state
+            .plugin_settings(plugin_id)
+            .await
+            .unwrap_or_default();
+        let effective_name = settings.effective_name(&entry.manifest.name);
+        let providers = self.provider_descriptors(entry, effective_name).await;
         let mut resources = Vec::with_capacity(entry.definition.resources.len());
         for definition in &entry.definition.resources {
             let records = self
@@ -926,7 +1038,7 @@ impl PluginRegistry {
                 .collect();
             resources.push(resource_descriptor(definition, views));
         }
-        build_plugin_descriptor(entry, providers, resources)
+        build_plugin_descriptor(entry, settings, providers, resources)
     }
 
     async fn descriptor_detailed(
@@ -934,8 +1046,15 @@ impl PluginRegistry {
         entry: &PluginEntry,
         executable: &Path,
     ) -> PluginDescriptor {
-        let providers = self.provider_descriptors(entry).await;
         let plugin_id = &entry.manifest.id;
+        let settings = self
+            .inner
+            .state
+            .plugin_settings(plugin_id)
+            .await
+            .unwrap_or_default();
+        let effective_name = settings.effective_name(&entry.manifest.name);
+        let providers = self.provider_descriptors(entry, effective_name).await;
         let mut resources = Vec::with_capacity(entry.definition.resources.len());
         for definition in &entry.definition.resources {
             let records = self
@@ -949,10 +1068,14 @@ impl PluginRegistry {
                 .await;
             resources.push(resource_descriptor(definition, views));
         }
-        build_plugin_descriptor(entry, providers, resources)
+        build_plugin_descriptor(entry, settings, providers, resources)
     }
 
-    async fn provider_descriptors(&self, entry: &PluginEntry) -> Vec<PluginProviderDescriptor> {
+    async fn provider_descriptors(
+        &self,
+        entry: &PluginEntry,
+        effective_name: &str,
+    ) -> Vec<PluginProviderDescriptor> {
         let plugin_id = &entry.manifest.id;
         let mut providers = Vec::with_capacity(entry.definition.providers.len());
         for provider in &entry.definition.providers {
@@ -977,7 +1100,7 @@ impl PluginRegistry {
                     .map(|model| {
                         PluginModelDescriptor::new(
                             plugin_id,
-                            &entry.manifest.name,
+                            effective_name,
                             &entry.icon,
                             provider,
                             model,
@@ -1171,10 +1294,16 @@ impl PluginRegistry {
     }
 }
 
-fn static_descriptor(info: StaticPluginInfo) -> PluginDescriptor {
+fn static_descriptor(info: StaticPluginInfo, settings: PluginSettings) -> PluginDescriptor {
+    let name = settings.effective_name(&info.manifest.name).to_owned();
     PluginDescriptor {
         id: info.manifest.id,
-        name: info.manifest.name,
+        name,
+        default_name: info.manifest.name,
+        custom_name: settings.custom_name,
+        enabled: settings.enabled,
+        ignore_default_headers: settings.ignore_default_headers,
+        login_browser: settings.login_browser,
         version: info.manifest.version,
         author: info.manifest.author,
         icon: info.icon,
@@ -1206,12 +1335,19 @@ fn resource_descriptor(
 
 fn build_plugin_descriptor(
     entry: &PluginEntry,
+    settings: PluginSettings,
     providers: Vec<PluginProviderDescriptor>,
     resources: Vec<PluginResourceDescriptor>,
 ) -> PluginDescriptor {
+    let name = settings.effective_name(&entry.manifest.name).to_owned();
     PluginDescriptor {
         id: entry.manifest.id.clone(),
-        name: entry.manifest.name.clone(),
+        name,
+        default_name: entry.manifest.name.clone(),
+        custom_name: settings.custom_name,
+        enabled: settings.enabled,
+        ignore_default_headers: settings.ignore_default_headers,
+        login_browser: settings.login_browser,
         version: entry.manifest.version.clone(),
         author: entry.manifest.author.clone(),
         icon: entry.icon.clone(),

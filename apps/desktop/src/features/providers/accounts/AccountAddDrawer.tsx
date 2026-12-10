@@ -21,10 +21,12 @@ import styles from "./AccountPool.module.scss";
 
 export function AccountAddDrawer({
   pluginId,
+  loginBrowser,
   resource,
   onClose,
 }: {
   pluginId: string;
+  loginBrowser?: string | null;
   resource: PluginResourceDescriptor;
   onClose: () => void;
 }) {
@@ -50,6 +52,7 @@ export function AccountAddDrawer({
             <OAuthMethodCard
               key={method.id}
               pluginId={pluginId}
+              loginBrowser={loginBrowser}
               resourceType={resource.type}
               method={method}
               onConfigured={onClose}
@@ -266,11 +269,13 @@ function CredentialImportCard({
 
 function OAuthMethodCard({
   pluginId,
+  loginBrowser,
   resourceType,
   method,
   onConfigured,
 }: {
   pluginId: string;
+  loginBrowser?: string | null;
   resourceType: string;
   method: PluginAddMethod;
   onConfigured: () => void;
@@ -345,6 +350,19 @@ function OAuthMethodCard({
     return () => window.clearTimeout(timer);
   }, [begun, message, onConfigured, pluginId, refreshPlugin, status]);
 
+  const configuredBrowser = (loginBrowser ?? "").trim();
+  const skipAutoOpenBrowser = configuredBrowser.toLowerCase() === "none";
+
+  const openLoginUrl = async (url: string, manual = false) => {
+    if (!/^https?:\/\//i.test(url)) return;
+    if (!manual && skipAutoOpenBrowser) return;
+    if (configuredBrowser && !skipAutoOpenBrowser) {
+      await controlApi.pluginsOpenUrl(pluginId, { url });
+      return;
+    }
+    await openExternalUrl(url);
+  };
+
   const start = async () => {
     if (missingRequired || status === "starting" || status === "polling" || status === "submitting") return;
     setStatus("starting");
@@ -355,9 +373,7 @@ function OAuthMethodCard({
       setBegun(next);
       const nextUrl = (next.verificationUrlComplete || next.verificationUrl || "").trim();
       if (next.userCode) await copyTextToClipboard(next.userCode).catch(() => undefined);
-      if (/^https?:\/\//i.test(nextUrl)) {
-        await openExternalUrl(nextUrl);
-      }
+      await openLoginUrl(nextUrl, false);
       setStatus(next.inputMode === "code" ? "code" : "polling");
     } catch (cause) {
       setStatus("error");
@@ -505,9 +521,17 @@ function OAuthMethodCard({
           </Button>
         )}
         {begun && status === "polling" && hasBrowserUrl && (
-          <Button size="small" onClick={() => void openExternalUrl(targetUrl)}>{t("打开授权网页")}</Button>
+          <Button
+            size="small"
+            onClick={() => void openLoginUrl(targetUrl, true).catch((cause) => message(errorText(cause), { duration: 5000 }))}
+          >
+            {t("打开授权网页")}
+          </Button>
         )}
       </div>
+      {begun && status === "polling" && hasBrowserUrl && skipAutoOpenBrowser && (
+        <span className={styles.hint}>{t("已设为不自动打开浏览器，可等待插件隔离窗口弹出或手动点击「打开授权网页」。")}</span>
+      )}
       {error && <span className={styles.error} role="alert">{error}</span>}
     </Card>
   );

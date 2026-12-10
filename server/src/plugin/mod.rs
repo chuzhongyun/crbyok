@@ -1,5 +1,6 @@
 //! Owns filesystem plugin discovery, sandboxed workers, and plugin providers.
 mod asset;
+mod browsers;
 mod builtin;
 mod catalog;
 mod data;
@@ -20,6 +21,7 @@ mod wire;
 mod worker;
 mod worker_pool;
 
+pub use browsers::DetectedBrowser;
 pub use descriptor::{
     parse_model_id, PluginDescriptor, PluginModelDescriptor, PluginProviderDescriptor,
     PluginResourceDescriptor, PluginResourceView, ADAPTER_ID_PREFIX,
@@ -32,7 +34,7 @@ pub use marketplace::{
 pub use oauth_session::{OAuthBeginResponse, OAuthPollResponse};
 pub use registry::{ImportResponse, PluginModelReadiness, PluginRegistry};
 pub use runtime::{PluginRuntime, PluginRuntimePhase, PluginRuntimeState, PluginRuntimeStatus};
-pub use state::ResourceConcurrencySetting;
+pub use state::{PluginSettingsPatch, ResourceConcurrencySetting};
 
 /// Windows 下阻止 Deno 子进程弹出控制台窗口(CREATE_NO_WINDOW)。
 #[cfg(windows)]

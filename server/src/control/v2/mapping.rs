@@ -625,6 +625,7 @@ pub(super) fn domain_commit_locale(value: api::CommitPromptLocale) -> CommitProm
 
 pub(super) fn pricing(value: TokenPricingSettings) -> api::TokenPricingSettings {
     api::TokenPricingSettings {
+        enabled: value.enabled,
         input_per_million: value.input_per_million,
         output_per_million: value.output_per_million,
         cache_read_per_million: value.cache_read_per_million,

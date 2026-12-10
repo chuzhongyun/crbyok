@@ -86,7 +86,7 @@ const calls: CallSummary[] = Array.from({ length: 24 }, (_, index) => {
 
 let harnessStatus: CursorHarnessStatus = {
   platform: "macos",
-  cursor_version: cursorCompatibility.sample_version,
+  cursor_version: cursorCompatibility.max_version,
   compatibility: "in_range",
   ca: "ready",
   configured_models: models.length,
@@ -100,7 +100,7 @@ let harnessStatus: CursorHarnessStatus = {
 };
 
 let runMode: RunModeSettings = { run_mode: "standard", active_run_mode: "standard", restart_required: false };
-let pricingSettings = { input_per_million: 5, output_per_million: 25, cache_read_per_million: 0.5, cache_write_per_million: 6.25 };
+let pricingSettings = { enabled: false, input_per_million: 5, output_per_million: 25, cache_read_per_million: 0.5, cache_write_per_million: 6.25 };
 let detailed = true;
 let portSettings = { proxy_port: 0, service_port: 0 };
 let externalApiSettings: ExternalApiSettings = { enabled: false, has_secret: false };
@@ -263,7 +263,12 @@ export function installDemoApi() {
       });
     }
     if (/^\/calls\/[^/]+\/trace$/.test(path)) return json(null);
-    if (path === "/harness/cursor/status" || path === "/harness/cursor/ca/initialize" || path === "/harness/cursor/restart") return json(harnessStatus);
+    if (
+      path === "/harness/cursor/status"
+      || path === "/harness/cursor/ca/initialize"
+      || path === "/harness/cursor/ca/reinstall"
+      || path === "/harness/cursor/restart"
+    ) return json(harnessStatus);
     if (path === "/harness/cursor/enabled") {
       const enabled = Boolean((body as { enabled?: unknown } | null)?.enabled);
       harnessStatus = {
@@ -291,6 +296,9 @@ export function installDemoApi() {
     }
     if (path === "/harness/cursor/ca/user-trust") return json({ supported: false, argv_path: null, authority_configured: false, nss_available: false, nss_trusted: false, nss_note: null, system_trusted: false });
     if (path === "/plugins") return json({ items: [] });
+    if (path === "/plugins/browsers") return json({ items: [] });
+    if (/^\/plugins\/[^/]+\/settings$/.test(path) && method === "PUT") return new Response(null, { status: 204 });
+    if (/^\/plugins\/[^/]+\/open-url$/.test(path) && method === "POST") return new Response(null, { status: 204 });
     if (/^\/plugins\/[^/]+$/.test(path) && method === "GET") return json({ error: "not found" }, 404);
     if (path === "/plugins/registry") return json({ items: [], errors: [] });
     if (path === "/plugins/registry/install") return json({ pluginId: "demo", name: "Demo", version: "1.0.0", kind: "native", source: "custom" });
@@ -437,8 +445,8 @@ export function installDemoApi() {
       return json(tabSettings);
     }
     if (path === "/settings/desktop") {
-      if (method === "PUT") return json({ silent_start: Boolean((body as { silent_start?: boolean })?.silent_start), show_dock_icon: true });
-      return json({ silent_start: false, show_dock_icon: true });
+      if (method === "PUT") return json({ silent_start: Boolean((body as { silent_start?: boolean })?.silent_start), dock_icon_mode: "always" });
+      return json({ silent_start: false, dock_icon_mode: "always" });
     }
     if (path === "/settings/commit") {
       return json({ model_id: "", prompt: "", prompt_locale: "zh-CN", default_prompt: "Generate a concise commit message." });

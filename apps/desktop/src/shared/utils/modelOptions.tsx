@@ -71,13 +71,15 @@ export function buildModelSelectOptions({
 
   for (const plugin of plugins) {
     const groupIcon = pluginGroupIcon(plugin.icon);
+    const pluginEnabled = plugin.enabled ?? true;
+    const customGroup = plugin.customName?.trim();
     for (const provider of plugin.providers) {
-      const group = pluginText(provider.displayName, locale) || plugin.name;
+      const group = customGroup || pluginText(provider.displayName, locale) || plugin.name;
       for (const model of provider.models) {
         if (onlyObserved) {
           if (!observedHashes.has(model.id)) continue;
         } else {
-          const active = provider.configured && model.enabled;
+          const active = pluginEnabled && provider.configured && model.enabled;
           if (!active && !includeDisabledPlugins && !observedHashes.has(model.id)) continue;
         }
         seen.add(model.id);

@@ -106,6 +106,7 @@ impl OAuthSessionStore {
     pub(crate) async fn begin(
         &self,
         entry: &PluginEntry,
+        plugin_name: String,
         resource: &ResourceDefinition,
         method_id: &str,
         values: serde_json::Value,
@@ -179,7 +180,7 @@ impl OAuthSessionStore {
                         .and_then(|value| value.path.as_deref())
                         .unwrap_or("/oauth-callback"),
                     state.clone(),
-                    entry.manifest.name.clone(),
+                    plugin_name,
                     entry.icon.clone(),
                     serde_json::to_value(&resource.display_name)?,
                 )

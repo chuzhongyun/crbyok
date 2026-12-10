@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { copyTextToClipboard } from "../../api/client";
+import { controlApi, copyTextToClipboard } from "../../api/client";
 import type { PluginDescriptor, ProviderModelInput, ProviderModelUpdateInput } from "../../api/generated";
 import {
   useCursorHarness,
@@ -10,7 +10,7 @@ import {
   useSetCursorEnabled,
 } from "../../api/harness";
 import { useCancelModelTest, useModelTest } from "../../api/models";
-import { pluginText, usePlugins } from "../../api/plugins";
+import { pluginText, usePlugins, useRefreshPlugin } from "../../api/plugins";
 import {
   useCreateProvider,
   useDeleteProvider,
@@ -59,6 +59,7 @@ export function ProvidersPage() {
   const catalog = useProviderCatalog();
   const harnessQuery = useCursorHarness();
   const { data: plugins = [] } = usePlugins();
+  const refreshPlugin = useRefreshPlugin();
   const initializeCaRequest = useInitializeCursorCa();
   const installTrustRequest = useInstallLinuxCaTrust();
   const setCursorEnabledRequest = useSetCursorEnabled();
@@ -90,6 +91,7 @@ export function ProvidersPage() {
   const [draft, setDraft] = useState<ProviderDraft | null>(null);
   const [draftDirty, setDraftDirty] = useState(false);
   const [togglingProviderId, setTogglingProviderId] = useState<string | null>(null);
+  const [togglingPluginId, setTogglingPluginId] = useState<string | null>(null);
   const [caCommand, setCaCommand] = useState<string | null>(null);
   const [waitingForCaRefresh, setWaitingForCaRefresh] = useState(false);
   const [installingUserTrust, setInstallingUserTrust] = useState(false);
@@ -163,6 +165,7 @@ export function ProvidersPage() {
     if (!needle) return plugins;
     return plugins.filter((plugin) => (
       plugin.name.toLocaleLowerCase().includes(needle)
+      || (plugin.defaultName ?? "").toLocaleLowerCase().includes(needle)
       || plugin.id.toLocaleLowerCase().includes(needle)
       || plugin.providers.some((provider) => (
         pluginText(provider.displayName, locale).toLocaleLowerCase().includes(needle)
@@ -321,6 +324,10 @@ export function ProvidersPage() {
       const isNew = view.kind === "new";
       const parsed = buildProviderInput(draft, !isNew);
       if (isNew) {
+        if (!parsed.icon && parsed.base_url) {
+          const autoIcon = await fetchFaviconBestEffort(parsed.base_url);
+          if (autoIcon) parsed.icon = autoIcon;
+        }
         const list = await createProviderRequest.mutateAsync(parsed);
         const created = list.items.find((item) => !providers.some((old) => old.id === item.id))
           ?? list.items[list.items.length - 1]
@@ -385,6 +392,19 @@ export function ProvidersPage() {
       message(errorText(cause), { duration: 5000 });
     } finally {
       setTogglingProviderId(null);
+    }
+  };
+
+  const togglePluginEnabled = async (plugin: PluginDescriptor, enabled: boolean) => {
+    if (togglingPluginId) return;
+    setTogglingPluginId(plugin.id);
+    try {
+      await controlApi.pluginsUpdateSettings(plugin.id, { enabled });
+      await refreshPlugin(plugin.id, { includeCatalog: true });
+    } catch (cause) {
+      message(errorText(cause), { duration: 5000 });
+    } finally {
+      setTogglingPluginId(null);
     }
   };
 
@@ -647,7 +667,8 @@ export function ProvidersPage() {
           <Card className={styles.providerTableCard}>
             {filteredPlugins.map((plugin) => {
               const summary = summarizePlugin(plugin);
-              const statusClass = plugin.loadError
+              const pluginEnabled = plugin.enabled ?? true;
+              const statusClass = plugin.loadError || !pluginEnabled
                 ? styles.statusDotDisabled
                 : summary.configured
                   ? styles.statusDotReady
@@ -657,7 +678,7 @@ export function ProvidersPage() {
                   key={plugin.id}
                   role="button"
                   tabIndex={0}
-                  className={styles.providerRow}
+                  className={`${styles.providerRow} ${!pluginEnabled ? styles.providerRowDisabled : ""}`}
                   onClick={() => setView({ kind: "plugin", pluginId: plugin.id })}
                   onKeyDown={(event) => {
                     if (event.key === "Enter" || event.key === " ") {
@@ -688,11 +709,27 @@ export function ProvidersPage() {
                       <span>
                         {plugin.loadError
                           ? t("加载失败")
-                          : summary.configured
-                            ? t("已就绪")
-                            : t("待配置")}
+                          : !pluginEnabled
+                            ? t("已停用")
+                            : summary.configured
+                              ? t("已就绪")
+                              : t("待配置")}
                       </span>
                     </span>
+
+                    <div
+                      className={styles.providerRowSwitch}
+                      onClick={(event) => event.stopPropagation()}
+                      onKeyDown={(event) => event.stopPropagation()}
+                    >
+                      <Switch
+                        checked={pluginEnabled}
+                        disabled={cursorBusy || togglingPluginId === plugin.id}
+                        label={t("启用供应商 {name}", { name: plugin.name })}
+                        onChange={(enabled) => void togglePluginEnabled(plugin, enabled)}
+                      />
+                    </div>
+
                     <Icon icon={chevronRightIcon} size="1.15em" className={styles.providerRowChevron} />
                   </div>
                 </div>
@@ -770,9 +807,20 @@ export function ProvidersPage() {
           )}
 
           {selectedPlugin && (
-            <Button size="small" onClick={() => navigate("/plugins")}>
-              {t("管理扩展")}
-            </Button>
+            <>
+              <div className={styles.detailEnableSwitch}>
+                <span>{(selectedPlugin.enabled ?? true) ? t("已启用") : t("已停用")}</span>
+                <Switch
+                  checked={selectedPlugin.enabled ?? true}
+                  disabled={cursorBusy || togglingPluginId === selectedPlugin.id}
+                  label={t("启用供应商 {name}", { name: selectedPlugin.name })}
+                  onChange={(enabled) => void togglePluginEnabled(selectedPlugin, enabled)}
+                />
+              </div>
+              <Button size="small" onClick={() => navigate("/plugins")}>
+                {t("管理扩展")}
+              </Button>
+            </>
           )}
         </div>
       </div>
@@ -780,6 +828,7 @@ export function ProvidersPage() {
       {view.kind === "new" && draft && (
         <>
           <ProviderIconCard
+            autoFetchKey="__new__"
             icon={draft.form.icon ?? ""}
             baseUrl={draft.form.base_url}
             name={draft.form.name}
@@ -797,6 +846,7 @@ export function ProvidersPage() {
       {selectedProvider && draft && (
         <>
           <ProviderIconCard
+            autoFetchKey={selectedProvider.id}
             icon={draft.form.icon ?? ""}
             baseUrl={draft.form.base_url}
             name={draft.form.name}
@@ -1031,6 +1081,21 @@ function parseObject(text: string, label: string): Record<string, unknown> {
     throw new Error(t("{label} 必须是 JSON 对象", { label }));
   }
   return parsed as Record<string, unknown>;
+}
+
+async function fetchFaviconBestEffort(baseUrl: string): Promise<string | null> {
+  try {
+    const url = new URL(baseUrl.trim());
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    if (!url.hostname || (url.hostname !== "localhost" && !url.hostname.includes("."))) return null;
+    const result = await Promise.race([
+      controlApi.providersFetchFavicon({ base_url: url.origin }),
+      new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2500)),
+    ]);
+    return result?.icon || null;
+  } catch {
+    return null;
+  }
 }
 
 function errorText(cause: unknown) {

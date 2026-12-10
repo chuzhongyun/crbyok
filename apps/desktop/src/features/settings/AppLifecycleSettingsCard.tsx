@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { DockIconMode } from "../../api/generated";
 import {
   currentAppVersion,
   hasDockVisibilitySetting,
@@ -6,7 +7,7 @@ import {
   readAutostart,
   readDesktopSettings,
   writeAutostart,
-  writeDockIconVisibility,
+  writeDockIconMode,
   writeSilentStart,
 } from "../../app/native/appLifecycle";
 import {
@@ -52,7 +53,7 @@ export function AppLifecycleSettingsCard() {
   const [autostart, setAutostart] = useState(false);
   const [loadingAutostart, setLoadingAutostart] = useState(native);
   const [silentStart, setSilentStart] = useState(false);
-  const [dockIconVisible, setDockIconVisible] = useState(true);
+  const [dockIconMode, setDockIconMode] = useState<DockIconMode>("always");
   const [loadingDesktopSettings, setLoadingDesktopSettings] = useState(native);
 
   useEffect(() => {
@@ -67,7 +68,7 @@ export function AppLifecycleSettingsCard() {
         .then((settings) => {
           if (disposed) return;
           setSilentStart(settings.silent_start);
-          setDockIconVisible(settings.show_dock_icon);
+          setDockIconMode(settings.dock_icon_mode);
         })
         .catch(() => {})
         .finally(() => {
@@ -104,12 +105,19 @@ export function AppLifecycleSettingsCard() {
     }
   };
 
-  const toggleDockIcon = async (visible: boolean) => {
+  const changeDockIconMode = async (mode: DockIconMode) => {
+    if (mode === dockIconMode) return;
     try {
       setLoadingDesktopSettings(true);
-      await writeDockIconVisibility(visible);
-      setDockIconVisible(visible);
-      message(visible ? t("已显示 Dock 栏图标") : t("已隐藏 Dock 栏图标"));
+      await writeDockIconMode(mode);
+      setDockIconMode(mode);
+      message(
+        mode === "always"
+          ? t("已设为始终显示 Dock 栏图标")
+          : mode === "hide_when_closed"
+            ? t("已设为关闭窗口后隐藏 Dock 栏图标")
+            : t("已设为始终隐藏 Dock 栏图标"),
+      );
     } catch (cause) {
       message(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -195,14 +203,21 @@ export function AppLifecycleSettingsCard() {
       {dockVisibilitySetting && <div className={styles.row}>
         <div>
           <strong>{t("在 Dock 栏显示")}</strong>
-          <small>{t("关闭后会隐藏 Dock 栏图标，并从 ⌘-Tab 和常规应用菜单中移除；仍可通过菜单栏图标打开应用。")}</small>
+          <small>{t("控制 macOS Dock 栏与 ⌘-Tab 中的应用图标显示方式；隐藏后仍可通过菜单栏图标打开应用。")}</small>
         </div>
-        <Switch
-          checked={dockIconVisible}
-          disabled={loadingDesktopSettings}
-          label={t("在 Dock 栏显示")}
-          onChange={(visible) => void toggleDockIcon(visible)}
-        />
+        <div className={styles.modeControl}>
+          <Select
+            value={dockIconMode}
+            disabled={loadingDesktopSettings}
+            ariaLabel={t("在 Dock 栏显示")}
+            options={[
+              { value: "always", label: t("始终显示") },
+              { value: "hide_when_closed", label: t("关闭窗口后隐藏") },
+              { value: "never", label: t("始终隐藏") },
+            ]}
+            onChange={(next) => void changeDockIconMode(next as DockIconMode)}
+          />
+        </div>
       </div>}
       <div className={styles.row}>
         <div>

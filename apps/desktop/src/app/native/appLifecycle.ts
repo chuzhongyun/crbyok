@@ -4,7 +4,7 @@ import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type DownloadEvent, type Update } from "@tauri-apps/plugin-updater";
 import { controlApi } from "../../api/client";
-import type { DesktopSettings } from "../../api/generated";
+import type { DesktopSettings, DockIconMode } from "../../api/generated";
 import { desktopPlatform } from "./platform";
 
 export function hasNativeAppLifecycle(): boolean {
@@ -35,8 +35,8 @@ export async function writeSilentStart(silentStart: boolean): Promise<void> {
   await controlApi.settingsDesktopUpdate({ silent_start: silentStart });
 }
 
-export async function writeDockIconVisibility(visible: boolean): Promise<void> {
-  await invoke("set_dock_icon_visibility", { visible });
+export async function writeDockIconMode(mode: DockIconMode): Promise<void> {
+  await invoke("set_dock_icon_mode", { mode });
 }
 
 export type UpdateProgressHandler = (downloadedBytes: number, totalBytes: number | null) => void;

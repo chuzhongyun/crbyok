@@ -67,6 +67,28 @@
   line-height: 1.55;
 }
 
+.dialogBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.command {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  border-radius: 6px;
+  border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+  background: var(--vscode-textCodeBlock-background, var(--vscode-editor-background));
+  color: var(--vscode-foreground);
+  font-family: var(--oa-code-font);
+  font-size: type.$font-size-xs;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
+}
+
 .body .error,
 .selfTest .error {
   color: var(--oa-status-danger);

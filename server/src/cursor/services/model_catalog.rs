@@ -463,6 +463,7 @@ fn unary_payload(body: &Bytes) -> Result<(bool, &[u8])> {
 fn available_model(model: &ModelConfig) -> AvailableModel {
     let contexts = context_options(model.context_window_tokens);
     let tooltip = model_tooltip(model);
+    let provider_label = model_provider_label(model);
     let variants = model_variants(&model.id, &model.display_name, &tooltip, &contexts, true);
     let legacy_slugs = variants
         .iter()
@@ -477,7 +478,7 @@ fn available_model(model: &ModelConfig) -> AvailableModel {
         supports_thinking: Some(true),
         supports_images: Some(true),
         supports_max_mode: Some(true),
-        client_display_name: Some(model.display_name.clone()),
+        client_display_name: Some(settings_display_name(&model.display_name, &provider_label)),
         server_model_name: Some(model.id.clone()),
         supports_non_max_mode: Some(true),
         tooltip_data_for_max_mode: Some(tooltip),
@@ -496,11 +497,42 @@ fn available_model(model: &ModelConfig) -> AvailableModel {
             display_name: "Cursor".into(),
         }),
         model_picker_badges: vec![ModelPickerBadge {
-            label: model_provider_label(model),
+            label: provider_label,
             variant: 1,
             dismiss_on_selection: false,
         }],
     }
+}
+
+/// 设置 → 可用模型列表展示名：复用 `ModelPicker` 蓝色渠道徽章的视觉样式，
+/// 在经典 IDE 与 Beta Agents Window（Molten）的 Markdown/HTML 名称渲染器中统一呈现渠道来源。
+/// 模型选择器本身读取 `variants[].display_name` + `model_picker_badges`，输入框读取
+/// `inputbox_short_model_name`，均不受此字段影响，不会重复显示徽章。
+fn settings_display_name(display_name: &str, provider_label: &str) -> String {
+    let badge = provider_label.trim();
+    if badge.is_empty() {
+        return display_name.to_owned();
+    }
+    let name = escape_html(display_name);
+    let badge = escape_html(badge);
+    format!(
+        "{name} <span style=\"display: inline-flex; align-items: center; vertical-align: middle; margin-left: 6px; padding: 1px var(--cursor-spacing-0-75, 4px); border-radius: var(--cursor-radius-xs, 4px); font-size: 10px; line-height: 11px; font-weight: var(--cursor-font-weight-medium, 500); letter-spacing: 0.12px; text-transform: uppercase; background-color: var(--cursor-bg-accent-secondary, color-mix(in srgb, var(--cursor-accent, #3b82f6) 24%, transparent)); color: var(--cursor-text-accent-primary, var(--cursor-accent, #2563eb));\">{badge}</span>"
+    )
+}
+
+fn escape_html(value: &str) -> String {
+    let mut escaped = String::with_capacity(value.len());
+    for ch in value.chars() {
+        match ch {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '"' => escaped.push_str("&quot;"),
+            '\'' => escaped.push_str("&#39;"),
+            other => escaped.push(other),
+        }
+    }
+    escaped
 }
 
 /// 供应商 / 分组展示名：优先使用用户自定义的 `group_name`，留空时回退到 `base_url` 主机名。
@@ -709,8 +741,15 @@ fn model_tooltip(model: &ModelConfig) -> TooltipData {
 }
 
 fn available_plugin_model(model: &PluginModelDescriptor) -> AvailableModel {
+    let description = model
+        .description
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| model.plugin_name.clone());
     let tooltip = TooltipData {
-        markdown_content: model.description.clone(),
+        markdown_content: Some(description),
     };
     // Effort 与上下文档位由宿主统一提供,与内置模型一致;插件不再声明这两项。
     let contexts = context_options(None);
@@ -728,7 +767,10 @@ fn available_plugin_model(model: &PluginModelDescriptor) -> AvailableModel {
         supports_thinking: Some(true),
         supports_images: Some(model.images),
         supports_max_mode: Some(false),
-        client_display_name: Some(model.display_name.clone()),
+        client_display_name: Some(settings_display_name(
+            &model.display_name,
+            &model.plugin_name,
+        )),
         server_model_name: Some(model.id.clone()),
         supports_non_max_mode: Some(true),
         tooltip_data_for_max_mode: Some(tooltip.clone()),
@@ -1015,6 +1057,16 @@ mod tests {
             Some("Custom note")
         );
         assert_eq!(available.model_picker_badges[0].label, "DeepSeek");
+        assert!(available
+            .client_display_name
+            .as_deref()
+            .is_some_and(
+                |name| name.starts_with("Local Model <span ") && name.contains(">DeepSeek</span>")
+            ));
+        assert_eq!(
+            available.inputbox_short_model_name.as_deref(),
+            Some("Local Model")
+        );
 
         let mut group_fallback = model();
         group_fallback.group_name = Some("DeepSeek".into());
@@ -1054,5 +1106,61 @@ mod tests {
             Some("provider.example")
         );
         assert_eq!(available.model_picker_badges[0].label, "provider.example");
+    }
+
+    #[test]
+    fn available_plugin_model_uses_plugin_name_for_badge_and_tooltip_fallback() {
+        let mut descriptor = PluginModelDescriptor {
+            id: "plugin:community.demo/provider/model".into(),
+            plugin_id: "community.demo".into(),
+            plugin_name: "百度搭子".into(),
+            provider_id: "provider".into(),
+            model_id: "model".into(),
+            display_name: "Demo Model".into(),
+            description: None,
+            icon: String::new(),
+            provider_type: "openai".into(),
+            max_output_tokens: None,
+            images: false,
+            enabled: true,
+        };
+        let available = available_plugin_model(&descriptor);
+        assert_eq!(available.model_picker_badges[0].label, "百度搭子");
+        assert!(available
+            .client_display_name
+            .as_deref()
+            .is_some_and(
+                |name| name.starts_with("Demo Model <span ") && name.contains(">百度搭子</span>")
+            ));
+        assert_eq!(
+            available.inputbox_short_model_name.as_deref(),
+            Some("Demo Model")
+        );
+        assert_eq!(
+            available
+                .tooltip_data
+                .as_ref()
+                .and_then(|tooltip| tooltip.markdown_content.as_deref()),
+            Some("百度搭子")
+        );
+
+        descriptor.description = Some("Custom plugin description".into());
+        let with_description = available_plugin_model(&descriptor);
+        assert_eq!(with_description.model_picker_badges[0].label, "百度搭子");
+        assert_eq!(
+            with_description
+                .tooltip_data
+                .as_ref()
+                .and_then(|tooltip| tooltip.markdown_content.as_deref()),
+            Some("Custom plugin description")
+        );
+    }
+
+    #[test]
+    fn settings_display_name_escapes_html_and_omits_empty_badge() {
+        assert_eq!(settings_display_name("Plain Model", "   "), "Plain Model");
+        let rendered = settings_display_name("A < B", "X & \"Y\"");
+        assert!(rendered.starts_with("A &lt; B <span "));
+        assert!(rendered.contains(">X &amp; &quot;Y&quot;</span>"));
     }
 }

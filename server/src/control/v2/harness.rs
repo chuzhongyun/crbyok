@@ -41,6 +41,19 @@ pub(super) async fn initialize_ca(
     )))
 }
 
+pub(super) async fn reinstall_ca(
+    State(service): State<ControlService>,
+    ApiJson(input): ApiJson<api::ReinstallCursorCaRequest>,
+) -> ApiResult<Json<api::CursorHarnessStatus>> {
+    Ok(Json(mapping::harness_status(
+        service
+            .cursor_harness()
+            .reinstall_ca(input.regenerate)
+            .await?,
+        service.public_tab_outage_count(),
+    )))
+}
+
 pub(super) async fn set_enabled(
     State(service): State<ControlService>,
     ApiJson(input): ApiJson<api::SetCursorEnabledRequest>,

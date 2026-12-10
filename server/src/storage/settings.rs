@@ -80,6 +80,8 @@ pub struct ExternalApiStatus {
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 pub struct TokenPricingSettings {
+    #[serde(default)]
+    pub enabled: bool,
     pub input_per_million: f64,
     pub output_per_million: f64,
     pub cache_read_per_million: f64,
@@ -89,6 +91,7 @@ pub struct TokenPricingSettings {
 impl Default for TokenPricingSettings {
     fn default() -> Self {
         Self {
+            enabled: false,
             input_per_million: 5.0,
             output_per_million: 25.0,
             cache_read_per_million: 0.5,
@@ -179,21 +182,21 @@ impl Default for PluginRegistrySettings {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DockIconMode {
+    #[default]
+    Always,
+    HideWhenClosed,
+    Never,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 pub struct DesktopSettings {
     #[serde(default)]
     pub silent_start: bool,
-    #[serde(default = "default_true")]
-    pub show_dock_icon: bool,
-}
-
-impl Default for DesktopSettings {
-    fn default() -> Self {
-        Self {
-            silent_start: false,
-            show_dock_icon: true,
-        }
-    }
+    #[serde(default)]
+    pub dock_icon_mode: DockIconMode,
 }
 
 fn default_true() -> bool {
@@ -945,8 +948,11 @@ impl Store {
             .await
     }
 
-    pub async fn set_show_dock_icon(&self, show_dock_icon: bool) -> Result<DesktopSettings> {
-        self.update_desktop_settings(|settings| settings.show_dock_icon = show_dock_icon)
+    pub async fn set_dock_icon_mode(
+        &self,
+        dock_icon_mode: DockIconMode,
+    ) -> Result<DesktopSettings> {
+        self.update_desktop_settings(|settings| settings.dock_icon_mode = dock_icon_mode)
             .await
     }
 
@@ -1070,7 +1076,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::{
-        read_proxy_settings, CommitPromptLocale, CommitSettings, DesktopSettings,
+        read_proxy_settings, CommitPromptLocale, CommitSettings, DesktopSettings, DockIconMode,
         ExternalApiSettingsInput, ExternalApiStatus, PluginRegistrySettings,
         PluginUpdateCheckInterval, ProxyMode, ProxySettingsInput, ProxySettingsSecret, Store,
         TokenPricingSettings, DEFAULT_COMMIT_PROMPT_EN_US, DEFAULT_COMMIT_PROMPT_ZH_CN,
@@ -1218,7 +1224,7 @@ mod tests {
             store.desktop_settings().await.unwrap(),
             DesktopSettings {
                 silent_start: true,
-                show_dock_icon: true,
+                dock_icon_mode: DockIconMode::Always,
             }
         );
     }
@@ -1229,19 +1235,22 @@ mod tests {
         let url = format!("sqlite://{}", directory.path().join("test.db").display());
         let store = Store::connect(&url).await.unwrap();
 
-        store.set_show_dock_icon(false).await.unwrap();
+        store
+            .set_dock_icon_mode(DockIconMode::HideWhenClosed)
+            .await
+            .unwrap();
         assert_eq!(
             store.set_silent_start(true).await.unwrap(),
             DesktopSettings {
                 silent_start: true,
-                show_dock_icon: false,
+                dock_icon_mode: DockIconMode::HideWhenClosed,
             }
         );
         assert_eq!(
-            store.set_show_dock_icon(true).await.unwrap(),
+            store.set_dock_icon_mode(DockIconMode::Never).await.unwrap(),
             DesktopSettings {
                 silent_start: true,
-                show_dock_icon: true,
+                dock_icon_mode: DockIconMode::Never,
             }
         );
     }
@@ -1263,7 +1272,7 @@ mod tests {
             },
             async move {
                 for _ in 0..20 {
-                    dock_store.set_show_dock_icon(false).await?;
+                    dock_store.set_dock_icon_mode(DockIconMode::Never).await?;
                 }
                 Ok::<_, crate::Error>(())
             }
@@ -1275,7 +1284,7 @@ mod tests {
             store.desktop_settings().await.unwrap(),
             DesktopSettings {
                 silent_start: true,
-                show_dock_icon: false,
+                dock_icon_mode: DockIconMode::Never,
             }
         );
     }
@@ -1286,12 +1295,12 @@ mod tests {
         let url = format!("sqlite://{}", directory.path().join("test.db").display());
         let store = Store::connect(&url).await.unwrap();
 
-        assert_eq!(
-            store.pricing_settings().await.unwrap(),
-            TokenPricingSettings::default()
-        );
+        let initial = store.pricing_settings().await.unwrap();
+        assert_eq!(initial, TokenPricingSettings::default());
+        assert!(!initial.enabled);
 
         let custom = TokenPricingSettings {
+            enabled: true,
             input_per_million: 3.0,
             output_per_million: 15.0,
             cache_read_per_million: 0.3,

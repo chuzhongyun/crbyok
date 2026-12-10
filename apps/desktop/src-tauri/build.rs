@@ -1,6 +1,6 @@
 fn main() {
     let manifest = tauri_build::AppManifest::new().commands(&[
-        "set_dock_icon_visibility",
+        "set_dock_icon_mode",
         "backend_status",
         "retry_backend",
         "check_portable_update",

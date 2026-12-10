@@ -21,7 +21,10 @@ use tauri::{
 };
 use tauri_plugin_opener::OpenerExt;
 
-use crbyok_server::{storage::Store, App, Config};
+use crbyok_server::{
+    storage::{DockIconMode, Store},
+    App, Config,
+};
 
 use crate::backend::BackendTracker;
 use crate::startup::{self, StartupDiagnostics};
@@ -41,7 +44,26 @@ pub(crate) struct DesktopRuntime {
     /// reopen a window the user closed while it was still loading.
     window_opened: AtomicBool,
     #[cfg(target_os = "macos")]
+    dock_icon_mode: Mutex<DockIconMode>,
+    #[cfg(target_os = "macos")]
     dock_policy_updates: tokio::sync::Mutex<()>,
+}
+
+#[cfg(target_os = "macos")]
+impl DesktopRuntime {
+    fn dock_icon_mode(&self) -> DockIconMode {
+        *self
+            .dock_icon_mode
+            .lock()
+            .expect("dock_icon_mode lock poisoned")
+    }
+
+    fn set_cached_dock_icon_mode(&self, mode: DockIconMode) {
+        *self
+            .dock_icon_mode
+            .lock()
+            .expect("dock_icon_mode lock poisoned") = mode;
+    }
 }
 
 /// Backend-owned handles that only exist once startup has produced them.
@@ -63,7 +85,7 @@ const MAIN_WINDOW_PERMISSIONS: &[&str] = &[
     "core:window:allow-toggle-maximize",
     "core:window:allow-is-maximized",
     "core:window:allow-close",
-    "allow-set-dock-icon-visibility",
+    "allow-set-dock-icon-mode",
     "allow-check-portable-update",
     "allow-install-portable-update",
     "allow-backend-status",
@@ -146,17 +168,27 @@ enum DockActivationPolicy {
     Accessory,
 }
 
-fn dock_activation_policy(show_dock_icon: bool) -> DockActivationPolicy {
-    if show_dock_icon {
-        DockActivationPolicy::Regular
-    } else {
-        DockActivationPolicy::Accessory
+fn dock_activation_policy(mode: DockIconMode, has_open_window: bool) -> DockActivationPolicy {
+    match mode {
+        DockIconMode::Always => DockActivationPolicy::Regular,
+        DockIconMode::HideWhenClosed => {
+            if has_open_window {
+                DockActivationPolicy::Regular
+            } else {
+                DockActivationPolicy::Accessory
+            }
+        }
+        DockIconMode::Never => DockActivationPolicy::Accessory,
     }
 }
 
 #[cfg(target_os = "macos")]
-fn apply_dock_activation_policy(app: &AppHandle, show_dock_icon: bool) -> tauri::Result<()> {
-    let policy = match dock_activation_policy(show_dock_icon) {
+fn apply_dock_activation_policy(
+    app: &AppHandle,
+    mode: DockIconMode,
+    has_open_window: bool,
+) -> tauri::Result<()> {
+    let policy = match dock_activation_policy(mode, has_open_window) {
         DockActivationPolicy::Regular => ActivationPolicy::Regular,
         DockActivationPolicy::Accessory => ActivationPolicy::Accessory,
     };
@@ -166,12 +198,17 @@ fn apply_dock_activation_policy(app: &AppHandle, show_dock_icon: bool) -> tauri:
 #[cfg(target_os = "macos")]
 async fn apply_dock_activation_policy_confirmed(
     app: &AppHandle,
-    show_dock_icon: bool,
+    mode: DockIconMode,
+    has_open_window: bool,
 ) -> std::result::Result<(), String> {
     let (sender, receiver) = tokio::sync::oneshot::channel();
     let callback_app = app.clone();
     app.run_on_main_thread(move || {
-        let _ = sender.send(apply_dock_activation_policy(&callback_app, show_dock_icon));
+        let _ = sender.send(apply_dock_activation_policy(
+            &callback_app,
+            mode,
+            has_open_window,
+        ));
     })
     .map_err(|error| format!("failed to dispatch the Dock icon setting: {error}"))?;
     receiver
@@ -181,10 +218,7 @@ async fn apply_dock_activation_policy_confirmed(
 }
 
 #[tauri::command]
-async fn set_dock_icon_visibility(
-    app: AppHandle,
-    visible: bool,
-) -> std::result::Result<(), String> {
+async fn set_dock_icon_mode(app: AppHandle, mode: DockIconMode) -> std::result::Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         let runtime = app.state::<DesktopRuntime>();
@@ -200,15 +234,20 @@ async fn set_dock_icon_visibility(
             .desktop_settings()
             .await
             .map_err(|error| format!("failed to read the Dock icon setting: {error}"))?
-            .show_dock_icon;
+            .dock_icon_mode;
 
         store
-            .set_show_dock_icon(visible)
+            .set_dock_icon_mode(mode)
             .await
             .map_err(|error| format!("failed to save the Dock icon setting: {error}"))?;
+        runtime.set_cached_dock_icon_mode(mode);
 
-        if let Err(policy_error) = apply_dock_activation_policy_confirmed(&app, visible).await {
-            let rollback = store.set_show_dock_icon(previous).await;
+        let has_open_window = app.get_webview_window(MAIN_WINDOW_LABEL).is_some();
+        if let Err(policy_error) =
+            apply_dock_activation_policy_confirmed(&app, mode, has_open_window).await
+        {
+            runtime.set_cached_dock_icon_mode(previous);
+            let rollback = store.set_dock_icon_mode(previous).await;
             return Err(match rollback {
                 Ok(_) => policy_error,
                 Err(rollback_error) => format!(
@@ -221,7 +260,7 @@ async fn set_dock_icon_visibility(
 
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (app, visible);
+        let _ = (app, mode);
         Err("Dock icon visibility is only supported on macOS".into())
     }
 }
@@ -229,6 +268,15 @@ async fn set_dock_icon_visibility(
 /// 按需打开主窗口:webview 仅在需要界面时创建,关闭窗口即销毁释放内存。
 pub(crate) fn open_main_window(app: &AppHandle) -> tauri::Result<()> {
     let runtime = app.state::<DesktopRuntime>();
+    #[cfg(target_os = "macos")]
+    {
+        let mode = runtime.dock_icon_mode();
+        if dock_activation_policy(mode, true) == DockActivationPolicy::Regular {
+            if let Err(error) = apply_dock_activation_policy(app, mode, true) {
+                tracing::warn!(%error, "failed to show Dock icon when opening main window");
+            }
+        }
+    }
     if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
         window.unminimize()?;
         window.show()?;
@@ -299,14 +347,25 @@ async fn run_backend(app: AppHandle) {
     let control_token = server.mint_control_session();
     let store = server.store();
 
+    let desktop_settings = store.desktop_settings().await.unwrap_or_default();
+    let started_by_autostart = std::env::args_os().any(|arg| arg == AUTOSTART_ARG);
+    let already_opened = app
+        .state::<DesktopRuntime>()
+        .window_opened
+        .load(Ordering::Relaxed);
+    let should_open_window =
+        !already_opened && !(started_by_autostart && desktop_settings.silent_start);
+
     #[cfg(target_os = "macos")]
     {
-        let show_dock_icon = store
-            .desktop_settings()
-            .await
-            .unwrap_or_default()
-            .show_dock_icon;
-        if let Err(error) = apply_dock_activation_policy_confirmed(&app, show_dock_icon).await {
+        let dock_icon_mode = desktop_settings.dock_icon_mode;
+        app.state::<DesktopRuntime>()
+            .set_cached_dock_icon_mode(dock_icon_mode);
+        let has_open_window =
+            app.get_webview_window(MAIN_WINDOW_LABEL).is_some() || should_open_window;
+        if let Err(error) =
+            apply_dock_activation_policy_confirmed(&app, dock_icon_mode, has_open_window).await
+        {
             tracing::warn!(%error, "failed to restore the Dock icon preference");
         }
     }
@@ -355,13 +414,7 @@ async fn run_backend(app: AppHandle) {
     {
         return;
     }
-    let started_by_autostart = std::env::args_os().any(|arg| arg == AUTOSTART_ARG);
-    let silent = store
-        .desktop_settings()
-        .await
-        .unwrap_or_default()
-        .silent_start;
-    if started_by_autostart && silent {
+    if started_by_autostart && desktop_settings.silent_start {
         tracing::info!("silent autostart enabled; starting without the main window");
         return;
     }
@@ -461,7 +514,7 @@ pub fn run() -> ExitCode {
 
     let app = tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
-            set_dock_icon_visibility,
+            set_dock_icon_mode,
             crate::backend::backend_status,
             retry_backend,
             refresh_control_session,
@@ -494,6 +547,8 @@ pub fn run() -> ExitCode {
                 }),
                 exiting: AtomicBool::new(false),
                 window_opened: AtomicBool::new(false),
+                #[cfg(target_os = "macos")]
+                dock_icon_mode: Mutex::new(DockIconMode::default()),
                 #[cfg(target_os = "macos")]
                 dock_policy_updates: tokio::sync::Mutex::new(()),
             });
@@ -549,6 +604,22 @@ pub fn run() -> ExitCode {
             }
         },
         #[cfg(target_os = "macos")]
+        RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::Destroyed,
+            ..
+        } if label == MAIN_WINDOW_LABEL => {
+            let runtime = app.state::<DesktopRuntime>();
+            if !runtime.exiting.load(Ordering::Acquire) {
+                let mode = runtime.dock_icon_mode();
+                if dock_activation_policy(mode, false) == DockActivationPolicy::Accessory {
+                    if let Err(error) = apply_dock_activation_policy(app, mode, false) {
+                        tracing::warn!(%error, "failed to hide Dock icon after closing main window");
+                    }
+                }
+            }
+        }
+        #[cfg(target_os = "macos")]
         RunEvent::Reopen {
             has_visible_windows: false,
             ..
@@ -565,6 +636,8 @@ pub fn run() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    use crbyok_server::storage::DockIconMode;
+
     use super::{dock_activation_policy, DockActivationPolicy, MAIN_WINDOW_PERMISSIONS};
 
     #[test]
@@ -577,10 +650,29 @@ mod tests {
     }
 
     #[test]
-    fn dock_visibility_maps_to_stable_activation_policies() {
-        assert_eq!(dock_activation_policy(true), DockActivationPolicy::Regular);
+    fn dock_mode_maps_to_stable_activation_policies() {
         assert_eq!(
-            dock_activation_policy(false),
+            dock_activation_policy(DockIconMode::Always, true),
+            DockActivationPolicy::Regular
+        );
+        assert_eq!(
+            dock_activation_policy(DockIconMode::Always, false),
+            DockActivationPolicy::Regular
+        );
+        assert_eq!(
+            dock_activation_policy(DockIconMode::HideWhenClosed, true),
+            DockActivationPolicy::Regular
+        );
+        assert_eq!(
+            dock_activation_policy(DockIconMode::HideWhenClosed, false),
+            DockActivationPolicy::Accessory
+        );
+        assert_eq!(
+            dock_activation_policy(DockIconMode::Never, true),
+            DockActivationPolicy::Accessory
+        );
+        assert_eq!(
+            dock_activation_policy(DockIconMode::Never, false),
             DockActivationPolicy::Accessory
         );
     }

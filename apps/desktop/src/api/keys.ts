@@ -46,6 +46,7 @@ export const apiKeys = {
   plugins: (instanceId: string) => [...topicKey(instanceId, "plugins"), "catalog"] as const,
   plugin: (instanceId: string, pluginId: string) =>
     [...topicKey(instanceId, "plugins"), "detail", pluginId] as const,
+  pluginBrowsers: (instanceId: string) => [...topicKey(instanceId, "plugins"), "browsers"] as const,
   pluginRuntime: (instanceId: string) => [...topicKey(instanceId, "plugins"), "runtime"] as const,
   pluginRegistry: (instanceId: string) => [...topicKey(instanceId, "plugins"), "registry"] as const,
   pluginInstallStatus: (instanceId: string) => [...topicKey(instanceId, "plugins"), "install-status"] as const,

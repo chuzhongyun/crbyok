@@ -94,6 +94,10 @@ pub(super) enum Command {
     InitializeCa {
         reply: Reply<CursorHarnessStatus>,
     },
+    ReinstallCa {
+        regenerate: bool,
+        reply: Reply<CursorHarnessStatus>,
+    },
     SetTabSettings {
         settings: TabSettings,
         reply: Reply<TabSettings>,
@@ -267,6 +271,11 @@ impl IntegrationHandle {
         self.send(|reply| Command::InitializeCa { reply }).await
     }
 
+    pub(super) async fn reinstall_ca(&self, regenerate: bool) -> Result<CursorHarnessStatus> {
+        self.send(move |reply| Command::ReinstallCa { regenerate, reply })
+            .await
+    }
+
     pub(super) async fn set_tab_settings(&self, settings: TabSettings) -> Result<TabSettings> {
         self.send(move |reply| Command::SetTabSettings { settings, reply })
             .await
@@ -360,6 +369,10 @@ impl Actor {
             }
             Command::InitializeCa { reply } => {
                 respond(reply, self.initialize_ca().await);
+                false
+            }
+            Command::ReinstallCa { regenerate, reply } => {
+                respond(reply, self.reinstall_ca(regenerate).await);
                 false
             }
             Command::SetTabSettings { settings, reply } => {
@@ -478,6 +491,24 @@ impl Actor {
         let ca = self.context.ca.clone();
         blocking("CA initialization", move || ca.initialize_local()).await?;
         snapshot(&self.context).await
+    }
+
+    async fn reinstall_ca(&mut self, regenerate: bool) -> Result<CursorHarnessStatus> {
+        let ca = self.context.ca.clone();
+        let regenerated = blocking("CA reinstall", move || ca.reinstall_local(regenerate)).await?;
+        let state = self.ca_state().await?;
+        if regenerated && self.proxy.running() {
+            // Reload the running MITM proxy so it serves certificates signed by the new CA.
+            self.stop_proxy().await?;
+            if matches!(state, CaState::Ready) {
+                self.enable().await?;
+            }
+        } else if matches!(state, CaState::Ready) {
+            self.resume_enabled().await?;
+        }
+        let mut status = snapshot(&self.context).await?;
+        status.cursor_running = Some(process::is_cursor_running().await);
+        Ok(status)
     }
 
     async fn install_linux_ca(&mut self) -> Result<CursorHarnessStatus> {
@@ -671,7 +702,9 @@ pub(super) async fn snapshot(context: &Context) -> Result<CursorHarnessStatus> {
                         continue;
                     }
                     configured += provider.models.len();
-                    enabled += provider.models.iter().filter(|model| model.enabled).count();
+                    if plugin.enabled {
+                        enabled += provider.models.iter().filter(|model| model.enabled).count();
+                    }
                 }
             }
             (configured, enabled)

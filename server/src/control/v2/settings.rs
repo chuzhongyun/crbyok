@@ -293,13 +293,21 @@ pub(super) async fn update_plugin_registries(
     }))
 }
 
+fn api_dock_icon_mode(mode: crate::storage::DockIconMode) -> api::DockIconMode {
+    match mode {
+        crate::storage::DockIconMode::Always => api::DockIconMode::Always,
+        crate::storage::DockIconMode::HideWhenClosed => api::DockIconMode::HideWhenClosed,
+        crate::storage::DockIconMode::Never => api::DockIconMode::Never,
+    }
+}
+
 pub(super) async fn get_desktop(
     State(service): State<ControlService>,
 ) -> ApiResult<Json<api::DesktopSettings>> {
     let desktop = service.desktop_settings().await?;
     Ok(Json(api::DesktopSettings {
         silent_start: desktop.silent_start,
-        show_dock_icon: desktop.show_dock_icon,
+        dock_icon_mode: api_dock_icon_mode(desktop.dock_icon_mode),
     }))
 }
 
@@ -310,7 +318,7 @@ pub(super) async fn update_desktop(
     let saved = service.set_silent_start(body.silent_start).await?;
     Ok(Json(api::DesktopSettings {
         silent_start: saved.silent_start,
-        show_dock_icon: saved.show_dock_icon,
+        dock_icon_mode: api_dock_icon_mode(saved.dock_icon_mode),
     }))
 }
 
@@ -360,6 +368,7 @@ pub(super) async fn update_pricing(
 ) -> ApiResult<Json<api::TokenPricingSettings>> {
     let saved = service
         .set_pricing_settings(crate::storage::TokenPricingSettings {
+            enabled: body.enabled,
             input_per_million: body.input_per_million,
             output_per_million: body.output_per_million,
             cache_read_per_million: body.cache_read_per_million,

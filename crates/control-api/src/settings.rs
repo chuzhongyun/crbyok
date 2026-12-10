@@ -195,10 +195,19 @@ pub struct TabSettings {
     pub address: String,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DockIconMode {
+    #[default]
+    Always,
+    HideWhenClosed,
+    Never,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct DesktopSettings {
     pub silent_start: bool,
-    pub show_dock_icon: bool,
+    pub dock_icon_mode: DockIconMode,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -231,6 +240,7 @@ pub struct CommitSettingsView {
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct TokenPricingSettings {
+    pub enabled: bool,
     pub input_per_million: f64,
     pub output_per_million: f64,
     pub cache_read_per_million: f64,

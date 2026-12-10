@@ -144,6 +144,39 @@ impl CaManager {
         Ok(())
     }
 
+    /// Reinstalls CA trust across all platforms.
+    ///
+    /// Repairs missing or invalid CA files automatically; when `regenerate` is
+    /// true, always generates a fresh CA keypair and certificate before
+    /// reinstalling trust. Returns `true` when new CA files were generated.
+    pub fn reinstall_local(&self, regenerate: bool) -> Result<bool> {
+        let need_generate = {
+            let _operation = lock_operation(&self.dir.join("initialize.lock"))?;
+            let current_state = self.state()?;
+            let need_generate =
+                regenerate || matches!(current_state, CaState::Missing | CaState::Invalid);
+            if need_generate {
+                #[cfg(target_os = "linux")]
+                if let Ok(trust) = linux::LinuxTrust::managed(&self.dir) {
+                    let _ = trust.remove(&self.certificate_path());
+                }
+                self.generate()?;
+            }
+            need_generate
+        };
+        #[cfg(all(not(test), target_os = "linux"))]
+        {
+            linux::LinuxTrust::managed(&self.dir)?.install(&self.certificate_path(), true)?;
+        }
+        #[cfg(all(not(test), any(target_os = "macos", target_os = "windows")))]
+        if std::env::var_os("CRBYOK_SKIP_SYSTEM_CA_PROMPT").is_none() {
+            if let Err(error) = install_system_trust(&self.certificate_path()) {
+                tracing::warn!(%error, "native system CA trust prompt did not complete");
+            }
+        }
+        Ok(need_generate)
+    }
+
     pub fn linux_user_trust_status(&self) -> Result<LinuxCaTrustStatus> {
         #[cfg(target_os = "linux")]
         return linux::LinuxTrust::managed(&self.dir)?.status(&self.certificate_path());
@@ -475,5 +508,40 @@ mod tests {
         assert_eq!(fs::read_to_string(foreign).unwrap(), "user data");
         assert!(fs::symlink_metadata(path).unwrap().file_type().is_symlink());
         assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn reinstall_local_repairs_invalid_keeps_valid_and_rotates_on_regenerate() {
+        let directory = tempfile::tempdir().unwrap();
+        let manager = CaManager::at(directory.path().join("ca"));
+
+        // 1. Missing CA -> auto-generates even when regenerate is false.
+        assert!(matches!(manager.state().unwrap(), CaState::Missing));
+        assert!(manager.reinstall_local(false).unwrap());
+        let first_cert = fs::read_to_string(manager.certificate_path()).unwrap();
+        let first_key = fs::read_to_string(manager.key_path()).unwrap();
+        assert!(manager.load().is_ok());
+
+        // 2. Existing valid CA with regenerate=false -> keeps certificate intact.
+        assert!(!manager.reinstall_local(false).unwrap());
+        assert_eq!(
+            fs::read_to_string(manager.certificate_path()).unwrap(),
+            first_cert
+        );
+        assert_eq!(fs::read_to_string(manager.key_path()).unwrap(), first_key);
+
+        // 3. Existing valid CA with regenerate=true -> replaces keypair and certificate.
+        assert!(manager.reinstall_local(true).unwrap());
+        let rotated_cert = fs::read_to_string(manager.certificate_path()).unwrap();
+        let rotated_key = fs::read_to_string(manager.key_path()).unwrap();
+        assert_ne!(rotated_cert, first_cert);
+        assert_ne!(rotated_key, first_key);
+        assert!(manager.load().is_ok());
+
+        // 4. Corrupted CA files with regenerate=false -> repairs automatically.
+        fs::write(manager.certificate_path(), "not-a-valid-pem").unwrap();
+        assert!(matches!(manager.state().unwrap(), CaState::Invalid));
+        assert!(manager.reinstall_local(false).unwrap());
+        assert!(manager.load().is_ok());
     }
 }

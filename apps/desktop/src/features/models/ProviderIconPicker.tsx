@@ -1,6 +1,7 @@
 import { autoUpdate, computePosition, flip, offset, shift, size } from "@floating-ui/dom";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { controlApi } from "../../api/client";
 import { useFetchProviderFavicon } from "../../api/providers";
 import {
   BRAND_ICONS,
@@ -17,12 +18,28 @@ import styles from "./ProviderIconPicker.module.scss";
 
 type PickerTab = "emoji" | "icon" | "brand" | "custom";
 
+function parseFaviconOrigin(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    const host = parsed.hostname.trim();
+    if (!host || (host !== "localhost" && !host.includes("."))) return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
 export function ProviderIconCard({
+  autoFetchKey,
   icon,
   baseUrl,
   name,
   onChange,
 }: {
+  autoFetchKey?: string;
   icon: string;
   baseUrl: string;
   name: string;
@@ -34,12 +51,53 @@ export function ProviderIconCard({
   const popoverId = useId();
   const message = useMessage();
   const fetchFavicon = useFetchProviderFavicon();
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  const lastProviderKeyRef = useRef<string | undefined>(undefined);
+  const initialOriginRef = useRef<string | null>(null);
+  const lastAutoIconRef = useRef<string | null>(null);
+  const attemptedOriginRef = useRef<string | null>(null);
+  const userClearedOriginRef = useRef<string | null>(null);
 
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<PickerTab>("brand");
   const [query, setQuery] = useState("");
   const [dragging, setDragging] = useState(false);
   const [position, setPosition] = useState({ left: 0, top: 0, maxHeight: 380 });
+
+  useEffect(() => {
+    const origin = parseFaviconOrigin(baseUrl);
+    if (lastProviderKeyRef.current !== autoFetchKey) {
+      lastProviderKeyRef.current = autoFetchKey;
+      initialOriginRef.current = autoFetchKey === "__new__" ? null : origin;
+      lastAutoIconRef.current = null;
+      attemptedOriginRef.current = null;
+      userClearedOriginRef.current = null;
+    }
+    if (!autoFetchKey || !origin) return;
+    if (autoFetchKey !== "__new__" && origin === initialOriginRef.current) return;
+    if (origin === attemptedOriginRef.current || origin === userClearedOriginRef.current) return;
+    const isAutoManaged = !icon.trim() || (lastAutoIconRef.current !== null && icon === lastAutoIconRef.current);
+    if (!isAutoManaged) return;
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      attemptedOriginRef.current = origin;
+      void controlApi
+        .providersFetchFavicon({ base_url: origin })
+        .then((response) => {
+          if (cancelled || !response.icon) return;
+          lastAutoIconRef.current = response.icon;
+          onChangeRef.current(response.icon);
+        })
+        .catch(() => {});
+    }, 600);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [autoFetchKey, baseUrl, icon]);
 
   useLayoutEffect(() => {
     if (!open || !triggerRef.current || !popoverRef.current) return;
@@ -120,11 +178,15 @@ export function ProviderIconCard({
   );
 
   const selectAndClose = (value: string) => {
+    lastAutoIconRef.current = null;
+    userClearedOriginRef.current = value ? null : parseFaviconOrigin(baseUrl);
     onChange(value);
     close();
   };
 
   const pickRandom = () => {
+    lastAutoIconRef.current = null;
+    userClearedOriginRef.current = null;
     if (tab === "emoji" && filteredEmojis.length > 0) {
       const chosen = filteredEmojis[Math.floor(Math.random() * filteredEmojis.length)];
       onChange(`emoji:${chosen.emoji}`);
@@ -144,6 +206,8 @@ export function ProviderIconCard({
   const handleImageFile = async (file: File) => {
     try {
       const dataUrl = await encodeIconFile(file);
+      lastAutoIconRef.current = null;
+      userClearedOriginRef.current = null;
       onChange(dataUrl);
       close();
     } catch (cause) {
@@ -159,6 +223,8 @@ export function ProviderIconCard({
     }
     try {
       const response = await fetchFavicon.mutateAsync(trimmed);
+      lastAutoIconRef.current = null;
+      userClearedOriginRef.current = null;
       onChange(response.icon);
       message(t("已获取网站图标"));
       close();
@@ -175,7 +241,7 @@ export function ProviderIconCard({
         <div className={styles.iconCardText}>
           <div className={styles.iconCardTitle}>{t("图标")}</div>
           <div className={styles.iconCardHint}>
-            {t("显示在模型选择器中它的分组标题前：厂商标识、网站图标或自定义图片。未设置时按 Base URL 识别厂商。")}
+            {t("显示在模型选择器中它的分组标题前；填写服务器地址后默认自动从 URL 获取网站图标，也可手动选择或上传自定义图片。")}
           </div>
         </div>
 

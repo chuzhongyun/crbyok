@@ -52,6 +52,14 @@ export function useInitializeCursorCa() {
   });
 }
 
+export function useReinstallCursorCa() {
+  const invalidate = useInvalidateHarness();
+  return useMutation({
+    mutationFn: (regenerate: boolean) => controlApi.harnessCursorReinstallCa({ regenerate }),
+    onSuccess: () => invalidate(),
+  });
+}
+
 export function useInstallLinuxCaTrust() {
   const invalidate = useInvalidateHarness();
   return useMutation({

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { controlApi } from "../../api/client";
+import { controlApi, copyTextToClipboard } from "../../api/client";
 import { downloadDiagnostics } from "../../api/harness";
 import type { Model } from "../../api/models";
 import type {
+  CaState,
   CursorCompatibility,
   CursorHarnessStatus,
   CursorSelfTestReport,
@@ -92,19 +93,70 @@ export function CursorRuntimeSettings({ status, models, plugins, busy, onRefresh
   const runtime = useCursorRuntime(status);
   const message = useMessage();
   const [selfTestOpen, setSelfTestOpen] = useState(false);
+  const [reinstallCaOpen, setReinstallCaOpen] = useState(false);
+  const [regenerateCa, setRegenerateCa] = useState(false);
+  const [caCommand, setCaCommand] = useState<string | null>(null);
+  const [caCopied, setCaCopied] = useState(false);
   const [removeTrustOpen, setRemoveTrustOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const disabled = busy || runtime.loading || refreshing || runtime.busy !== null;
+
+  useEffect(() => {
+    if (caCommand === null) return;
+    if (status?.ca === "ready") {
+      setCaCommand(null);
+      message(t("本地 CA 已安装并信任"));
+    }
+  }, [caCommand, message, status?.ca]);
 
   const refresh = () => {
     runtime.refresh();
     setRefreshing(true);
     void onRefresh().finally(() => setRefreshing(false));
   };
-  const updateTrust = async (install: boolean) => {
+  const copyCaCommand = async () => {
+    if (!caCommand) return;
+    try {
+      await copyTextToClipboard(caCommand);
+      setCaCopied(true);
+      message(t("安装命令已复制"));
+      window.setTimeout(() => setCaCopied(false), 2000);
+    } catch (cause) {
+      message(errorText(cause));
+    }
+  };
+  const reinstallCa = async (regenerate: boolean) => {
+    let nextStatus: CursorHarnessStatus | null = null;
+    if (await runtime.run("ca", async () => {
+      nextStatus = await controlApi.harnessCursorReinstallCa({ regenerate });
+      await onRefresh();
+      return status?.platform === "linux"
+        ? { trust: await controlApi.harnessLinuxCaStatus() }
+        : {};
+    })) {
+      setReinstallCaOpen(false);
+      setRegenerateCa(false);
+      const result = nextStatus as CursorHarnessStatus | null;
+      if (result?.ca === "ready") {
+        setCaCommand(null);
+        if (regenerate) {
+          message(t("本地 CA 已重新生成并安装信任，请重启 Cursor 使新证书生效。"));
+        } else if (result.platform === "linux") {
+          message(t("用户 CA 配置已更新，请重启 Cursor。"));
+        } else {
+          message(t("本地 CA 已重新安装并信任"));
+        }
+        return;
+      }
+      if (result && result.platform !== "linux" && result.ca_install_command) {
+        setCaCopied(false);
+        setCaCommand(result.ca_install_command);
+      }
+    }
+  };
+  const removeLinuxTrust = async () => {
     if (await runtime.run("trust", async () => {
-      if (install) await controlApi.harnessLinuxCaInstall();
-      else await controlApi.harnessLinuxCaRemove();
+      await controlApi.harnessLinuxCaRemove();
       await onRefresh();
       return { trust: await controlApi.harnessLinuxCaStatus() };
     })) {
@@ -142,23 +194,45 @@ export function CursorRuntimeSettings({ status, models, plugins, busy, onRefresh
             }} />
           </div>
         </div>
-        {status?.platform === "linux" && <div className={styles.row}>
+        <div className={styles.row}>
           <div className={styles.copy}>
-            <strong>{t("Linux 用户证书信任")}</strong>
-            <small>{t("为当前用户配置 Cursor 的本地 CA，无需管理员权限；更改后需要重启 Cursor。")}</small>
-            {trust && <>
+            <strong>{t("本地 CA 证书")}</strong>
+            <small>
+              {status?.platform === "linux"
+                ? t("为当前用户配置 Cursor 的本地 CA，无需管理员权限；更改后需要重启 Cursor。")
+                : t("用于本地 HTTPS 接管；可重新安装系统信任，证书缺失或损坏时会自动重建。")}
+            </small>
+            {status && (
+              <small className={caStateClassName(status.ca)}>
+                {caStateLabel(status.ca)}
+              </small>
+            )}
+            {status?.platform === "linux" && trust && <>
               <small>{trust.authority_configured ? t("Cursor 用户证书配置已就绪") : t("尚未配置 Cursor 用户证书")}</small>
               {!trust.nss_available && <small>{t("未检测到 certutil；仍可通过 Cursor 用户配置使用证书。")}</small>}
               {trust.nss_available && !trust.nss_trusted && trust.authority_configured && <small>{t("NSS 可选信任未就绪；Cursor 将使用用户证书配置。")}</small>}
               {trust.argv_path && <code className={styles.path}>{trust.argv_path}</code>}
             </>}
-            {runtime.errors.trust && <small className={styles.error} role="alert">{runtime.errors.trust}</small>}
+            {status?.platform === "linux" && runtime.errors.trust && <small className={styles.error} role="alert">{runtime.errors.trust}</small>}
           </div>
           <div className={styles.actions}>
-            <Button size="small" disabled={disabled || !trust?.supported} onClick={() => void updateTrust(true)}>{t("配置用户 CA 信任")}</Button>
-            {(trust?.authority_configured || trust?.nss_trusted) && <Button size="small" disabled={disabled} onClick={() => setRemoveTrustOpen(true)}>{t("移除用户 CA 配置")}</Button>}
+            <Button
+              size="small"
+              disabled={disabled || (status?.platform === "linux" && !trust?.supported)}
+              onClick={() => {
+                setRegenerateCa(false);
+                setReinstallCaOpen(true);
+              }}
+            >
+              {runtime.busy === "ca" ? t("正在安装…") : t("重新安装 CA")}
+            </Button>
+            {status?.platform === "linux" && (trust?.authority_configured || trust?.nss_trusted) && (
+              <Button size="small" disabled={disabled} onClick={() => setRemoveTrustOpen(true)}>
+                {t("移除用户 CA 配置")}
+              </Button>
+            )}
           </div>
-        </div>}
+        </div>
         <div className={styles.row}>
           <div className={styles.copy}>
             <strong>{t("连接诊断")}</strong>
@@ -173,7 +247,53 @@ export function CursorRuntimeSettings({ status, models, plugins, busy, onRefresh
       </div>
     </TitledCard>
     <CursorSelfTestDialog open={selfTestOpen} models={models} plugins={plugins} onClose={() => setSelfTestOpen(false)} />
-    <ConfirmDialog open={removeTrustOpen} title={t("移除用户 CA 配置？")} busy={runtime.busy === "trust"} confirmLabel={t("移除")} onCancel={() => setRemoveTrustOpen(false)} onConfirm={() => void updateTrust(false)}>
+    <ConfirmDialog
+      open={reinstallCaOpen}
+      title={t("重新安装本地 CA？")}
+      busy={runtime.busy === "ca"}
+      cancelLabel={t("取消")}
+      confirmLabel={runtime.busy === "ca" ? t("正在安装…") : t("重新安装")}
+      onCancel={() => {
+        setReinstallCaOpen(false);
+        setRegenerateCa(false);
+      }}
+      onConfirm={() => void reinstallCa(regenerateCa)}
+    >
+      <div className={styles.dialogBody}>
+        <p>{t("默认保留现有本地 CA 证书并重新安装系统信任；若证书文件缺失或已损坏，将自动重新生成。")}</p>
+        <Checkbox
+          checked={regenerateCa}
+          disabled={runtime.busy === "ca"}
+          label={t("重新生成新证书（轮换 CA 密钥，完成后需重启 Cursor）")}
+          onChange={setRegenerateCa}
+        />
+        {runtime.actionError && <p className={styles.error} role="alert">{runtime.actionError}</p>}
+      </div>
+    </ConfirmDialog>
+    <ConfirmDialog
+      open={caCommand !== null}
+      busy={runtime.busy === "ca"}
+      title={t("手动安装本地 CA")}
+      cancelLabel={t("关闭")}
+      confirmLabel={runtime.busy === "ca" ? t("等待系统授权…") : t("重试系统授权")}
+      onCancel={() => {
+        setCaCommand(null);
+        refresh();
+      }}
+      onConfirm={() => void reinstallCa(false)}
+    >
+      <div className={styles.dialogBody}>
+        <strong>{t("系统授权未完成，可重试或改用终端手动安装")}</strong>
+        <p>{t("你可以点击“重试系统授权”再次唤起系统弹窗，或复制下方命令到终端执行；安装完成后刷新状态即可生效。")}</p>
+        <pre className={styles.command}>{caCommand}</pre>
+        <div>
+          <Button size="small" onClick={() => void copyCaCommand()}>
+            {caCopied ? t("已复制命令") : t("复制安装命令")}
+          </Button>
+        </div>
+      </div>
+    </ConfirmDialog>
+    <ConfirmDialog open={removeTrustOpen} title={t("移除用户 CA 配置？")} busy={runtime.busy === "trust"} confirmLabel={t("移除")} onCancel={() => setRemoveTrustOpen(false)} onConfirm={() => void removeLinuxTrust()}>
       <p>{t("移除会关闭 Cursor 接管，并恢复由本应用写入的用户证书配置。请重启 Cursor 使更改生效。")}</p>
       {runtime.actionError && <p className={styles.error} role="alert">{runtime.actionError}</p>}
     </ConfirmDialog>
@@ -263,6 +383,25 @@ function CursorSelfTestDialog({ open, models, plugins, onClose }: {
 
 function runModeLabel(mode: RunMode) {
   return mode === "lite" ? t("轻量模式") : t("标准模式");
+}
+
+function caStateLabel(state: CaState) {
+  switch (state) {
+    case "ready": return t("当前状态：已安装并受系统信任");
+    case "untrusted": return t("当前状态：已生成，尚未完成系统信任");
+    case "missing": return t("当前状态：尚未生成本地 CA 证书");
+    case "invalid": return t("当前状态：CA 证书文件损坏或已失效");
+  }
+}
+
+function caStateClassName(state: CaState) {
+  switch (state) {
+    case "ready": return styles.passed;
+    case "invalid": return styles.error;
+    case "untrusted":
+    case "missing":
+      return styles.warning;
+  }
 }
 
 function compatibilityLabel(compatibility: CursorCompatibility) {

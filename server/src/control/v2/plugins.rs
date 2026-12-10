@@ -260,6 +260,50 @@ pub(super) async fn set_model_enabled(
     Ok(StatusCode::NO_CONTENT)
 }
 
+pub(super) async fn update_settings(
+    State(service): State<ControlService>,
+    Path(plugin_id): Path<String>,
+    ApiJson(body): ApiJson<api::PluginSettingsRequest>,
+) -> ApiResult<StatusCode> {
+    service
+        .plugin_update_settings(
+            &plugin_id,
+            crate::plugin::PluginSettingsPatch {
+                enabled: body.enabled,
+                custom_name: body.custom_name,
+                ignore_default_headers: body.ignore_default_headers,
+                login_browser: body.login_browser,
+            },
+        )
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) async fn list_browsers(
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::PluginBrowserList>> {
+    let items = service
+        .plugin_browsers()
+        .into_iter()
+        .map(|browser| api::PluginBrowserOption {
+            id: browser.id,
+            name: browser.name,
+            path: browser.path,
+            chromium: browser.chromium,
+        })
+        .collect();
+    Ok(Json(api::PluginBrowserList { items }))
+}
+
+pub(super) async fn open_url(
+    State(service): State<ControlService>,
+    Path(plugin_id): Path<String>,
+    ApiJson(body): ApiJson<api::PluginOpenUrlRequest>,
+) -> ApiResult<StatusCode> {
+    service.plugin_open_login_url(&plugin_id, &body.url).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 fn convert_json<S: serde::Serialize, T: serde::de::DeserializeOwned>(value: S) -> ApiResult<T> {
     let raw = serde_json::to_value(value).map_err(crate::Error::from)?;
     serde_json::from_value(raw)

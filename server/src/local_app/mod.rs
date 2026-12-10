@@ -9,8 +9,6 @@ mod proxy;
 mod settings;
 
 pub use ca::{CaManager, LinuxCaTrustStatus};
-#[cfg(test)]
-pub(crate) use compatibility::sample_version;
 pub use compatibility::CursorCompatibility;
 pub(crate) use process_lock::ServerProcessLock;
 
@@ -146,6 +144,10 @@ impl CursorHarness {
 
     pub async fn initialize_ca(&self) -> Result<CursorHarnessStatus> {
         self.inner.initialize_ca().await
+    }
+
+    pub async fn reinstall_ca(&self, regenerate: bool) -> Result<CursorHarnessStatus> {
+        self.inner.reinstall_ca(regenerate).await
     }
 
     pub async fn set_enabled(&self, enabled: bool) -> Result<CursorHarnessStatus> {

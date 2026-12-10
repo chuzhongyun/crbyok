@@ -137,46 +137,32 @@ fn set_gate(config: &mut Value, name: &str, value: bool) -> Result<()> {
     // The client reads gates through different paths on different releases: one
     // resolves the name first, the other looks the hashed key up directly.
     // Writing both forms keeps either lookup working.
-    let entry = gate(name, value);
-    gates.insert(gate_key.clone(), entry.clone());
+    gates.insert(gate_key.clone(), gate(&gate_key, value));
     if gate_key != name {
-        gates.insert(name.to_string(), entry);
+        gates.insert(name.to_string(), gate(name, value));
     }
     Ok(())
 }
 
 fn statsig_key(config: &Value, name: &str) -> String {
     match config.get("hash_used").and_then(Value::as_str) {
-        Some("djb2") => djb2(name),
+        Some("none") => name.to_owned(),
         Some("sha256") => STANDARD.encode(Sha256::digest(name.as_bytes())),
+        Some("djb2") | None => djb2(name),
         _ => name.to_owned(),
     }
 }
 
-/// The client reads gate values through hashed keys, so the hash has to match
-/// Statsig's own djb2 variant exactly: seed 5381, multiply by 33, xor the code
-/// unit, rendered as base36. The previous decimal `hash*31+ch` output did not
-/// match what the client looks up.
+/// Matches Statsig's JavaScript `djb2` hash (`workbench.desktop.main.js` `qke`
+/// and Molten `engine.cjs` `Zci`): seed 0, `h = (h << 5) - h + codeUnit`
+/// (`h * 31 + codeUnit`), rendered as an unsigned 32-bit decimal string.
 fn djb2(value: &str) -> String {
-    let hash = value.encode_utf16().fold(5_381_u32, |hash, character| {
-        hash.wrapping_mul(33) ^ u32::from(character)
-    });
-    base36(hash)
-}
-
-fn base36(value: u32) -> String {
-    const DIGITS: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
-    let mut output = Vec::new();
-    let mut current = value;
-    loop {
-        output.push(DIGITS[(current % 36) as usize]);
-        current /= 36;
-        if current == 0 {
-            break;
-        }
-    }
-    output.reverse();
-    String::from_utf8(output).expect("base36 digits are ASCII")
+    value
+        .encode_utf16()
+        .fold(0_u32, |hash, character| {
+            hash.wrapping_mul(31).wrapping_add(u32::from(character))
+        })
+        .to_string()
 }
 
 fn gate(name: &str, value: bool) -> Value {
@@ -267,26 +253,33 @@ mod tests {
 
     #[test]
     fn overrides_replace_an_upstream_true_value() {
-        let mut config = config_with_gates("none");
-        let key = statsig_key(&config, LOCAL_LOOP_GATE);
-        config["feature_gates"][&key] = json!({ "name": key, "value": true });
+        for hash in [Some("none"), Some("djb2"), None] {
+            let mut config = match hash {
+                Some(hash_used) => config_with_gates(hash_used),
+                None => json!({ "feature_gates": {} }),
+            };
+            let key = statsig_key(&config, LOCAL_LOOP_GATE);
+            config["feature_gates"][&key] = json!({ "name": key, "value": true });
 
-        apply_overrides(&mut config).unwrap();
+            apply_overrides(&mut config).unwrap();
 
-        assert_eq!(
-            config["feature_gates"][&key]["value"], false,
-            "an upstream rollout must not re-enable the local loop"
-        );
+            assert_eq!(
+                config["feature_gates"][&key]["value"], false,
+                "an upstream rollout must not re-enable the local loop (hash_used={hash:?})"
+            );
+        }
     }
 
-    /// Values computed with the exact Statsig djb2 variant (seed 5381, *33 ^
-    /// codeunit, base36), pinned so a refactor cannot silently change the
-    /// scheme the client resolves gate names with.
+    /// Values computed with Statsig's JS `djb2` (`h = (h << 5) - h + codeUnit`,
+    /// unsigned 32-bit decimal), pinned so a refactor cannot silently drift from
+    /// Cursor IDE and Molten's gate lookups.
     #[test]
     fn djb2_matches_the_statsig_variant() {
-        assert_eq!(djb2("agent_host_local_loop"), "1ju43v6");
-        assert_eq!(djb2("nal_agent_retries"), "1mapxu9");
-        assert_eq!(djb2("long_running_jobs"), "1idh0nw");
+        assert_eq!(djb2("agent_host_local_loop"), "1967931573");
+        assert_eq!(djb2("nal_agent_retries"), "101914982");
+        assert_eq!(djb2("long_running_jobs"), "119294905");
+        assert_eq!(djb2("agent_store_sync_client"), "1563501783");
+        assert_eq!(djb2("cursor_agent_host"), "2516219691");
     }
 
     #[test]

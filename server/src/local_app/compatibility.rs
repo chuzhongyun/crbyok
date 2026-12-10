@@ -47,14 +47,7 @@ struct PackageVersion {
 }
 
 #[derive(Deserialize)]
-struct EmbeddedCompatibilityFile {
-    min_version: String,
-    max_version: String,
-    sample_version: String,
-}
-
-#[derive(Deserialize)]
-struct RemoteCompatibilityFile {
+struct CompatibilityFile {
     min_version: String,
     max_version: String,
 }
@@ -67,16 +60,10 @@ struct CachedCompatibilityFile {
     max_version: String,
 }
 
-struct EmbeddedConfig {
-    bounds: CompatibilityBounds,
-    #[cfg(test)]
-    sample_version: String,
-}
-
-fn embedded_config() -> &'static EmbeddedConfig {
-    static CONFIG: OnceLock<EmbeddedConfig> = OnceLock::new();
-    CONFIG.get_or_init(|| {
-        let parsed: EmbeddedCompatibilityFile = serde_json::from_str(COMPATIBILITY_JSON)
+fn embedded_bounds() -> CompatibilityBounds {
+    static BOUNDS: OnceLock<CompatibilityBounds> = OnceLock::new();
+    *BOUNDS.get_or_init(|| {
+        let parsed: CompatibilityFile = serde_json::from_str(COMPATIBILITY_JSON)
             .expect("protocols/cursor/compatibility.json must be valid JSON");
         let min = version_key(&parsed.min_version)
             .expect("protocols/cursor/compatibility.json min_version must be semver");
@@ -86,22 +73,8 @@ fn embedded_config() -> &'static EmbeddedConfig {
             min <= max,
             "protocols/cursor/compatibility.json min_version must not exceed max_version"
         );
-        assert!(
-            version_key(&parsed.sample_version)
-                .is_some_and(|sample| sample >= min && sample <= max),
-            "protocols/cursor/compatibility.json sample_version must fall within [min_version, max_version]"
-        );
-        EmbeddedConfig {
-            bounds: CompatibilityBounds { min, max },
-            #[cfg(test)]
-            sample_version: parsed.sample_version,
-        }
+        CompatibilityBounds { min, max }
     })
-}
-
-#[cfg(test)]
-pub(crate) fn sample_version() -> &'static str {
-    &embedded_config().sample_version
 }
 
 /// Shared compatibility-bounds cache owned by the local Cursor harness.
@@ -198,7 +171,7 @@ impl CompatibilityCache {
         wait_budget: Duration,
         fetch_timeout: Duration,
     ) -> Self {
-        let embedded = embedded_config().bounds;
+        let embedded = embedded_bounds();
         let initial_bounds = cache_path
             .as_deref()
             .and_then(|path| load_disk_cache(path, embedded))
@@ -281,7 +254,7 @@ impl CompatibilityCache {
                 match fetch_remote_bounds(&client, &endpoint, fetch_timeout, force).await {
                     Ok((bounds, raw)) => {
                         if let Some(path) = cache_path {
-                            let embedded = embedded_config().bounds;
+                            let embedded = embedded_bounds();
                             let _ = tokio::task::spawn_blocking(move || {
                                 if let Err(error) = save_disk_cache(&path, embedded, &raw) {
                                     tracing::debug!(
@@ -321,7 +294,7 @@ async fn fetch_remote_bounds(
     endpoint: &str,
     timeout: Duration,
     force: bool,
-) -> std::result::Result<(CompatibilityBounds, RemoteCompatibilityFile), String> {
+) -> std::result::Result<(CompatibilityBounds, CompatibilityFile), String> {
     let mut request = client
         .get(endpoint)
         .header(reqwest::header::ACCEPT, "application/json")
@@ -353,8 +326,8 @@ async fn fetch_remote_bounds(
 
 fn parse_remote_bounds(
     bytes: &[u8],
-) -> std::result::Result<(CompatibilityBounds, RemoteCompatibilityFile), String> {
-    let parsed: RemoteCompatibilityFile =
+) -> std::result::Result<(CompatibilityBounds, CompatibilityFile), String> {
+    let parsed: CompatibilityFile =
         serde_json::from_slice(bytes).map_err(|error| format!("invalid JSON: {error}"))?;
     let min = version_key(&parsed.min_version)
         .ok_or_else(|| format!("invalid min_version '{}'", parsed.min_version))?;
@@ -383,7 +356,7 @@ fn load_disk_cache(path: &Path, embedded: CompatibilityBounds) -> Option<Compati
 fn save_disk_cache(
     path: &Path,
     embedded: CompatibilityBounds,
-    remote: &RemoteCompatibilityFile,
+    remote: &CompatibilityFile,
 ) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
@@ -495,30 +468,23 @@ mod tests {
     use crate::{network::NetworkClients, storage::Store};
 
     use super::{
-        classify_with_bounds, embedded_config, load_disk_cache, parse_remote_bounds,
-        sample_version, save_disk_cache, version_key, CompatibilityBounds, CompatibilityCache,
-        CursorCompatibility, RemoteCompatibilityFile,
+        classify_with_bounds, embedded_bounds, load_disk_cache, parse_remote_bounds,
+        save_disk_cache, version_key, CompatibilityBounds, CompatibilityCache, CompatibilityFile,
+        CursorCompatibility,
     };
 
     #[test]
     fn parses_stable_and_insider_versions() {
-        let sample = sample_version();
-        let expected = version_key(sample).expect("sample_version must parse");
-        assert_eq!(
-            version_key(&format!("{sample}-insider+build")),
-            Some(expected)
-        );
+        let max = embedded_bounds().max;
+        let max_str = format!("{}.{}.{}", max[0], max[1], max[2]);
+        assert_eq!(version_key(&format!("{max_str}-insider+build")), Some(max));
         assert_eq!(version_key("unknown"), None);
     }
 
     #[test]
     fn compatibility_bounds_are_ordered_and_classify_versions() {
-        let bounds = embedded_config().bounds;
+        let bounds = embedded_bounds();
         assert!(bounds.min <= bounds.max);
-        assert_eq!(
-            classify_with_bounds(sample_version(), bounds),
-            CursorCompatibility::InRange
-        );
         assert_eq!(
             classify_with_bounds(
                 &format!("{}.{}.{}", bounds.min[0], bounds.min[1], bounds.min[2]),
@@ -551,7 +517,7 @@ mod tests {
     }
 
     #[test]
-    fn remote_parser_rejects_invalid_or_inverted_bounds_and_allows_missing_sample_version() {
+    fn remote_parser_rejects_invalid_or_inverted_bounds() {
         let (bounds, _) =
             parse_remote_bounds(br#"{"min_version":"3.27.0","max_version":"3.99.0"}"#).unwrap();
         assert_eq!(bounds.min, [3, 27, 0]);
@@ -572,7 +538,7 @@ mod tests {
             min: [3, 27, 0],
             max: [3, 32, 25],
         };
-        let remote = RemoteCompatibilityFile {
+        let remote = CompatibilityFile {
             min_version: "3.27.0".into(),
             max_version: "3.33.23".into(),
         };
@@ -690,7 +656,7 @@ mod tests {
         );
 
         cache.refresh_if_stale(&clients, false).await;
-        assert_eq!(cache.current_bounds(), embedded_config().bounds);
+        assert_eq!(cache.current_bounds(), embedded_bounds());
         assert_eq!(hits.load(Ordering::Acquire), 1);
 
         // Within failure backoff, normal status read does not hammer remote.

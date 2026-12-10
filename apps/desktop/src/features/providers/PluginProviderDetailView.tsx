@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { controlApi } from "../../api/client";
 import type {
   PluginDescriptor,
@@ -11,15 +11,23 @@ import type {
   PluginResourceSettingsRequest,
   PluginResourceView,
 } from "../../api/generated";
-import { pluginText, usePlugin, useRefreshPlugin } from "../../api/plugins";
+import { pluginText, usePlugin, usePluginBrowsers, useRefreshPlugin } from "../../api/plugins";
 import { useI18n } from "../../i18n/store";
+import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
+import { FormField, TextInput } from "../../ui/FormControls";
+import { Select } from "../../ui/Select";
+import { SettingRow } from "../../ui/SettingRow";
+import { Switch } from "../../ui/Switch";
 import { useMessage } from "../../ui/message";
 import type { CursorModelTestState } from "../models/CursorModelTestResult";
 import { AccountPoolSection } from "./accounts/AccountPoolSection";
 import { ResourceActionModal } from "./accounts/ResourceActionModal";
 import { ModelChipSelector } from "./models/ModelChipSelector";
 import styles from "../models/CursorSettings.module.scss";
+
+const LOGIN_BROWSER_NONE = "none";
+const LOGIN_BROWSER_CUSTOM = "__custom__";
 
 export function PluginProviderDetailView({
   fallbackPlugin,
@@ -40,9 +48,21 @@ export function PluginProviderDetailView({
   const message = useMessage();
   const refreshPlugin = useRefreshPlugin();
   const { data: detailedPlugin } = usePlugin(fallbackPlugin.id);
+  const { data: detectedBrowsers = [] } = usePluginBrowsers();
   const plugin = detailedPlugin ?? fallbackPlugin;
 
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [customNameDraft, setCustomNameDraft] = useState(plugin.customName ?? "");
+  const savedLoginBrowser = (plugin.loginBrowser ?? "").trim();
+  const matchesDetectedBrowser = detectedBrowsers.some((browser) => browser.path === savedLoginBrowser);
+  const isSavedCustomBrowser =
+    Boolean(savedLoginBrowser) &&
+    savedLoginBrowser !== LOGIN_BROWSER_NONE &&
+    !matchesDetectedBrowser;
+  const [customBrowserMode, setCustomBrowserMode] = useState(isSavedCustomBrowser);
+  const [customBrowserDraft, setCustomBrowserDraft] = useState(
+    isSavedCustomBrowser ? savedLoginBrowser : "",
+  );
   const [actionModal, setActionModal] = useState<{
     resource: PluginResourceDescriptor;
     item: PluginResourceView;
@@ -50,6 +70,87 @@ export function PluginProviderDetailView({
     result: PluginResourceActionResult | null;
     error: string | null;
   } | null>(null);
+
+  useEffect(() => {
+    setCustomNameDraft(plugin.customName ?? "");
+  }, [plugin.id, plugin.customName]);
+
+  useEffect(() => {
+    setCustomBrowserMode(isSavedCustomBrowser);
+    setCustomBrowserDraft(isSavedCustomBrowser ? savedLoginBrowser : "");
+  }, [plugin.id, savedLoginBrowser, isSavedCustomBrowser]);
+
+  const savedCustomName = plugin.customName ?? "";
+  const customNameDirty = customNameDraft.trim() !== savedCustomName.trim();
+  const defaultPluginName = plugin.defaultName || plugin.name;
+  const selectedBrowserValue = customBrowserMode
+    ? LOGIN_BROWSER_CUSTOM
+    : savedLoginBrowser;
+  const customBrowserDirty = customBrowserDraft.trim() !== savedLoginBrowser;
+
+  const browserOptions = useMemo(() => [
+    { value: "", label: t("跟随系统默认浏览器") },
+    { value: LOGIN_BROWSER_NONE, label: t("不自动打开浏览器（防双开）") },
+    ...detectedBrowsers.map((browser) => ({
+      value: browser.path,
+      label: browser.name,
+    })),
+    { value: LOGIN_BROWSER_CUSTOM, label: t("自定义浏览器路径…") },
+  ], [detectedBrowsers]);
+
+  const saveCustomName = (nextName: string) => {
+    const trimmed = nextName.trim();
+    if (trimmed === savedCustomName.trim()) return;
+    void run(
+      "plugin-name",
+      async () => {
+        await controlApi.pluginsUpdateSettings(plugin.id, { customName: trimmed });
+        message(trimmed ? t("插件供应商名称已更新") : t("已恢复默认供应商名称"));
+      },
+      { includeCatalog: true },
+    );
+  };
+
+  const toggleIgnoreDefaultHeaders = (ignore: boolean) => {
+    void run(
+      "plugin-headers",
+      async () => {
+        await controlApi.pluginsUpdateSettings(plugin.id, { ignoreDefaultHeaders: ignore });
+        message(ignore ? t("已为该插件忽略全局默认请求头") : t("已恢复应用全局默认请求头"));
+      },
+    );
+  };
+
+  const saveLoginBrowser = (nextBrowser: string, label?: string) => {
+    const trimmed = nextBrowser.trim();
+    if (trimmed === savedLoginBrowser) return;
+    void run(
+      "plugin-browser",
+      async () => {
+        await controlApi.pluginsUpdateSettings(plugin.id, { loginBrowser: trimmed });
+        if (!trimmed) {
+          message(t("登录浏览器已恢复为系统默认"));
+        } else if (trimmed === LOGIN_BROWSER_NONE) {
+          message(t("已设为登录时不自动打开浏览器"));
+        } else {
+          message(t("登录浏览器已更新为 {browser}", { browser: label || trimmed }));
+        }
+      },
+    );
+  };
+
+  const handleSelectBrowser = (nextValue: string) => {
+    if (nextValue === LOGIN_BROWSER_CUSTOM) {
+      setCustomBrowserMode(true);
+      setCustomBrowserDraft(
+        savedLoginBrowser && savedLoginBrowser !== LOGIN_BROWSER_NONE ? savedLoginBrowser : "",
+      );
+      return;
+    }
+    setCustomBrowserMode(false);
+    const matched = detectedBrowsers.find((browser) => browser.path === nextValue);
+    saveLoginBrowser(nextValue, matched?.name);
+  };
 
   const run = async (
     key: string,
@@ -150,10 +251,108 @@ export function PluginProviderDetailView({
 
   return (
     <>
+      <Card className={styles.panelCard}>
+        <div className={styles.panelBody}>
+          <FormField
+            label={t("供应商名称")}
+            hint={t("留空则使用插件默认名称「{name}」，用于列表展示、Cursor 分组与调用来源显示。", {
+              name: defaultPluginName,
+            })}
+          >
+            <div className={styles.pluginNameRow}>
+              <TextInput
+                placeholder={defaultPluginName}
+                value={customNameDraft}
+                maxLength={80}
+                disabled={busyKey === "plugin-name"}
+                onChange={(event) => setCustomNameDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && customNameDirty) {
+                    event.preventDefault();
+                    saveCustomName(customNameDraft);
+                  }
+                }}
+              />
+              <Button
+                size="small"
+                variant="primary"
+                disabled={busyKey !== null || !customNameDirty}
+                onClick={() => saveCustomName(customNameDraft)}
+              >
+                {busyKey === "plugin-name" ? t("保存中…") : t("保存名称")}
+              </Button>
+              {savedCustomName && (
+                <Button
+                  size="small"
+                  disabled={busyKey !== null}
+                  onClick={() => saveCustomName("")}
+                >
+                  {t("恢复默认")}
+                </Button>
+              )}
+            </div>
+          </FormField>
+
+          <SettingRow
+            title={<strong>{t("忽略全局默认请求头")}</strong>}
+            description={t("开启后，该插件请求上游时不再注入全局「覆盖默认请求头」，避免顶掉插件自带的请求头或触发风控。")}
+            control={
+              <Switch
+                label={t("忽略全局默认请求头")}
+                checked={Boolean(plugin.ignoreDefaultHeaders)}
+                disabled={busyKey !== null}
+                onChange={(checked) => toggleIgnoreDefaultHeaders(checked)}
+              />
+            }
+          />
+
+          <FormField
+            label={t("登录浏览器")}
+            hint={t("指定该插件登录授权时使用的浏览器，并将 Chromium 路径透传给支持环境变量的插件；若插件自带隔离浏览器导致双开，可选「不自动打开浏览器」。")}
+          >
+            <div className={styles.pluginSettingsStack}>
+              <Select
+                ariaLabel={t("登录浏览器")}
+                value={selectedBrowserValue}
+                options={browserOptions}
+                disabled={busyKey !== null}
+                onChange={handleSelectBrowser}
+              />
+              {customBrowserMode && (
+                <div className={styles.pluginNameRow}>
+                  <TextInput
+                    placeholder={t("输入浏览器应用或可执行文件路径")}
+                    value={customBrowserDraft}
+                    maxLength={512}
+                    disabled={busyKey === "plugin-browser"}
+                    onChange={(event) => setCustomBrowserDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && customBrowserDirty && customBrowserDraft.trim()) {
+                        event.preventDefault();
+                        saveLoginBrowser(customBrowserDraft);
+                      }
+                    }}
+                  />
+                  <Button
+                    size="small"
+                    variant="primary"
+                    disabled={busyKey !== null || !customBrowserDraft.trim() || !customBrowserDirty}
+                    onClick={() => saveLoginBrowser(customBrowserDraft)}
+                  >
+                    {busyKey === "plugin-browser" ? t("保存中…") : t("保存路径")}
+                  </Button>
+                </div>
+              )}
+            </div>
+          </FormField>
+        </div>
+      </Card>
+
       {plugin.resources.map((resource) => (
         <AccountPoolSection
           key={resource.type}
           pluginId={plugin.id}
+          loginBrowser={plugin.loginBrowser ?? null}
           resource={resource}
           busyKey={busyKey}
           onAction={(item, action) => void executeResourceAction(resource, item, action)}

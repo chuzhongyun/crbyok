@@ -183,6 +183,7 @@
 
 .providerRowDisabled {
   .providerRowIcon,
+  .providerPluginAvatar,
   .providerRowMain {
     opacity: 0.55;
   }
@@ -279,6 +280,23 @@
 .providerRowChevron {
   color: var(--vscode-descriptionForeground);
   opacity: 0.65;
+}
+
+.pluginNameRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  > input {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+}
+
+.pluginSettingsStack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .pluginSection {

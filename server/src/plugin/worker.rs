@@ -90,6 +90,7 @@ struct PluginWorkerInner {
     directory: PathBuf,
     entry: PathBuf,
     loader: PluginDefinitionLoader,
+    extra_env: Vec<(&'static str, String)>,
     host: HostContext,
     process: Mutex<Option<WorkerProcess>>,
     pending: Pending,
@@ -179,6 +180,7 @@ impl PluginWorker {
         executable: PathBuf,
         loader: PluginDefinitionLoader,
         store: Store,
+        extra_env: Vec<(&'static str, String)>,
     ) -> Self {
         let plugin_id = plugin.manifest.id.clone();
         let network_hosts = Arc::new(
@@ -200,6 +202,7 @@ impl PluginWorker {
                 directory: plugin.directory.clone(),
                 entry: plugin.entry.clone(),
                 loader,
+                extra_env,
                 process: Mutex::new(None),
                 pending: Arc::new(Mutex::new(HashMap::new())),
                 poisoned: Arc::new(AtomicBool::new(false)),
@@ -423,6 +426,9 @@ impl PluginWorker {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
+        for (key, value) in &self.inner.extra_env {
+            command.env(key, value);
+        }
         let mut child = command.spawn().map_err(|error| {
             Error::Config(format!(
                 "cannot start plugin worker {}: {error}",

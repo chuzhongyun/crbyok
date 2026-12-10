@@ -3,6 +3,7 @@ import { useApiScope } from "../app/ApiScope";
 import { controlApi, downloadControlV2Resource } from "./client";
 import type {
   InstallRemotePluginRequest,
+  PluginBrowserOption,
   PluginDescriptor,
   PluginImportFile,
   PluginInstallProgress,
@@ -57,6 +58,15 @@ export function usePlugin(
     queryKey: apiKeys.plugin(scope, pluginId ?? ""),
     queryFn: () => controlApi.pluginsGet(pluginId!),
     enabled: enabled && Boolean(pluginId),
+  });
+}
+
+export function usePluginBrowsers() {
+  const scope = useApiScope();
+  return useQuery<PluginBrowserOption[]>({
+    queryKey: apiKeys.pluginBrowsers(scope),
+    queryFn: async () => (await controlApi.pluginsListBrowsers()).items,
+    staleTime: 60_000,
   });
 }
 

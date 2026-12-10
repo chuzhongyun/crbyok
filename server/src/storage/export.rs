@@ -537,6 +537,7 @@ impl Store {
                         self.set_port_settings(ports).await?;
                         self.set_tab_settings(tab).await?;
                         self.set_silent_start(desktop.silent_start).await?;
+                        self.set_dock_icon_mode(desktop.dock_icon_mode).await?;
                         self.set_commit_settings(commit).await?;
                         self.set_pricing_settings(pricing).await?;
                         self.set_storage_retention(retention).await?;

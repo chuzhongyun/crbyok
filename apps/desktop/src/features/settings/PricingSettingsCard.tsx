@@ -3,6 +3,8 @@ import type { TokenPricingSettings } from "../../api/generated";
 import { DEFAULT_TOKEN_PRICING, usePricing, useSetPricing } from "../../api/settings";
 import { Button } from "../../ui/Button";
 import { FormField, TextInput } from "../../ui/FormControls";
+import { SettingRow } from "../../ui/SettingRow";
+import { Switch } from "../../ui/Switch";
 import { TitledCard } from "../../ui/TitledCard";
 import { useMessage } from "../../ui/message";
 import styles from "./ProxySettingsCard.module.scss";
@@ -35,8 +37,9 @@ function parsePrice(value: string, label: string) {
   return price;
 }
 
-function toSettings(draft: PricingDraft): TokenPricingSettings {
+function toSettings(draft: PricingDraft, enabled: boolean): TokenPricingSettings {
   return {
+    enabled,
     input_per_million: parsePrice(draft.input_per_million, t("输入价格")),
     output_per_million: parsePrice(draft.output_per_million, t("输出价格")),
     cache_read_per_million: parsePrice(draft.cache_read_per_million, t("缓存读取价格")),
@@ -52,10 +55,24 @@ export function PricingSettingsCard() {
   const [draft, setDraft] = useState<PricingDraft>(() => toDraft(pricing));
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [toggling, setToggling] = useState(false);
 
   useEffect(() => {
     if (!editing) setDraft(toDraft(pricing));
   }, [pricing, editing]);
+
+  const toggleEnabled = async (enabled: boolean) => {
+    try {
+      setToggling(true);
+      await setPricing.mutateAsync({ ...pricing, enabled });
+      if (!enabled) setEditing(false);
+      message(enabled ? t("已开启价值估算") : t("已关闭价值估算"));
+    } catch (cause) {
+      message(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setToggling(false);
+    }
+  };
 
   const edit = () => {
     setDraft(toDraft(pricing));
@@ -70,7 +87,7 @@ export function PricingSettingsCard() {
   const save = async () => {
     try {
       setSaving(true);
-      const next = toSettings(draft);
+      const next = toSettings(draft, pricing.enabled);
       await setPricing.mutateAsync(next);
       setEditing(false);
       message(t("定价设置已保存"));
@@ -85,7 +102,7 @@ export function PricingSettingsCard() {
     setDraft(toDraft(DEFAULT_TOKEN_PRICING));
   };
 
-  const action = editing ? (
+  const action = !pricing.enabled ? null : editing ? (
     <div className={styles.actionGroup}>
       <Button size="small" disabled={saving} onClick={restoreDefault}>{t("恢复默认")}</Button>
       <Button size="small" disabled={saving} onClick={cancel}>{t("取消")}</Button>
@@ -94,14 +111,25 @@ export function PricingSettingsCard() {
       </Button>
     </div>
   ) : (
-    <button type="button" className={styles.headerAction} onClick={edit}>{t("编辑")}</button>
+    <button type="button" className={styles.headerAction} disabled={toggling} onClick={edit}>{t("编辑")}</button>
   );
 
   return (
     <TitledCard title={t("Token 定价")} action={action}>
       <div className={styles.content}>
-        <small>{t("用于首页价值估算的 Token 单价，单位：美元 / 百万 Token。")}</small>
-        {editing ? (
+        <SettingRow
+          title={<strong>{t("启用价值估算")}</strong>}
+          description={t("默认关闭；开启后在概览页按下方单价估算 Token 费用，单位：美元 / 百万 Token。")}
+          control={
+            <Switch
+              label={t("启用价值估算")}
+              checked={pricing.enabled}
+              disabled={toggling || saving}
+              onChange={(checked) => void toggleEnabled(checked)}
+            />
+          }
+        />
+        {pricing.enabled && (editing ? (
           <div className={styles.customFields}>
             <FormField label={t("输入价格（$/1M）")}>
               <TextInput
@@ -159,7 +187,7 @@ export function PricingSettingsCard() {
               <span className={styles.value}>{formatPrice(pricing.cache_write_per_million)}</span>
             </div>
           </>
-        )}
+        ))}
       </div>
     </TitledCard>
   );

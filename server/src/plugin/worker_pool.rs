@@ -52,6 +52,7 @@ impl WorkerPool {
         executable: &Path,
         loader: &PluginDefinitionLoader,
         store: &Store,
+        extra_env: Vec<(&'static str, String)>,
     ) -> Arc<PluginWorker> {
         let mut workers = self.workers.lock().await;
         let worker = workers
@@ -62,6 +63,7 @@ impl WorkerPool {
                     executable.to_path_buf(),
                     loader.clone(),
                     store.clone(),
+                    extra_env,
                 ))
             })
             .clone();
@@ -185,7 +187,7 @@ mod tests {
         let store = Store::connect("sqlite::memory:").await.unwrap();
         let pool = WorkerPool::with_idle_policy(Duration::from_millis(20), Duration::from_secs(60));
         let _worker = pool
-            .get_or_spawn(&entry, Path::new("deno"), &loader, &store)
+            .get_or_spawn(&entry, Path::new("deno"), &loader, &store, Vec::new())
             .await;
         assert_eq!(pool.len().await, 1);
         assert_eq!(pool.evict_now().await, 0);

@@ -265,6 +265,16 @@ pub enum RemotePluginInstallStatus {
 pub struct PluginDescriptor {
     pub id: String,
     pub name: String,
+    #[serde(default)]
+    pub default_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_name: Option<String>,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub ignore_default_headers: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login_browser: Option<String>,
     pub version: String,
     pub author: Option<String>,
     pub icon: String,
@@ -461,6 +471,44 @@ pub enum PluginConcurrencyMode {
     Inherit,
     Unlimited,
     Custom,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginSettingsRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ignore_default_headers: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login_browser: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginBrowserOption {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub chromium: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginBrowserList {
+    pub items: Vec<PluginBrowserOption>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginOpenUrlRequest {
+    pub url: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

@@ -163,12 +163,16 @@ impl DiagnosticsSummary {
                     .filter(|p| p.configured)
                     .map(|p| p.models.len())
                     .sum();
-                let item_enabled_models: usize = plugin
-                    .providers
-                    .iter()
-                    .filter(|p| p.configured)
-                    .map(|p| p.models.iter().filter(|m| m.enabled).count())
-                    .sum();
+                let item_enabled_models: usize = if plugin.enabled {
+                    plugin
+                        .providers
+                        .iter()
+                        .filter(|p| p.configured)
+                        .map(|p| p.models.iter().filter(|m| m.enabled).count())
+                        .sum()
+                } else {
+                    0
+                };
                 configured_providers += item_configured_providers;
                 configured_models += item_total_models;
                 enabled_models += item_enabled_models;
@@ -614,11 +618,13 @@ mod tests {
         )
     }
 
+    const TEST_CURSOR_VERSION: &str = "3.33.30";
+
     fn status() -> CursorHarnessStatus {
         CursorHarnessStatus {
             platform: std::env::consts::OS,
             ca: CaState::Ready,
-            cursor_version: Some(crate::local_app::sample_version().into()),
+            cursor_version: Some(TEST_CURSOR_VERSION.into()),
             compatibility: CursorCompatibility::InRange,
             configured_models: 2,
             enabled_models: 2,
@@ -758,10 +764,7 @@ mod tests {
         let value: serde_json::Value = serde_json::from_str(&summary_json).unwrap();
         assert_eq!(value["network_probes_run"], false);
         assert_eq!(value["logs"]["free_form_details_included"], false);
-        assert_eq!(
-            value["harness"]["cursor_version"],
-            crate::local_app::sample_version()
-        );
+        assert_eq!(value["harness"]["cursor_version"], TEST_CURSOR_VERSION);
         assert_eq!(value["logs"]["omitted_lines"], 1);
         for excluded in [
             "proxy_url",
