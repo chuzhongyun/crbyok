@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { DefaultHeaderPreset } from "../../api/generated";
+import type { DefaultHeaderPreset, DefaultHeadersProviderScope } from "../../api/generated";
 import {
   useDefaultHeadersPresets,
   useDefaultHeadersSettings,
@@ -7,6 +7,7 @@ import {
 } from "../../api/settings";
 import { Button } from "../../ui/Button";
 import { JsonEditor } from "../../ui/JsonEditor";
+import { SegmentedGroup } from "../../ui/SegmentedGroup";
 import { SettingRow } from "../../ui/SettingRow";
 import { Switch } from "../../ui/Switch";
 import { TitledCard } from "../../ui/TitledCard";
@@ -19,13 +20,40 @@ function presetLabel(id: string): string {
   return id;
 }
 
+function providerScopeOptions(): Array<{ value: DefaultHeadersProviderScope; label: string }> {
+  return [
+    { value: "custom_only", label: t("仅自定义供应商") },
+    { value: "plugin_only", label: t("仅插件供应商") },
+    { value: "all", label: t("全部供应商") },
+    { value: "none", label: t("全部不生效") },
+  ];
+}
+
+function providerScopeDescription(scope: DefaultHeadersProviderScope): string {
+  if (scope === "custom_only") {
+    return t("全局默认请求头只应用于自定义 HTTP 供应商。");
+  }
+  if (scope === "plugin_only") {
+    return t("全局默认请求头只应用于插件供应商。");
+  }
+  if (scope === "all") {
+    return t("全局默认请求头同时应用于自定义 HTTP 供应商和插件供应商。");
+  }
+  return t("全局默认请求头不会应用于任何供应商。");
+}
+
 export function DefaultHeadersSettingsCard() {
   const query = useDefaultHeadersSettings();
   const update = useSetDefaultHeadersSettings();
   const message = useMessage();
 
-  const saved = query.data ?? { enabled: false, headers: {} };
+  const saved = query.data ?? { enabled: false, headers: {}, provider_scope: "custom_only" as DefaultHeadersProviderScope };
+  const savedScope: DefaultHeadersProviderScope = saved.provider_scope ?? "custom_only";
   const [enabled, setEnabled] = useState(saved.enabled);
+  const [scopeDraft, setScopeDraft] = useState<DefaultHeadersProviderScope | null>(null);
+  // Derived: an untouched selector always shows what is saved, even if the
+  // settings finish loading after the user already started interacting.
+  const providerScope = scopeDraft ?? savedScope;
   const [text, setText] = useState(() => formatHeaders(saved.headers));
   const [dirty, setDirty] = useState(false);
 
@@ -69,8 +97,10 @@ export function DefaultHeadersSettingsCard() {
         const result = await update.mutateAsync({
           enabled: false,
           headers: saved.headers,
+          provider_scope: savedScope,
         });
         setText(formatHeaders(result.headers));
+        setScopeDraft(null);
         setDirty(false);
         message(t("已关闭默认请求头"));
       } catch (cause) {
@@ -90,6 +120,7 @@ export function DefaultHeadersSettingsCard() {
 
   const handleCancel = () => {
     setEnabled(saved.enabled);
+    setScopeDraft(null);
     setText(formatHeaders(saved.headers));
     setDirty(false);
   };
@@ -97,8 +128,9 @@ export function DefaultHeadersSettingsCard() {
   const handleSave = async () => {
     try {
       const headers = parseHeaders(text);
-      const result = await update.mutateAsync({ enabled, headers });
+      const result = await update.mutateAsync({ enabled, headers, provider_scope: providerScope });
       setEnabled(result.enabled);
+      setScopeDraft(null);
       setText(formatHeaders(result.headers));
       setDirty(false);
       message(t("默认请求头已保存"));
@@ -114,7 +146,7 @@ export function DefaultHeadersSettingsCard() {
       <div className={styles.body}>
         <SettingRow
           title={<strong>{t("覆盖默认请求头")}</strong>}
-          description={t("未开启时保持原样；开启后会对未单独配置同名自定义请求头的供应商与插件生效，支持 {token} 等运行时动态占位符。", {
+          description={t("开启后按下方生效策略应用于供应商，支持 {token} 等运行时动态占位符。", {
             token: "{{session_id}}",
           })}
           control={
@@ -126,6 +158,32 @@ export function DefaultHeadersSettingsCard() {
             />
           }
         />
+
+        {enabled && (
+          <SettingRow
+            title={<strong>{t("供应商生效策略")}</strong>}
+            description={providerScopeDescription(providerScope)}
+            stackOnNarrow
+            control={
+              <SegmentedGroup ariaLabel={t("供应商生效策略")}>
+                {providerScopeOptions().map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={providerScope === option.value}
+                    disabled={update.isPending}
+                    onClick={() => {
+                      setScopeDraft(option.value);
+                      setDirty(true);
+                    }}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </SegmentedGroup>
+            }
+          />
+        )}
 
         {enabled && (
           <div className={styles.editorWrap}>

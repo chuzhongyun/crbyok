@@ -841,6 +841,7 @@ async fn one_run_can_auto_compact_again_after_more_tool_output() {
             tooltip_data: "Repeated compaction".into(),
             model_id: "repeated-compaction-model".into(),
             reasoning_effort: None,
+            supported_reasoning_levels: None,
             openai_endpoint: OPENAI_CHAT_ENDPOINT.into(),
             openai_extra_params_enabled: false,
             openai_extra_params: json!({}),

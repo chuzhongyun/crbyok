@@ -123,12 +123,18 @@ export function AnnouncementModal({
       closeLabel={t("我知道了")}
       onClose={() => onAcknowledge(announcement)}
       secondaryAction={canDismissSidebar ? (
-        <button type="button" className={controls.button} onClick={() => onDismiss(announcement)}>
+        <button type="button" className={controls.secondary} onClick={() => onDismiss(announcement)}>
           {t("不再显示")}
         </button>
       ) : undefined}
     >
       <div className={styles.modalBody}>
+        <div className={styles.modalHeading}>
+          <span className={styles.modalBadge}>{t("公告")}</span>
+          {announcement.target.description && (
+            <p className={styles.modalSubtitle}>{announcement.target.description}</p>
+          )}
+        </div>
         {heroImageUrl && (
           <div className={styles.modalHero}>
             <ProtectedImage src={heroImageUrl} alt="" />
@@ -147,10 +153,11 @@ export function AnnouncementModal({
               <button
                 key={`${index}-${btn.label}`}
                 type="button"
-                className={controls.button}
+                className={index === 0 ? controls.primary : controls.secondary}
                 onClick={() => onAction(btn.action)}
               >
-                {btn.label}
+                <span>{btn.label}</span>
+                <span aria-hidden="true">↗</span>
               </button>
             ))}
           </div>

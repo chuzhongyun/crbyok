@@ -66,16 +66,8 @@ pub(crate) fn stream_model(
             None => None,
         };
         let request = wire::llm_request(&invocation)?;
-        let plugin_settings = registry
-            .state()
-            .plugin_settings(&plugin_id)
-            .await
-            .unwrap_or_default();
-        let rendered_default_headers = if plugin_settings.ignore_default_headers {
-            None
-        } else {
-            let default_headers = registry.store().default_headers_settings().await?;
-            if default_headers.enabled && !default_headers.headers.is_empty() {
+        let default_headers = registry.store().default_headers_settings().await?;
+        let rendered_default_headers = if default_headers.applies_to_plugin() {
                 let headers_map = crate::provider::effective_custom_headers_for_model(
                     &default_headers,
                     false,
@@ -95,8 +87,7 @@ pub(crate) fn stream_model(
                 Some(serde_json::Value::Object(obj))
             } else {
                 None
-            }
-        };
+            };
         let mut params = serde_json::json!({
             "providerId": provider_id,
             "model": stored.snapshot(),

@@ -181,7 +181,7 @@ export function ProviderModelSettingsModal({
                   <Select
                     ariaLabel={t("推理强度")}
                     value={draft.reasoning_effort ?? ""}
-                    options={effortOptions(true)}
+                    options={effortOptions(true, selected.supported_reasoning_levels)}
                     onChange={(value) => setDraft({ ...draft, reasoning_effort: value || null })}
                   />
                 </FormField>
@@ -220,13 +220,18 @@ function draftFromModel(model: ProviderModel): ProviderModelUpdateInput {
   };
 }
 
-function effortOptions(optional: boolean) {
+function effortOptions(optional: boolean, supportedLevels: string[] = []) {
+  const levels = supportedLevels.length > 0
+    ? supportedLevels.map((level) => ({ value: level, label: level }))
+    : [
+      { value: "low", label: "Low" },
+      { value: "medium", label: "Medium" },
+      { value: "high", label: "High" },
+      { value: "xhigh", label: "Extra High" },
+      { value: "max", label: "Max" },
+    ];
   return [
     ...(optional ? [{ value: "", label: t("不设置") }] : []),
-    { value: "low", label: "Low" },
-    { value: "medium", label: "Medium" },
-    { value: "high", label: "High" },
-    { value: "xhigh", label: "Extra High" },
-    { value: "max", label: "Max" },
+    ...levels,
   ];
 }

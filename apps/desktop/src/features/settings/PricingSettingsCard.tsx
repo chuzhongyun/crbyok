@@ -3,8 +3,6 @@ import type { TokenPricingSettings } from "../../api/generated";
 import { DEFAULT_TOKEN_PRICING, usePricing, useSetPricing } from "../../api/settings";
 import { Button } from "../../ui/Button";
 import { FormField, TextInput } from "../../ui/FormControls";
-import { SettingRow } from "../../ui/SettingRow";
-import { Switch } from "../../ui/Switch";
 import { TitledCard } from "../../ui/TitledCard";
 import { useMessage } from "../../ui/message";
 import styles from "./ProxySettingsCard.module.scss";
@@ -55,24 +53,14 @@ export function PricingSettingsCard() {
   const [draft, setDraft] = useState<PricingDraft>(() => toDraft(pricing));
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [toggling, setToggling] = useState(false);
 
   useEffect(() => {
     if (!editing) setDraft(toDraft(pricing));
   }, [pricing, editing]);
 
-  const toggleEnabled = async (enabled: boolean) => {
-    try {
-      setToggling(true);
-      await setPricing.mutateAsync({ ...pricing, enabled });
-      if (!enabled) setEditing(false);
-      message(enabled ? t("已开启价值估算") : t("已关闭价值估算"));
-    } catch (cause) {
-      message(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setToggling(false);
-    }
-  };
+  useEffect(() => {
+    if (!pricing.enabled) setEditing(false);
+  }, [pricing.enabled]);
 
   const edit = () => {
     setDraft(toDraft(pricing));
@@ -102,7 +90,7 @@ export function PricingSettingsCard() {
     setDraft(toDraft(DEFAULT_TOKEN_PRICING));
   };
 
-  const action = !pricing.enabled ? null : editing ? (
+  const action = editing ? (
     <div className={styles.actionGroup}>
       <Button size="small" disabled={saving} onClick={restoreDefault}>{t("恢复默认")}</Button>
       <Button size="small" disabled={saving} onClick={cancel}>{t("取消")}</Button>
@@ -111,25 +99,15 @@ export function PricingSettingsCard() {
       </Button>
     </div>
   ) : (
-    <button type="button" className={styles.headerAction} disabled={toggling} onClick={edit}>{t("编辑")}</button>
+    <button type="button" className={styles.headerAction} disabled={saving} onClick={edit}>{t("编辑")}</button>
   );
+
+  if (!pricing.enabled) return null;
 
   return (
     <TitledCard title={t("Token 定价")} action={action}>
       <div className={styles.content}>
-        <SettingRow
-          title={<strong>{t("启用价值估算")}</strong>}
-          description={t("默认关闭；开启后在概览页按下方单价估算 Token 费用，单位：美元 / 百万 Token。")}
-          control={
-            <Switch
-              label={t("启用价值估算")}
-              checked={pricing.enabled}
-              disabled={toggling || saving}
-              onChange={(checked) => void toggleEnabled(checked)}
-            />
-          }
-        />
-        {pricing.enabled && (editing ? (
+        {editing ? (
           <div className={styles.customFields}>
             <FormField label={t("输入价格（$/1M）")}>
               <TextInput
@@ -187,7 +165,7 @@ export function PricingSettingsCard() {
               <span className={styles.value}>{formatPrice(pricing.cache_write_per_million)}</span>
             </div>
           </>
-        ))}
+        )}
       </div>
     </TitledCard>
   );

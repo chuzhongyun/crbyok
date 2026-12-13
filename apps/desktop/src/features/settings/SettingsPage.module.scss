@@ -5,20 +5,8 @@
   gap: 16px;
 }
 
-.themeActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: var(--oa-space-card);
-}
-
-.selected {
-  border-color: var(--vscode-focusBorder);
-}
-
-.languageControl {
-  width: 180px;
-  flex: 0 0 auto;
+.page[hidden] {
+  display: none;
 }
 
 .portSettings {

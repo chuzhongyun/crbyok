@@ -271,8 +271,6 @@ pub struct PluginDescriptor {
     pub custom_name: Option<String>,
     #[serde(default = "default_true")]
     pub enabled: bool,
-    #[serde(default)]
-    pub ignore_default_headers: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub login_browser: Option<String>,
     pub version: String,
@@ -484,8 +482,6 @@ pub struct PluginSettingsRequest {
     pub enabled: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_name: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ignore_default_headers: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub login_browser: Option<String>,
 }

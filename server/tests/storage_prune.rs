@@ -383,14 +383,22 @@ async fn retention_setting_bounds_the_cutoff() {
     let default = store.storage_retention().await.unwrap();
     assert_eq!(default, StorageRetention::default());
     assert_eq!(default.retention_days, 90);
-    assert!(default.enabled);
+    assert!(!default.enabled, "auto cleanup is opt-in");
 
     let now = now_ms();
-    assert_eq!(default.cutoff_ms(now), Some(now - 90 * DAY_MS));
+    assert_eq!(default.cutoff_ms(now), None);
+
+    let enabled = StorageRetention {
+        enabled: true,
+        explicitly_confirmed: true,
+        ..default
+    };
+    assert_eq!(enabled.cutoff_ms(now), Some(now - 90 * DAY_MS));
 
     let disabled = StorageRetention {
         enabled: false,
         retention_days: 90,
+        explicitly_confirmed: false,
     };
     assert_eq!(disabled.cutoff_ms(now), None, "disabled keeps everything");
 
@@ -398,6 +406,7 @@ async fn retention_setting_bounds_the_cutoff() {
         .set_storage_retention(StorageRetention {
             enabled: true,
             retention_days: 7,
+            explicitly_confirmed: true,
         })
         .await
         .unwrap();

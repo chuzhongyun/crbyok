@@ -26,10 +26,12 @@ use super::ControlService;
 // 此广告拉取不涉及用户隐私，用户id随机产生
 // 开源项目广告为作者唯一收入来源，PR时请勿去除此广告
 
-pub(super) const ANNOUNCEMENT_ENDPOINTS: [&str; 2] = [
-    "https://ads.cznova.com/api/v1/announcements",
-    "https://crbyok-ads.caped-bulky-8o.workers.dev/api/v1/announcements",
-];
+pub(super) fn announcement_endpoint(language: &str) -> &'static str {
+    match language {
+        "zh-CN" => "https://crbyok.cznova.com/config/announcements/zh-CN.json",
+        _ => "https://crbyok.cznova.com/config/announcements/en-US.json",
+    }
+}
 pub(super) const ADS_ENDPOINTS: [&str; 2] = [
     "https://ads.cznova.com/api/v1/ads?placement=menu&v=2",
     "https://crbyok-ads.caped-bulky-8o.workers.dev/api/v1/ads?placement=menu&v=2",
@@ -49,9 +51,10 @@ pub struct AdRuntime {
     pub promotions: Vec<AdSlot>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(super) struct AnnouncementsPayload {
-    #[serde(default)]
+    pub schema_version: u32,
     pub items: Vec<AnnouncementSlot>,
 }
 
@@ -77,6 +80,7 @@ fn default_dismissible() -> bool {
 #[serde(rename_all = "camelCase")]
 pub struct AnnouncementSlot {
     pub id: String,
+    pub version: String,
     pub enabled: bool,
     #[serde(default)]
     pub display: AnnouncementDisplay,
@@ -88,6 +92,10 @@ pub struct AnnouncementSlot {
     pub dismissible: bool,
     #[serde(default)]
     pub target: AdTarget,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starts_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<String>,
     pub content: AdContent,
 }
 
@@ -182,11 +190,40 @@ fn validate_slot_media(target: &mut AdTarget, content: &mut AdContent) -> Result
 }
 
 impl AnnouncementsPayload {
-    pub(super) fn into_validated_items(mut self) -> Result<Vec<AnnouncementSlot>> {
+    pub(super) fn validate(mut self) -> Result<Self> {
+        if self.schema_version != 1 {
+            return Err(Error::Provider(format!(
+                "unsupported announcement schema version: {}",
+                self.schema_version
+            )));
+        }
         self.items.retain(|item| item.enabled);
         self.items
             .sort_by_key(|item| std::cmp::Reverse(item.priority));
         for item in &mut self.items {
+            item.version = item.version.trim().to_owned();
+            if item.version.is_empty() {
+                return Err(Error::Provider(format!(
+                    "announcement {} has an empty version",
+                    item.id
+                )));
+            }
+            let starts_at = item
+                .starts_at
+                .as_deref()
+                .map(parse_announcement_timestamp)
+                .transpose()?;
+            let expires_at = item
+                .expires_at
+                .as_deref()
+                .map(parse_announcement_timestamp)
+                .transpose()?;
+            if matches!((starts_at, expires_at), (Some(start), Some(end)) if start >= end) {
+                return Err(Error::Provider(format!(
+                    "announcement {} has an invalid validity window",
+                    item.id
+                )));
+            }
             if item.target.title.trim().is_empty() {
                 item.target.title = item.content.title.clone();
                 if item.target.description.trim().is_empty() {
@@ -195,8 +232,66 @@ impl AnnouncementsPayload {
             }
             validate_slot_media(&mut item.target, &mut item.content)?;
         }
-        Ok(self.items)
+        Ok(self)
     }
+
+    pub(super) fn into_active_items(
+        self,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Vec<AnnouncementSlot> {
+        self.items
+            .into_iter()
+            .filter(|item| {
+                let starts_at = item
+                    .starts_at
+                    .as_deref()
+                    .and_then(|value| parse_announcement_timestamp(value).ok());
+                let expires_at = item
+                    .expires_at
+                    .as_deref()
+                    .and_then(|value| parse_announcement_timestamp(value).ok());
+                starts_at.is_none_or(|start| now >= start) && expires_at.is_none_or(|end| now < end)
+            })
+            .collect()
+    }
+}
+
+fn parse_announcement_timestamp(value: &str) -> Result<chrono::DateTime<chrono::Utc>> {
+    chrono::DateTime::parse_from_rfc3339(value)
+        .map(|timestamp| timestamp.with_timezone(&chrono::Utc))
+        .map_err(|error| Error::Provider(format!("invalid announcement timestamp: {error}")))
+}
+
+pub(super) fn announcement_cache_path(language: &str) -> Result<PathBuf> {
+    let locale = if language == "zh-CN" {
+        "zh-CN"
+    } else {
+        "en-US"
+    };
+    Ok(config::cache_dir()?
+        .join("announcements")
+        .join(format!("{locale}.json")))
+}
+
+pub(super) async fn write_announcement_cache(
+    path: &FilePath,
+    payload: &AnnouncementsPayload,
+) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        tokio::fs::create_dir_all(parent).await?;
+    }
+    let bytes = serde_json::to_vec(payload)?;
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("announcements.json");
+    let temporary = path.with_file_name(format!(".{file_name}.{}.tmp", Uuid::new_v4()));
+    tokio::fs::write(&temporary, bytes).await?;
+    if let Err(error) = tokio::fs::rename(&temporary, path).await {
+        let _ = tokio::fs::remove_file(&temporary).await;
+        return Err(error.into());
+    }
+    Ok(())
 }
 
 impl PromotionsPayload {
@@ -467,9 +562,11 @@ mod tests {
     #[test]
     fn validates_and_sorts_separate_announcements_and_promotions() {
         let announcements: AnnouncementsPayload = serde_json::from_value(serde_json::json!({
+            "schemaVersion": 1,
             "items": [
                 {
                     "id": "card-notice",
+                    "version": "1",
                     "priority": 10,
                     "enabled": true,
                     "target": {
@@ -483,6 +580,7 @@ mod tests {
                 },
                 {
                     "id": "modal-notice",
+                    "version": "1",
                     "display": "modal",
                     "keepInSidebar": true,
                     "priority": 100,
@@ -507,7 +605,10 @@ mod tests {
         }))
         .unwrap();
 
-        let validated_announcements = announcements.into_validated_items().unwrap();
+        let validated_announcements = announcements
+            .validate()
+            .unwrap()
+            .into_active_items(chrono::Utc::now());
         assert_eq!(validated_announcements.len(), 2);
         assert_eq!(validated_announcements[0].id, "modal-notice");
         assert_eq!(
@@ -603,5 +704,150 @@ mod tests {
             b"cached image"
         );
         server.abort();
+    }
+
+    #[test]
+    fn rejects_invalid_announcement_schema_version_and_window() {
+        let base_item = |extra: serde_json::Value| {
+            let mut item = serde_json::json!({
+                "id": "notice-1",
+                "version": "1",
+                "enabled": true,
+                "content": { "title": "公告" }
+            });
+            if let (Some(dst), Some(src)) = (item.as_object_mut(), extra.as_object()) {
+                for (k, v) in src {
+                    dst.insert(k.clone(), v.clone());
+                }
+            }
+            item
+        };
+
+        let bad_schema: AnnouncementsPayload = serde_json::from_value(serde_json::json!({
+            "schemaVersion": 2,
+            "items": [base_item(serde_json::json!({}))]
+        }))
+        .unwrap();
+        assert!(bad_schema.validate().is_err());
+
+        let empty_version: AnnouncementsPayload = serde_json::from_value(serde_json::json!({
+            "schemaVersion": 1,
+            "items": [base_item(serde_json::json!({ "version": "   " }))]
+        }))
+        .unwrap();
+        assert!(empty_version.validate().is_err());
+
+        let bad_timestamp: AnnouncementsPayload = serde_json::from_value(serde_json::json!({
+            "schemaVersion": 1,
+            "items": [base_item(serde_json::json!({ "startsAt": "not-a-date" }))]
+        }))
+        .unwrap();
+        assert!(bad_timestamp.validate().is_err());
+
+        for (starts_at, expires_at) in [
+            ("2026-12-13T10:00:00Z", "2026-12-13T10:00:00Z"),
+            ("2026-12-13T12:00:00Z", "2026-12-13T10:00:00Z"),
+        ] {
+            let bad_window: AnnouncementsPayload = serde_json::from_value(serde_json::json!({
+                "schemaVersion": 1,
+                "items": [base_item(serde_json::json!({
+                    "startsAt": starts_at,
+                    "expiresAt": expires_at
+                }))]
+            }))
+            .unwrap();
+            assert!(bad_window.validate().is_err());
+        }
+    }
+
+    #[test]
+    fn filters_announcements_by_active_validity_window() {
+        let payload = serde_json::from_value::<AnnouncementsPayload>(serde_json::json!({
+            "schemaVersion": 1,
+            "items": [
+                {
+                    "id": "windowed",
+                    "version": "1",
+                    "enabled": true,
+                    "startsAt": "2026-12-13T10:00:00Z",
+                    "expiresAt": "2026-12-13T12:00:00Z",
+                    "content": { "title": "限时公告" }
+                },
+                {
+                    "id": "always-on",
+                    "version": "1",
+                    "enabled": true,
+                    "content": { "title": "常驻公告" }
+                }
+            ]
+        }))
+        .unwrap()
+        .validate()
+        .unwrap();
+
+        let ids_at = |rfc3339: &str| {
+            let now = parse_announcement_timestamp(rfc3339).unwrap();
+            payload
+                .clone()
+                .into_active_items(now)
+                .into_iter()
+                .map(|item| item.id)
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(ids_at("2026-12-13T09:59:59Z"), vec!["always-on"]);
+        assert_eq!(
+            ids_at("2026-12-13T10:00:00Z"),
+            vec!["windowed", "always-on"]
+        );
+        assert_eq!(
+            ids_at("2026-12-13T11:30:00Z"),
+            vec!["windowed", "always-on"]
+        );
+        assert_eq!(ids_at("2026-12-13T12:00:00Z"), vec!["always-on"]);
+        assert_eq!(ids_at("2026-12-13T12:00:01Z"), vec!["always-on"]);
+    }
+
+    #[tokio::test]
+    async fn writes_announcement_cache_atomically_without_leaving_temp_files() {
+        let root = tempfile::tempdir().unwrap();
+        let cache_path = root.path().join("announcements").join("zh-CN.json");
+
+        let make_payload = |version: &str| -> AnnouncementsPayload {
+            serde_json::from_value::<AnnouncementsPayload>(serde_json::json!({
+                "schemaVersion": 1,
+                "items": [{
+                    "id": "about",
+                    "version": version,
+                    "enabled": true,
+                    "content": { "title": format!("公告 {version}") }
+                }]
+            }))
+            .unwrap()
+            .validate()
+            .unwrap()
+        };
+
+        write_announcement_cache(&cache_path, &make_payload("1"))
+            .await
+            .unwrap();
+        write_announcement_cache(&cache_path, &make_payload("2"))
+            .await
+            .unwrap();
+
+        let bytes = tokio::fs::read(&cache_path).await.unwrap();
+        let cached: AnnouncementsPayload = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(cached.schema_version, 1);
+        assert_eq!(cached.items.len(), 1);
+        assert_eq!(cached.items[0].version, "2");
+
+        let mut entries = Vec::new();
+        let mut dir = tokio::fs::read_dir(cache_path.parent().unwrap())
+            .await
+            .unwrap();
+        while let Some(entry) = dir.next_entry().await.unwrap() {
+            entries.push(entry.file_name().to_string_lossy().into_owned());
+        }
+        assert_eq!(entries, vec!["zh-CN.json"]);
     }
 }

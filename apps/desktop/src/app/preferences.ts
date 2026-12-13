@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { applyTheme, isThemeId, watchSystemTheme, type ThemeId } from "../design/theme";
 
 /**
- * Small local preferences: theme, interface mode, and update mode.
+ * Small local preferences: appearance, interface, update, and developer modes.
  *
  * Everything that comes from the backend lives in TanStack Query; this module
  * only holds choices the user makes locally, so it is deliberately a plain
@@ -17,12 +17,14 @@ type Preferences = {
   mode: InterfaceMode;
   updateMode: UpdateMode;
   accountDisplayMode: AccountDisplayMode;
+  developerMode: boolean;
 };
 
 const THEME_KEY = "crbyok.theme";
 const MODE_KEY = "crbyok.interface-mode";
 const UPDATE_MODE_KEY = "crbyok.update-mode";
 const ACCOUNT_DISPLAY_MODE_KEY = "crbyok.account-display-mode";
+const DEVELOPER_MODE_KEY = "crbyok.developer-mode";
 
 function savedTheme(): ThemeId {
   try {
@@ -59,11 +61,20 @@ function savedAccountDisplayMode(): AccountDisplayMode {
   }
 }
 
+function savedDeveloperMode(): boolean {
+  try {
+    return localStorage.getItem(DEVELOPER_MODE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
 let snapshot: Preferences = {
   theme: savedTheme(),
   mode: savedMode(),
   updateMode: savedUpdateMode(),
   accountDisplayMode: savedAccountDisplayMode(),
+  developerMode: savedDeveloperMode(),
 };
 const listeners = new Set<() => void>();
 let stopSystemThemeWatch: (() => void) | null = null;
@@ -129,6 +140,14 @@ export const preferences = {
       // Same as above.
     }
     update({ accountDisplayMode });
+  },
+  setDeveloperMode(developerMode: boolean) {
+    try {
+      localStorage.setItem(DEVELOPER_MODE_KEY, String(developerMode));
+    } catch {
+      // The choice still applies for this session.
+    }
+    update({ developerMode });
   },
 };
 

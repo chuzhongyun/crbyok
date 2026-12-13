@@ -17,8 +17,6 @@ import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 import { FormField, TextInput } from "../../ui/FormControls";
 import { Select } from "../../ui/Select";
-import { SettingRow } from "../../ui/SettingRow";
-import { Switch } from "../../ui/Switch";
 import { useMessage } from "../../ui/message";
 import type { CursorModelTestState } from "../models/CursorModelTestResult";
 import { AccountPoolSection } from "./accounts/AccountPoolSection";
@@ -108,16 +106,6 @@ export function PluginProviderDetailView({
         message(trimmed ? t("插件供应商名称已更新") : t("已恢复默认供应商名称"));
       },
       { includeCatalog: true },
-    );
-  };
-
-  const toggleIgnoreDefaultHeaders = (ignore: boolean) => {
-    void run(
-      "plugin-headers",
-      async () => {
-        await controlApi.pluginsUpdateSettings(plugin.id, { ignoreDefaultHeaders: ignore });
-        message(ignore ? t("已为该插件忽略全局默认请求头") : t("已恢复应用全局默认请求头"));
-      },
     );
   };
 
@@ -292,19 +280,6 @@ export function PluginProviderDetailView({
               )}
             </div>
           </FormField>
-
-          <SettingRow
-            title={<strong>{t("忽略全局默认请求头")}</strong>}
-            description={t("开启后，该插件请求上游时不再注入全局「覆盖默认请求头」，避免顶掉插件自带的请求头或触发风控。")}
-            control={
-              <Switch
-                label={t("忽略全局默认请求头")}
-                checked={Boolean(plugin.ignoreDefaultHeaders)}
-                disabled={busyKey !== null}
-                onChange={(checked) => toggleIgnoreDefaultHeaders(checked)}
-              />
-            }
-          />
 
           <FormField
             label={t("登录浏览器")}

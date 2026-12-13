@@ -90,6 +90,8 @@ pub struct ModelInput {
     #[serde(default)]
     pub reasoning_effort: Option<String>,
     #[serde(default)]
+    pub supported_reasoning_levels: Option<Vec<String>>,
+    #[serde(default)]
     pub openai_endpoint: String,
     #[serde(default)]
     pub openai_extra_params_enabled: bool,

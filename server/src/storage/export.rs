@@ -9,7 +9,7 @@
 //!   mutating any database row.
 //! - Imports only the 2.x portable archive format; never reads v1 databases.
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     io::{Cursor, Read, Write},
 };
 
@@ -79,6 +79,8 @@ enum ConfigRecord {
         tooltip_data: String,
         model_id: String,
         reasoning_effort: Option<String>,
+        #[serde(default)]
+        supported_reasoning_levels: Vec<String>,
         openai_endpoint: String,
         openai_extra_params_enabled: bool,
         openai_extra_params: serde_json::Value,
@@ -162,7 +164,24 @@ impl Store {
 
         // 1. Config JSONL (models + settings, never exporting any secret).
         let mut config_lines = Vec::new();
+        let supported_levels_by_model = self
+            .providers()
+            .await?
+            .into_iter()
+            .flat_map(|provider| {
+                provider.models.into_iter().map(move |model| {
+                    (
+                        (model.provider_id, model.model_id),
+                        model.supported_reasoning_levels,
+                    )
+                })
+            })
+            .collect::<HashMap<_, _>>();
         for model in self.models().await? {
+            let supported_reasoning_levels = supported_levels_by_model
+                .get(&(model.provider_id.clone(), model.model_id.clone()))
+                .cloned()
+                .unwrap_or_default();
             let record = ConfigRecord::Model {
                 sort_order: model.sort_order,
                 display_name: model.display_name,
@@ -174,6 +193,7 @@ impl Store {
                 tooltip_data: model.tooltip_data,
                 model_id: model.model_id,
                 reasoning_effort: model.reasoning_effort,
+                supported_reasoning_levels,
                 openai_endpoint: model.openai_endpoint,
                 openai_extra_params_enabled: model.openai_extra_params_enabled,
                 openai_extra_params: model.openai_extra_params,
@@ -455,6 +475,7 @@ impl Store {
                         tooltip_data,
                         model_id,
                         reasoning_effort,
+                        supported_reasoning_levels,
                         openai_endpoint,
                         openai_extra_params_enabled,
                         openai_extra_params,
@@ -488,6 +509,7 @@ impl Store {
                             tooltip_data,
                             model_id,
                             reasoning_effort,
+                            supported_reasoning_levels: Some(supported_reasoning_levels),
                             openai_endpoint,
                             openai_extra_params_enabled,
                             openai_extra_params,

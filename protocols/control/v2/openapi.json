@@ -204,6 +204,12 @@
           "enabled": {
             "type": "boolean"
           },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -216,6 +222,12 @@
             "format": "int32",
             "type": "integer"
           },
+          "startsAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "target": {
             "allOf": [
               {
@@ -227,12 +239,16 @@
               "imageUrl": "",
               "title": ""
             }
+          },
+          "version": {
+            "type": "string"
           }
         },
         "required": [
           "content",
           "enabled",
-          "id"
+          "id",
+          "version"
         ],
         "type": "object"
       },
@@ -1318,6 +1334,40 @@
         "title": "DefaultHeadersPresetsResponse",
         "type": "object"
       },
+      "DefaultHeadersProviderScope": {
+        "description": "Which provider types receive the global default headers.",
+        "oneOf": [
+          {
+            "description": "Only custom HTTP providers receive the defaults.",
+            "enum": [
+              "custom_only"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Only plugin providers receive the defaults.",
+            "enum": [
+              "plugin_only"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "Both custom HTTP and plugin providers receive the defaults.",
+            "enum": [
+              "all"
+            ],
+            "type": "string"
+          },
+          {
+            "description": "No provider receives the defaults.",
+            "enum": [
+              "none"
+            ],
+            "type": "string"
+          }
+        ],
+        "title": "DefaultHeadersProviderScope"
+      },
       "DefaultHeadersSettings": {
         "properties": {
           "enabled": {
@@ -1328,6 +1378,15 @@
               "type": "string"
             },
             "type": "object"
+          },
+          "provider_scope": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DefaultHeadersProviderScope"
+              }
+            ],
+            "default": "custom_only",
+            "description": "Omitted by clients defaults to custom HTTP providers."
           }
         },
         "required": [
@@ -1961,6 +2020,16 @@
             "format": "int64",
             "type": "integer"
           },
+          "supported_reasoning_levels": {
+            "default": null,
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "thinking_budget_tokens": {
             "default": null,
             "format": "uint64",
@@ -2372,10 +2441,6 @@
           },
           "id": {
             "type": "string"
-          },
-          "ignoreDefaultHeaders": {
-            "default": false,
-            "type": "boolean"
           },
           "kind": {
             "$ref": "#/components/schemas/PluginKind"
@@ -3546,12 +3611,6 @@
               "null"
             ]
           },
-          "ignoreDefaultHeaders": {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
           "loginBrowser": {
             "type": [
               "string",
@@ -3890,6 +3949,12 @@
             "format": "int64",
             "type": "integer"
           },
+          "supported_reasoning_levels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "thinking_budget_tokens": {
             "format": "uint64",
             "minimum": 0.0,
@@ -3914,6 +3979,7 @@
           "model_id",
           "provider_id",
           "sort_order",
+          "supported_reasoning_levels",
           "tooltip_data",
           "updated_at_ms"
         ],
@@ -3977,6 +4043,13 @@
               "string",
               "null"
             ]
+          },
+          "supported_reasoning_levels": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "thinking_budget_tokens": {
             "default": null,
@@ -9552,6 +9625,83 @@
         "x-change-topic": "models"
       }
     },
+    "/providers/import-magpie": {
+      "post": {
+        "operationId": "providersImportMagpie",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Provider"
+                }
+              }
+            },
+            "description": "Successful response."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request did not satisfy the contract.",
+            "x-error-code": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The control session is missing or expired.",
+            "x-error-code": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The addressed record does not exist.",
+            "x-error-code": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The supplied revision is stale.",
+            "x-error-code": "revision_conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The backend failed unexpectedly.",
+            "x-error-code": "internal"
+          }
+        },
+        "summary": "Import chat models from a Magpie instance on this machine.",
+        "tags": [
+          "models"
+        ],
+        "x-change-topic": "models"
+      }
+    },
     "/providers/{provider_id}": {
       "delete": {
         "operationId": "providersDelete",
@@ -12587,5 +12737,5 @@
     }
   ],
   "x-control-protocol-version": 2,
-  "x-schema-hash": "b3d9ba0169ad3d4a35b9e379f0cb7e9f5a239b2b5faaba5f2fc07c9843c3adc6"
+  "x-schema-hash": "311c1c26ec5471fa305406802fbf14160fd5052b21c8affd31a4acfdeafd9042"
 }

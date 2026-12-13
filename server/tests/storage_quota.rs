@@ -192,6 +192,7 @@ async fn conversation_retention_and_the_object_pass_are_independent() {
         .set_storage_retention(StorageRetention {
             enabled: false,
             retention_days: 90,
+            explicitly_confirmed: false,
         })
         .await
         .unwrap();

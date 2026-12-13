@@ -2,11 +2,12 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { AnnouncementModal, FloatingCard } from "../../src/shell/notices/NoticeDialogs";
 import { NoticeSidebar } from "../../src/shell/notices/NoticeSidebar";
-import { noticeFingerprint } from "../../src/shell/notices/state";
+import { isAnnouncementActive, noticeFingerprint } from "../../src/shell/notices/state";
 import type { AnnouncementItem, PromotionItem } from "../../src/shell/notices/types";
 
 const sampleAnnouncement: AnnouncementItem = {
   id: "notice-1",
+  version: "1",
   enabled: true,
   display: "modal",
   keepInSidebar: true,
@@ -78,6 +79,8 @@ describe("notices separation", () => {
       />,
     );
 
+    expect(screen.getByText("公告")).toBeInTheDocument();
+    expect(screen.getByText("仅测试展示")).toBeInTheDocument();
     expect(screen.getByText("系统升级公告")).toBeInTheDocument();
     expect(screen.getByText("本次更新分离了公告与推广。")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "不再显示" })).not.toBeInTheDocument();
@@ -109,15 +112,49 @@ describe("notices separation", () => {
     expect(onAction).toHaveBeenCalledWith({ type: "open_browser", url: "https://example.com/b" });
   });
 
-  it("changes content fingerprint when text changes under the same id", () => {
+  it("changes content fingerprint when text, version, or validity window changes under the same id", () => {
     const first = noticeFingerprint({ kind: "announcement", item: sampleAnnouncement });
-    const updated = noticeFingerprint({
+    const updatedText = noticeFingerprint({
       kind: "announcement",
       item: {
         ...sampleAnnouncement,
         content: { ...sampleAnnouncement.content, description: "内容已更新。" },
       },
     });
-    expect(first).not.toBe(updated);
+    const updatedVersion = noticeFingerprint({
+      kind: "announcement",
+      item: {
+        ...sampleAnnouncement,
+        version: "2",
+      },
+    });
+    const updatedWindow = noticeFingerprint({
+      kind: "announcement",
+      item: {
+        ...sampleAnnouncement,
+        startsAt: "2026-12-13T10:00:00Z",
+        expiresAt: "2026-12-14T10:00:00Z",
+      },
+    });
+    expect(first).not.toBe(updatedText);
+    expect(first).not.toBe(updatedVersion);
+    expect(first).not.toBe(updatedWindow);
+  });
+
+  it("evaluates announcement validity windows as half-open [startsAt, expiresAt)", () => {
+    const windowed: AnnouncementItem = {
+      ...sampleAnnouncement,
+      startsAt: "2026-12-13T10:00:00Z",
+      expiresAt: "2026-12-13T12:00:00Z",
+    };
+
+    expect(isAnnouncementActive(sampleAnnouncement, Date.parse("2026-12-13T09:00:00Z"))).toBe(true);
+    expect(isAnnouncementActive(windowed, Date.parse("2026-12-13T09:59:59Z"))).toBe(false);
+    expect(isAnnouncementActive(windowed, Date.parse("2026-12-13T10:00:00Z"))).toBe(true);
+    expect(isAnnouncementActive(windowed, Date.parse("2026-12-13T11:59:59Z"))).toBe(true);
+    expect(isAnnouncementActive(windowed, Date.parse("2026-12-13T12:00:00Z"))).toBe(false);
+    expect(
+      isAnnouncementActive({ ...sampleAnnouncement, startsAt: "invalid-date" }, Date.now()),
+    ).toBe(false);
   });
 });

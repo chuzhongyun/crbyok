@@ -64,6 +64,15 @@ export function useCreateProvider() {
   });
 }
 
+export function useImportMagpie() {
+  const invalidate = useInvalidateProviders();
+  return useMutation({
+    gcTime: 0,
+    mutationFn: () => controlApi.providersImportMagpie(),
+    onSuccess: () => invalidate(),
+  });
+}
+
 export function useUpdateProvider() {
   const invalidate = useInvalidateProviders();
   return useMutation({

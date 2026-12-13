@@ -18,6 +18,7 @@ pub struct ProviderModel {
     pub tooltip_data: String,
     pub hidden: bool,
     pub reasoning_effort: Option<String>,
+    pub supported_reasoning_levels: Vec<String>,
     pub context_window_tokens: Option<u64>,
     pub max_completion_tokens: Option<u64>,
     pub anthropic_max_tokens: Option<u64>,
@@ -39,6 +40,8 @@ pub struct ProviderModelInput {
     pub hidden: bool,
     #[serde(default)]
     pub reasoning_effort: Option<String>,
+    #[serde(default)]
+    pub supported_reasoning_levels: Vec<String>,
     #[serde(default)]
     pub context_window_tokens: Option<u64>,
     #[serde(default)]

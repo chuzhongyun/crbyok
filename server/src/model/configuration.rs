@@ -118,6 +118,8 @@ pub struct ModelConfigInput {
     #[serde(default)]
     pub reasoning_effort: Option<String>,
     #[serde(default)]
+    pub supported_reasoning_levels: Option<Vec<String>>,
+    #[serde(default)]
     pub openai_endpoint: String,
     #[serde(default)]
     pub openai_extra_params_enabled: bool,
@@ -303,6 +305,10 @@ pub fn normalize_model_input(input: &ModelConfigInput) -> Result<ModelConfigInpu
         reasoning_effort: matches!(input.model_type, ModelType::OpenAi | ModelType::Gemini)
             .then_some(reasoning_effort)
             .flatten(),
+        supported_reasoning_levels: input
+            .supported_reasoning_levels
+            .as_ref()
+            .map(|levels| normalize_reasoning_levels(levels)),
         openai_endpoint,
         openai_extra_params_enabled: input.model_type == ModelType::OpenAi
             && input.openai_extra_params_enabled,
@@ -427,6 +433,7 @@ pub struct ProviderModelConfig {
     pub tooltip_data: String,
     pub hidden: bool,
     pub reasoning_effort: Option<String>,
+    pub supported_reasoning_levels: Vec<String>,
     pub context_window_tokens: Option<u64>,
     pub max_completion_tokens: Option<u64>,
     pub anthropic_max_tokens: Option<u64>,
@@ -448,6 +455,8 @@ pub struct ProviderModelInput {
     pub hidden: bool,
     #[serde(default)]
     pub reasoning_effort: Option<String>,
+    #[serde(default)]
+    pub supported_reasoning_levels: Vec<String>,
     #[serde(default)]
     pub context_window_tokens: Option<u64>,
     #[serde(default)]
@@ -590,6 +599,9 @@ pub fn normalize_provider_model_input(
         tooltip_data: input.tooltip_data.trim().to_owned(),
         hidden: input.hidden,
         reasoning_effort,
+        supported_reasoning_levels: normalize_reasoning_levels(
+            &input.supported_reasoning_levels,
+        ),
         context_window_tokens: positive(input.context_window_tokens, "context window")?,
         max_completion_tokens: positive(input.max_completion_tokens, "max completion tokens")?,
         anthropic_max_tokens: positive(input.anthropic_max_tokens, "Anthropic max tokens")?,
@@ -805,17 +817,39 @@ fn normalize_openai_endpoint(value: &str) -> Result<String> {
 }
 
 fn normalize_effort(value: Option<&str>, allow_empty: bool) -> Result<Option<String>> {
-    let value = value.unwrap_or_default().trim().to_ascii_lowercase();
-    if value.is_empty() && allow_empty {
+    let trimmed = value.unwrap_or_default().trim();
+    let normalized = trimmed.to_ascii_lowercase();
+    if normalized.is_empty() && allow_empty {
         return Ok(None);
     }
-    if matches!(value.as_str(), "low" | "medium" | "high" | "xhigh" | "max") {
-        Ok(Some(value))
+    if matches!(
+        normalized.as_str(),
+        "none" | "low" | "medium" | "high" | "xhigh" | "max"
+    ) {
+        Ok(Some(normalized))
+    } else if !trimmed.is_empty()
+        && trimmed.len() <= 64
+        && trimmed
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+    {
+        Ok(Some(trimmed.to_owned()))
     } else {
         Err(Error::Config(format!(
-            "unsupported reasoning effort: {value}"
+            "unsupported reasoning effort: {trimmed}"
         )))
     }
+}
+
+fn normalize_reasoning_levels(levels: &[String]) -> Vec<String> {
+    let mut normalized = Vec::new();
+    for level in levels {
+        let level = level.trim();
+        if !level.is_empty() && !normalized.iter().any(|existing| existing == level) {
+            normalized.push(level.to_owned());
+        }
+    }
+    normalized
 }
 
 fn positive(value: Option<u64>, label: &str) -> Result<Option<u64>> {
@@ -904,6 +938,7 @@ mod tests {
             tooltip_data: "   ".into(),
             model_id: "gpt-5".into(),
             reasoning_effort: None,
+            supported_reasoning_levels: None,
             openai_endpoint: OPENAI_RESPONSES_ENDPOINT.into(),
             openai_extra_params_enabled: false,
             openai_extra_params: empty_object(),

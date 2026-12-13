@@ -12,9 +12,7 @@ import {
 } from "../../app/native/appLifecycle";
 import {
   preferences,
-  useAccountDisplayMode,
   useUpdateMode,
-  type AccountDisplayMode,
   type UpdateMode,
 } from "../../app/preferences";
 import { updateStore, useUpdateStore } from "../../app/updateStore";
@@ -47,7 +45,6 @@ export function AppLifecycleSettingsCard() {
   const native = hasNativeAppLifecycle();
   const dockVisibilitySetting = hasDockVisibilitySetting();
   const updateMode = useUpdateMode();
-  const accountDisplayMode = useAccountDisplayMode();
   const { availableVersion, downloadedVersion, downloadedBytes, totalBytes, lastCheckedAt, checking, downloading, installing } = useUpdateStore();
   const [version, setVersion] = useState("…");
   const [autostart, setAutostart] = useState(false);
@@ -219,24 +216,6 @@ export function AppLifecycleSettingsCard() {
           />
         </div>
       </div>}
-      <div className={styles.row}>
-        <div>
-          <strong>{t("插件账号显示")}</strong>
-          <small>{t("控制插件账号名称的隐私打码方式，不影响套餐与额度显示。")}</small>
-        </div>
-        <div className={styles.modeControl}>
-          <Select
-            value={accountDisplayMode}
-            ariaLabel={t("插件账号显示")}
-            options={[
-              { value: "partial", label: t("部分打码") },
-              { value: "full", label: t("全部显示") },
-              { value: "blur", label: t("完全打码") },
-            ]}
-            onChange={(next) => preferences.setAccountDisplayMode(next as AccountDisplayMode)}
-          />
-        </div>
-      </div>
     </TitledCard>
     <TitledCard title={t("更新")}>
       <div className={styles.row}>

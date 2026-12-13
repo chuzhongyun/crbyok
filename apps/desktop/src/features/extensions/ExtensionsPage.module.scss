@@ -7,6 +7,34 @@
   padding-top: 10px;
 }
 
+.dropOverlay {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--vscode-editor-background) 78%, transparent);
+  pointer-events: none;
+}
+
+.dropOverlayCard {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  padding: 28px 36px;
+  color: var(--vscode-foreground);
+  background: var(--vscode-sideBar-background);
+  border: 2px dashed var(--vscode-focusBorder);
+  border-radius: 14px;
+  box-shadow: var(--oa-dropdown-shadow);
+  text-align: center;
+
+  span {
+    color: var(--vscode-descriptionForeground);
+  }
+}
+
 .pluginCard {
   min-width: 0;
   min-height: 164px;

@@ -35,6 +35,14 @@ pub(super) async fn create(
     Ok(Json(provider_list(&providers)))
 }
 
+pub(super) async fn import_magpie(
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::Provider>> {
+    let _mutation = PROVIDER_MUTATIONS.lock().await;
+    let imported = service.import_local_magpie().await?;
+    Ok(Json(mapping::provider(&imported)))
+}
+
 pub(super) async fn update(
     State(service): State<ControlService>,
     Path(provider_id): Path<String>,

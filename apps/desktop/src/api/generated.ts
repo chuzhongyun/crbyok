@@ -6,7 +6,7 @@ export const CONTROL_PROTOCOL_VERSION = 2 as const;
 export const DEFAULT_PAGE_SIZE = 50 as const;
 export const MAX_PAGE_SIZE = 200 as const;
 
-export const CONTROL_SCHEMA_HASH = "b3d9ba0169ad3d4a35b9e379f0cb7e9f5a239b2b5faaba5f2fc07c9843c3adc6" as const;
+export const CONTROL_SCHEMA_HASH = "311c1c26ec5471fa305406802fbf14160fd5052b21c8affd31a4acfdeafd9042" as const;
 
 export type ChangeTopic = "meta" | "models" | "calls" | "settings" | "storage" | "plugins" | "harness";
 
@@ -15,6 +15,7 @@ export const CONTROL_OPERATION_TOPICS = {
   overview: "calls",
   providersList: "models",
   providersCreate: "models",
+  providersImportMagpie: "models",
   providersUpdate: "models",
   providersDelete: "models",
   providersDiscover: "models",
@@ -185,10 +186,13 @@ export interface AnnouncementSlot {
   dismissible?: boolean;
   display?: AnnouncementDisplay;
   enabled: boolean;
+  expiresAt?: string | null;
   id: string;
   keepInSidebar?: boolean;
   priority?: number;
+  startsAt?: string | null;
   target?: AdTarget;
+  version: string;
 }
 
 export interface ArchiveImportResult {
@@ -420,9 +424,12 @@ export interface DefaultHeadersPresetsResponse {
   presets: DefaultHeaderPreset[];
 }
 
+export type DefaultHeadersProviderScope = "custom_only" | "plugin_only" | "all" | "none";
+
 export interface DefaultHeadersSettings {
   enabled: boolean;
   headers: Record<string, string>;
+  provider_scope?: DefaultHeadersProviderScope;
 }
 
 export interface DesktopSettings {
@@ -564,6 +571,7 @@ export interface ModelInput {
   openai_extra_params_enabled?: boolean;
   reasoning_effort?: string | null;
   sort_order?: number;
+  supported_reasoning_levels?: string[] | null;
   thinking_budget_tokens?: number | null;
   tooltip_data?: string;
   type: ModelType;
@@ -663,7 +671,6 @@ export interface PluginDescriptor {
   enabled?: boolean;
   icon: string;
   id: string;
-  ignoreDefaultHeaders?: boolean;
   kind: PluginKind;
   loadError?: string | null;
   loginBrowser?: string | null;
@@ -920,7 +927,6 @@ export interface PluginRuntimeStatus {
 export interface PluginSettingsRequest {
   customName?: string | null;
   enabled?: boolean | null;
-  ignoreDefaultHeaders?: boolean | null;
   loginBrowser?: string | null;
 }
 
@@ -995,6 +1001,7 @@ export interface ProviderModel {
   provider_id: string;
   reasoning_effort?: string | null;
   sort_order: number;
+  supported_reasoning_levels: string[];
   thinking_budget_tokens?: number | null;
   tooltip_data: string;
   updated_at_ms: number;
@@ -1009,6 +1016,7 @@ export interface ProviderModelInput {
   max_completion_tokens?: number | null;
   model_id: string;
   reasoning_effort?: string | null;
+  supported_reasoning_levels?: string[];
   thinking_budget_tokens?: number | null;
   tooltip_data?: string;
 }
@@ -1404,6 +1412,7 @@ export function createControlApi(transport: ControlTransport) {
     overview: (query: OverviewQuery, options?: ControlRequestOptions) => transport.request<Overview>("GET", withQuery(`/overview`, query), options),
     providersList: (options?: ControlRequestOptions) => transport.request<ProviderList>("GET", `/providers`, options),
     providersCreate: (body: ProviderInput, options?: ControlRequestOptions) => transport.request<ProviderList>("POST", `/providers`, { ...options, body }),
+    providersImportMagpie: (options?: ControlRequestOptions) => transport.request<Provider>("POST", `/providers/import-magpie`, options),
     providersUpdate: (providerId: string, revision: string, body: ProviderInput, options?: ControlRequestOptions) => transport.request<Provider>("PUT", `/providers/${pathParam(providerId)}`, { ...options, revision, body }),
     providersDelete: (providerId: string, revision: string, options?: ControlRequestOptions) => transport.request<void>("DELETE", `/providers/${pathParam(providerId)}`, { ...options, revision }),
     providersDiscover: (providerId: string, options?: ControlRequestOptions) => transport.request<Provider>("POST", `/providers/${pathParam(providerId)}/discover`, options),

@@ -33,6 +33,7 @@ pub(crate) fn router() -> Router<ControlService> {
         .route("/overview", get(overview::get))
         // Providers
         .route("/providers", get(providers::list).post(providers::create))
+        .route("/providers/import-magpie", post(providers::import_magpie))
         .route("/providers/favicon", post(providers::fetch_favicon))
         .route(
             "/providers/{provider_id}",

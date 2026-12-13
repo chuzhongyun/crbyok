@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { usePreferences } from "../../app/preferences";
 import type {
   InstallRemotePluginRequest,
   PluginDescriptor,
@@ -64,6 +65,7 @@ type ActivePluginInstall = {
 export function ExtensionsPage() {
   const navigate = useNavigate();
   const message = useMessage();
+  const { developerMode } = usePreferences();
   const { data: pluginRuntime = null } = usePluginRuntime();
   const { data: plugins = [] } = usePlugins();
   const [tab, setTab] = useState<ExtensionsTab>("installed");
@@ -95,6 +97,7 @@ export function ExtensionsPage() {
   const initializeRuntime = useInitializePluginRuntime();
   const cancelRuntime = useCancelPluginRuntime();
   const [progressOpen, setProgressOpen] = useState(false);
+  const [fileDropActive, setFileDropActive] = useState(false);
   const [starting, setStarting] = useState(false);
   const cancelRequested = useRef(false);
 
@@ -212,6 +215,52 @@ export function ExtensionsPage() {
       : { source: "community", packageName: spec };
     return executeInstall({ id: "__direct__", name: spec, mode: "install" }, payload, true);
   };
+  const handleDirectInstallRef = useRef(handleDirectInstall);
+  handleDirectInstallRef.current = handleDirectInstall;
+
+  useEffect(() => {
+    if (!developerMode || !("__TAURI_INTERNALS__" in window)) {
+      setFileDropActive(false);
+      return;
+    }
+
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    void import("@tauri-apps/api/webview")
+      .then(({ getCurrentWebview }) =>
+        getCurrentWebview().onDragDropEvent(({ payload }) => {
+          if (payload.type === "enter") {
+            setFileDropActive(true);
+          } else if (payload.type === "leave") {
+            setFileDropActive(false);
+          } else if (payload.type === "drop") {
+            setFileDropActive(false);
+            if (payload.paths.length !== 1) {
+              message(t("请一次拖入一个插件目录或压缩包。"));
+              return;
+            }
+            if (pluginRuntime?.state !== "ready") {
+              message(t("请先初始化插件运行时，再拖入插件安装。"));
+              return;
+            }
+            void handleDirectInstallRef.current(payload.paths[0]);
+          }
+        }),
+      )
+      .then((stopListening) => {
+        if (cancelled) stopListening();
+        else unlisten = stopListening;
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) message(cause instanceof Error ? cause.message : String(cause));
+      });
+
+    return () => {
+      cancelled = true;
+      setFileDropActive(false);
+      unlisten?.();
+    };
+  }, [developerMode, message, pluginRuntime?.state]);
 
   const updateAllInstalled = async () => {
     const targets = Array.from(updatesById.values());
@@ -354,6 +403,14 @@ export function ExtensionsPage() {
         title={t("扩展管理")}
         sections={[{ key: tab === "marketplace" ? "plugin-marketplace" : "installed-plugins", estimatedHeight, content }]}
       />
+      {fileDropActive && (
+        <div className={styles.dropOverlay} aria-live="polite">
+          <div className={styles.dropOverlayCard}>
+            <strong>{t("拖放以安装插件")}</strong>
+            <span>{t("支持插件目录或 ZIP 压缩包")}</span>
+          </div>
+        </div>
+      )}
       <RuntimeProgressModal
         open={progressOpen}
         status={pluginRuntime}

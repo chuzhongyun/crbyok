@@ -19,6 +19,7 @@ describe("preferences", () => {
       mode: "simple",
       updateMode: "auto",
       accountDisplayMode: "partial",
+      developerMode: false,
     });
   });
 
@@ -80,6 +81,7 @@ describe("preferences", () => {
       mode: "expert",
       updateMode: "auto",
       accountDisplayMode: "partial",
+      developerMode: false,
     });
     expect(localStorage.getItem("crbyok.interface-mode")).toBe("expert");
   });
@@ -104,11 +106,22 @@ describe("preferences", () => {
     expect(localStorage.getItem("crbyok.account-display-mode")).toBe("blur");
   });
 
+  it("persists developer mode choices", () => {
+    module.preferences.setDeveloperMode(true);
+    expect(module.preferences.getSnapshot().developerMode).toBe(true);
+    expect(localStorage.getItem("crbyok.developer-mode")).toBe("true");
+
+    module.preferences.setDeveloperMode(false);
+    expect(module.preferences.getSnapshot().developerMode).toBe(false);
+    expect(localStorage.getItem("crbyok.developer-mode")).toBe("false");
+  });
+
   it("restores saved choices on the next module load", async () => {
     localStorage.setItem("crbyok.theme", "default-light");
     localStorage.setItem("crbyok.interface-mode", "expert");
     localStorage.setItem("crbyok.update-mode", "manual");
     localStorage.setItem("crbyok.account-display-mode", "blur");
+    localStorage.setItem("crbyok.developer-mode", "true");
     vi.resetModules();
 
     const restored = await import("../../src/app/preferences");
@@ -118,6 +131,7 @@ describe("preferences", () => {
       mode: "expert",
       updateMode: "manual",
       accountDisplayMode: "blur",
+      developerMode: true,
     });
   });
 });

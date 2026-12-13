@@ -30,7 +30,7 @@ const PROVIDER_COLUMNS: &str = r#"
 
 const PROVIDER_MODEL_COLUMNS: &str = r#"
     id, provider_id, sort_order, model_id, display_name, tooltip_data, hidden,
-    reasoning_effort, context_window_tokens, max_completion_tokens,
+    reasoning_effort, supported_reasoning_levels_json, context_window_tokens, max_completion_tokens,
     anthropic_max_tokens, anthropic_thinking_effort, thinking_budget_tokens,
     created_at_ms, updated_at_ms
 "#;
@@ -741,7 +741,8 @@ impl Store {
         let result = sqlx::query(
             r#"UPDATE provider_models SET
                 sort_order = ?, display_name = ?, hidden = ?, tooltip_data = ?, model_id = ?,
-                reasoning_effort = ?, context_window_tokens = ?, max_completion_tokens = ?,
+                reasoning_effort = ?, supported_reasoning_levels_json = COALESCE(?, supported_reasoning_levels_json),
+                context_window_tokens = ?, max_completion_tokens = ?,
                 anthropic_max_tokens = ?, anthropic_thinking_effort = ?,
                 thinking_budget_tokens = ?, updated_at_ms = ?
             WHERE id = ?"#,
@@ -752,6 +753,13 @@ impl Store {
         .bind(&input.tooltip_data)
         .bind(&input.model_id)
         .bind(&input.reasoning_effort)
+        .bind(
+            input
+                .supported_reasoning_levels
+                .as_ref()
+                .map(serde_json::to_string)
+                .transpose()?,
+        )
         .bind(input.context_window_tokens.map(to_i64).transpose()?)
         .bind(input.max_completion_tokens.map(to_i64).transpose()?)
         .bind(input.anthropic_max_tokens.map(to_i64).transpose()?)
@@ -911,10 +919,10 @@ async fn insert_provider_model(
     sqlx::query(
         r#"INSERT INTO provider_models(
             id, provider_id, sort_order, model_id, display_name, tooltip_data, hidden,
-            reasoning_effort, context_window_tokens, max_completion_tokens,
+            reasoning_effort, supported_reasoning_levels_json, context_window_tokens, max_completion_tokens,
             anthropic_max_tokens, anthropic_thinking_effort, thinking_budget_tokens,
             created_at_ms, updated_at_ms
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
     )
     .bind(id)
     .bind(provider_id)
@@ -924,6 +932,7 @@ async fn insert_provider_model(
     .bind(&input.tooltip_data)
     .bind(input.hidden)
     .bind(&input.reasoning_effort)
+    .bind(serde_json::to_string(&input.supported_reasoning_levels)?)
     .bind(input.context_window_tokens.map(to_i64).transpose()?)
     .bind(input.max_completion_tokens.map(to_i64).transpose()?)
     .bind(input.anthropic_max_tokens.map(to_i64).transpose()?)
@@ -988,10 +997,10 @@ async fn insert_provider_model_from_model_input(
     sqlx::query(
         r#"INSERT INTO provider_models(
             id, provider_id, sort_order, model_id, display_name, tooltip_data, hidden,
-            reasoning_effort, context_window_tokens, max_completion_tokens,
+            reasoning_effort, supported_reasoning_levels_json, context_window_tokens, max_completion_tokens,
             anthropic_max_tokens, anthropic_thinking_effort, thinking_budget_tokens,
             created_at_ms, updated_at_ms
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
     )
     .bind(id)
     .bind(provider_id)
@@ -1001,6 +1010,12 @@ async fn insert_provider_model_from_model_input(
     .bind(&input.tooltip_data)
     .bind(input.hidden)
     .bind(&input.reasoning_effort)
+    .bind(serde_json::to_string(
+        input
+            .supported_reasoning_levels
+            .as_deref()
+            .unwrap_or_default(),
+    )?)
     .bind(input.context_window_tokens.map(to_i64).transpose()?)
     .bind(input.max_completion_tokens.map(to_i64).transpose()?)
     .bind(input.anthropic_max_tokens.map(to_i64).transpose()?)
@@ -1059,6 +1074,9 @@ fn provider_model_from_row(row: sqlx::sqlite::SqliteRow) -> Result<ProviderModel
         tooltip_data: row.try_get("tooltip_data")?,
         hidden: row.try_get("hidden")?,
         reasoning_effort: row.try_get("reasoning_effort")?,
+        supported_reasoning_levels: serde_json::from_str(
+            row.try_get::<String, _>("supported_reasoning_levels_json")?.as_str(),
+        )?,
         context_window_tokens: optional_u64(&row, "context_window_tokens")?,
         max_completion_tokens: optional_u64(&row, "max_completion_tokens")?,
         anthropic_max_tokens: optional_u64(&row, "anthropic_max_tokens")?,
@@ -1145,6 +1163,7 @@ mod tests {
             tooltip_data: "Test Model".into(),
             model_id: "test-model".into(),
             reasoning_effort: None,
+            supported_reasoning_levels: None,
             openai_endpoint: crate::model::OPENAI_CHAT_ENDPOINT.into(),
             openai_extra_params_enabled: false,
             openai_extra_params: serde_json::json!({}),
@@ -1187,6 +1206,7 @@ mod tests {
                     tooltip_data: String::new(),
                     hidden: false,
                     reasoning_effort: None,
+                    supported_reasoning_levels: Vec::new(),
                     context_window_tokens: None,
                     max_completion_tokens: None,
                     anthropic_max_tokens: None,
@@ -1238,6 +1258,7 @@ mod tests {
                         tooltip_data: String::new(),
                         hidden: false,
                         reasoning_effort: None,
+                        supported_reasoning_levels: Vec::new(),
                         context_window_tokens: None,
                         max_completion_tokens: None,
                         anthropic_max_tokens: None,
@@ -1250,6 +1271,7 @@ mod tests {
                         tooltip_data: String::new(),
                         hidden: false,
                         reasoning_effort: None,
+                        supported_reasoning_levels: Vec::new(),
                         context_window_tokens: None,
                         max_completion_tokens: None,
                         anthropic_max_tokens: None,

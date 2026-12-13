@@ -1,0 +1,14 @@
+.themeActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.selected {
+  border-color: var(--vscode-focusBorder);
+}
+
+.selectControl {
+  width: 180px;
+  flex: 0 0 auto;
+}

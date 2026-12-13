@@ -1,4 +1,5 @@
 import type { IconifyIcon } from "@iconify/react";
+import magpieIconUrl from "../../design/assets/icons/magpie.png";
 
 export type BrandIconEntry = {
   id: string;
@@ -217,7 +218,9 @@ export function resolveProviderIcon(
     return { kind: "image", src: value };
   }
   if (value.startsWith("brand:")) {
-    const brand = BRAND_BY_ID.get(value.slice("brand:".length));
+    const brandId = value.slice("brand:".length);
+    if (brandId === "magpie") return { kind: "image", src: magpieIconUrl };
+    const brand = BRAND_BY_ID.get(brandId);
     if (brand) return { kind: "svg", icon: brand.icon };
   }
   if (value.startsWith("icon:")) {

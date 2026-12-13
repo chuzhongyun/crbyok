@@ -35,12 +35,15 @@ export type AnnouncementDisplay = "card" | "modal";
 
 export type AnnouncementItem = {
   id: string;
+  version: string;
   enabled: boolean;
   display?: AnnouncementDisplay;
   keepInSidebar?: boolean;
   priority?: number;
   dismissible?: boolean;
   target: NoticeTarget;
+  startsAt?: string;
+  expiresAt?: string;
   content: NoticeContent;
 };
 

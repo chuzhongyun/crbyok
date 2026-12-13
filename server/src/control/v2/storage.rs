@@ -95,10 +95,12 @@ pub(super) async fn update_retention(
     State(service): State<ControlService>,
     ApiJson(body): ApiJson<api::StorageRetention>,
 ) -> ApiResult<Json<api::StorageRetention>> {
+    let current = service.storage_retention().await?;
     let saved = service
         .set_storage_retention(StorageRetention {
             enabled: body.enabled,
             retention_days: body.retention_days,
+            explicitly_confirmed: body.enabled || current.explicitly_confirmed,
         })
         .await?;
     Ok(Json(api::StorageRetention {

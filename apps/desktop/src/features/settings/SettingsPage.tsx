@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import type { CredentialMutation, TabSettings } from "../../api/generated";
 import {
   useObservability,
@@ -11,8 +10,11 @@ import {
   useSetTabSettings,
   useTabSettings,
 } from "../../api/settings";
+import { PageActions } from "../../shell/PageActions";
 import { PageContent } from "../../shell/layout/PageContent";
+import { preferences, usePreferences } from "../../app/preferences";
 import { AppLifecycleSettingsCard } from "./AppLifecycleSettingsCard";
+import { AppearanceSettingsCard } from "./AppearanceSettingsCard";
 import { CommitSettingsCard } from "./CommitSettingsCard";
 import { DefaultHeadersSettingsCard } from "./DefaultHeadersSettingsCard";
 import { ExternalApiSettingsCard } from "./ExternalApiSettingsCard";
@@ -23,17 +25,16 @@ import { TabSettingsCard } from "./TabSettingsCard";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
 import { FormField, TextInput } from "../../ui/FormControls";
-import { Select } from "../../ui/Select";
+import { SegmentedGroup } from "../../ui/SegmentedGroup";
 import { SettingRow } from "../../ui/SettingRow";
+import { Switch } from "../../ui/Switch";
 import { TitledCard } from "../../ui/TitledCard";
-import { setLocalePreference, useI18n, type LocalePreference } from "../../i18n/store";
 import { useMessage } from "../../ui/message";
-import { preferences, usePreferences } from "../../app/preferences";
-import { themeOptions } from "../../design/theme";
 import styles from "./SettingsPage.module.scss";
 
+type SettingsSection = "general" | "network" | "cursor" | "advanced";
+
 export function SettingsPage() {
-  const navigate = useNavigate();
   const observability = useObservability();
   const portsQuery = usePorts();
   const proxyQuery = useProxySettings();
@@ -46,9 +47,9 @@ export function SettingsPage() {
   const ports = portsQuery.data ?? { proxy_port: 0, service_port: 0 };
   const outboundProxy = proxyQuery.data ?? null;
   const tabSettings = tabQuery.data ?? null;
-  const { theme, mode } = usePreferences();
-  const { preference, locale } = useI18n();
+  const { developerMode } = usePreferences();
   const message = useMessage();
+  const [section, setSection] = useState<SettingsSection>("general");
   const [proxyPort, setProxyPort] = useState(String(ports.proxy_port));
   const [servicePort, setServicePort] = useState(String(ports.service_port));
   const [editingPorts, setEditingPorts] = useState(false);
@@ -188,136 +189,108 @@ export function SettingsPage() {
   };
 
   const content = (
-    <div className={styles.page}>
-      <TitledCard title={t("调用观测")}>
-        <SettingRow
-          title={<strong>{t("详细模式")}</strong>}
-          description={t("额外保存完整请求和流响应；默认只保存时间、状态与用量。")}
-          control={
-            <Checkbox
-              label={t("详细模式")}
-              checked={detailed}
-              onChange={(checked) => setObservability.mutate(checked)}
-            />
-          }
-        />
-      </TitledCard>
-      <div data-expert-only>
-        <TitledCard title={t("端口设置")} action={editingPorts ? (
-          <div className={styles.cardActions}>
-            <Button size="small" disabled={savingPorts} onClick={cancelPortEdit}>{t("取消")}</Button>
-            <Button variant="primary" size="small" disabled={savingPorts} onClick={() => void savePorts()}>{savingPorts ? t("保存中…") : t("保存")}</Button>
-          </div>
-        ) : (
-          <Button variant="link" onClick={editPorts}>{t("编辑")}</Button>
-        )}>
-          <div className={styles.portSettings}>
-            <div className={styles.portFields}>
-              {editingPorts ? <><FormField
-                label={t("代理端口")}
-                hint={t("Cursor 使用的本地代理端口；填写 0 时启动时随机选择。")}
-              >
-                <TextInput
-                  type="number"
-                  min={0}
-                  max={65535}
-                  step={1}
-                  value={proxyPort}
-                  onChange={(event) => setProxyPort(event.target.value)}
-                />
-              </FormField>
-              <FormField
-                label={t("服务端口")}
-                hint={t("桌面前端连接的本地管理服务端口；填写 0 时启动时随机选择。")}
-              >
-                <TextInput
-                  type="number"
-                  min={0}
-                  max={65535}
-                  step={1}
-                  value={servicePort}
-                  onChange={(event) => setServicePort(event.target.value)}
-                />
-              </FormField></> : <>
-                <div className={styles.portValue}><strong>{t("代理端口")}</strong><span>{ports.proxy_port}</span></div>
-                <div className={styles.portValue}><strong>{t("服务端口")}</strong><span>{ports.service_port}</span></div>
-              </>}
+    <>
+      <div className={styles.page} hidden={section !== "general"}>
+        <AppearanceSettingsCard />
+        <AppLifecycleSettingsCard />
+      </div>
+      <div className={styles.page} hidden={section !== "network"}>
+        <div data-expert-only>
+          <TitledCard title={t("端口设置")} action={editingPorts ? (
+            <div className={styles.cardActions}>
+              <Button size="small" disabled={savingPorts} onClick={cancelPortEdit}>{t("取消")}</Button>
+              <Button variant="primary" size="small" disabled={savingPorts} onClick={() => void savePorts()}>{savingPorts ? t("保存中…") : t("保存")}</Button>
             </div>
-            <div className={styles.portFooter}>
-              <small>{t("端口被占用时会自动选择新的随机端口并保存。修改后需要重启软件才会生效。")}</small>
+          ) : (
+            <Button variant="link" onClick={editPorts}>{t("编辑")}</Button>
+          )}>
+            <div className={styles.portSettings}>
+              <div className={styles.portFields}>
+                {editingPorts ? <><FormField
+                  label={t("代理端口")}
+                  hint={t("Cursor 使用的本地代理端口；填写 0 时启动时随机选择。")}
+                >
+                  <TextInput
+                    type="number"
+                    min={0}
+                    max={65535}
+                    step={1}
+                    value={proxyPort}
+                    onChange={(event) => setProxyPort(event.target.value)}
+                  />
+                </FormField>
+                <FormField
+                  label={t("服务端口")}
+                  hint={t("桌面前端连接的本地管理服务端口；填写 0 时启动时随机选择。")}
+                >
+                  <TextInput
+                    type="number"
+                    min={0}
+                    max={65535}
+                    step={1}
+                    value={servicePort}
+                    onChange={(event) => setServicePort(event.target.value)}
+                  />
+                </FormField></> : <>
+                  <div className={styles.portValue}><strong>{t("代理端口")}</strong><span>{ports.proxy_port}</span></div>
+                  <div className={styles.portValue}><strong>{t("服务端口")}</strong><span>{ports.service_port}</span></div>
+                </>}
+              </div>
+              <div className={styles.portFooter}>
+                <small>{t("端口被占用时会自动选择新的随机端口并保存。修改后需要重启软件才会生效。")}</small>
+              </div>
             </div>
-          </div>
+          </TitledCard>
+        </div>
+        <ExternalApiSettingsCard servicePort={ports.service_port} />
+        <ProxySettingsCard settings={outboundProxy} draft={proxyDraft} editing={editingProxy} saving={setProxy.isPending} onDraftChange={setProxyDraft} onEdit={editProxy} onCancel={cancelProxyEdit} onSave={() => void saveProxy()} />
+        <DefaultHeadersSettingsCard />
+      </div>
+      <div className={styles.page} hidden={section !== "cursor"}>
+        <TabSettingsCard settings={tabSettings} draft={tabDraft} editing={editingTab} saving={setTab.isPending} onDraftChange={setTabDraft} onEdit={editTab} onCancel={cancelTabEdit} onSave={() => void saveTab()} />
+        <CommitSettingsCard />
+        <RedactionSettingsCard />
+      </div>
+      <div className={styles.page} hidden={section !== "advanced"}>
+        <TitledCard title={t("调用观测")}>
+          <SettingRow
+            title={<strong>{t("详细模式")}</strong>}
+            description={t("额外保存完整请求和流响应；默认只保存时间、状态与用量。")}
+            control={
+              <Checkbox
+                label={t("详细模式")}
+                checked={detailed}
+                onChange={(checked) => setObservability.mutate(checked)}
+              />
+            }
+          />
+        </TitledCard>
+        <PricingSettingsCard />
+        <TitledCard title={t("开发者选项")}>
+          <SettingRow
+            title={<strong>{t("开发者模式")}</strong>}
+            description={t("开启后可在扩展管理页拖入插件目录或 ZIP 压缩包安装；需先初始化插件运行时。")}
+            control={
+              <Switch
+                label={t("开发者模式")}
+                checked={developerMode}
+                onChange={(checked) => preferences.setDeveloperMode(checked)}
+              />
+            }
+          />
         </TitledCard>
       </div>
-      <ExternalApiSettingsCard servicePort={ports.service_port} />
-      <ProxySettingsCard settings={outboundProxy} draft={proxyDraft} editing={editingProxy} saving={setProxy.isPending} onDraftChange={setProxyDraft} onEdit={editProxy} onCancel={cancelProxyEdit} onSave={() => void saveProxy()} />
-      <DefaultHeadersSettingsCard />
-      <RedactionSettingsCard />
-      <TabSettingsCard settings={tabSettings} draft={tabDraft} editing={editingTab} saving={setTab.isPending} onDraftChange={setTabDraft} onEdit={editTab} onCancel={cancelTabEdit} onSave={() => void saveTab()} />
-      <CommitSettingsCard />
-      <PricingSettingsCard />
-      <AppLifecycleSettingsCard />
-      <TitledCard title={t("语言")}>
-        <SettingRow
-          title={<strong>{t("界面语言")}</strong>}
-          description={t("默认跟随操作系统；不支持的系统语言使用英文。当前：{language}", { language: locale === "zh-CN" ? "简体中文" : locale === "pt-BR" ? "Português (Brasil)" : "English" })}
-          control={
-            <div className={styles.languageControl}>
-              <Select
-                value={preference}
-                ariaLabel={t("界面语言")}
-                options={[
-                  { value: "system", label: t("跟随系统") },
-                  { value: "zh-CN", label: "简体中文" },
-                  { value: "en-US", label: "English" },
-                  { value: "pt-BR", label: "Português (Brasil)" },
-                ]}
-                onChange={(value) => setLocalePreference(value as LocalePreference)}
-              />
-            </div>
-          }
-        />
-      </TitledCard>
-      <TitledCard title={t("主题")}>
-        <div className={styles.themeActions}>
-          {themeOptions.map(({ id }) => (
-            <Button
-              className={theme === id ? styles.selected : ""}
-              key={id}
-              onClick={() => preferences.setTheme(id)}
-            >
-              {id === "system" ? t("跟随系统") : id === "default-dark" ? t("默认暗色") : t("默认亮色")}
-            </Button>
-          ))}
-        </div>
-      </TitledCard>
-      <TitledCard title={t("界面模式")}>
-        <SettingRow
-          title={<strong>{t("界面模式")}</strong>}
-          description={t("简单模式只显示日常配置；专家模式额外显示端口和存储维护等高级选项。")}
-          control={
-            <div className={styles.languageControl}>
-              <Select
-                value={mode}
-                ariaLabel={t("界面模式")}
-                options={[
-                  { value: "simple", label: t("简单模式") },
-                  { value: "expert", label: t("专家模式") },
-                ]}
-                onChange={(value) => preferences.setMode(value === "expert" ? "expert" : "simple")}
-              />
-            </div>
-          }
-        />
-      </TitledCard>
-      <TitledCard title={t("存储与导出")}>
-        <SettingRow
-          title={<strong>{t("配额、清理与便携归档")}</strong>}
-          description={t("管理磁盘配额、置顶对话保护、后台清理任务及便携式导入导出。")}
-          control={<Button size="small" onClick={() => navigate("/storage")}>{t("打开存储管理")}</Button>}
-        />
-      </TitledCard>
-    </div>
+    </>
   );
-  return <PageContent title={t("设置")} sections={[{ key: "settings", estimatedHeight: 1100, content }]} />;
+  return <>
+    <PageActions position="left">
+      <SegmentedGroup ariaLabel={t("设置分类")}>
+        <button type="button" aria-pressed={section === "general"} onClick={() => setSection("general")}>{t("常规与外观")}</button>
+        <button type="button" aria-pressed={section === "network"} onClick={() => setSection("network")}>{t("网络与接口")}</button>
+        <button type="button" aria-pressed={section === "cursor"} onClick={() => setSection("cursor")}>{t("Cursor 与隐私")}</button>
+        <button type="button" aria-pressed={section === "advanced"} onClick={() => setSection("advanced")}>{t("数据与高级")}</button>
+      </SegmentedGroup>
+    </PageActions>
+    <PageContent title={t("设置")} sections={[{ key: "settings", estimatedHeight: 1800, content }]} />
+  </>;
 }

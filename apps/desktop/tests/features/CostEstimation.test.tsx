@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TokenPricingSettings } from "../../src/api/generated";
 import { HomeMetrics } from "../../src/features/home/metrics/HomeMetrics";
 import { PricingSettingsCard } from "../../src/features/settings/PricingSettingsCard";
+import { ValueEstimationSettingsRow } from "../../src/features/settings/ValueEstimationSettingsRow";
 
 const { mutateAsyncMock, usePricingMock } = vi.hoisted(() => ({
   mutateAsyncMock: vi.fn(),
@@ -81,11 +82,16 @@ describe("cost estimation toggle", () => {
     expect(screen.getByText("$15.50")).toBeInTheDocument();
   });
 
-  it("hides pricing fields when disabled and persists toggle changes in PricingSettingsCard", async () => {
+  it("hides PricingSettingsCard when disabled and persists toggle changes in ValueEstimationSettingsRow", async () => {
     usePricingMock.mockReturnValue({ data: pricing({ enabled: false }) });
     mutateAsyncMock.mockResolvedValue(pricing({ enabled: true }));
 
-    render(<PricingSettingsCard />);
+    render(
+      <>
+        <ValueEstimationSettingsRow />
+        <PricingSettingsCard />
+      </>,
+    );
 
     const toggle = screen.getByRole("switch", { name: "启用价值估算" });
     expect(toggle).toHaveAttribute("aria-checked", "false");
@@ -102,7 +108,12 @@ describe("cost estimation toggle", () => {
   it("shows pricing fields and edit button when enabled", () => {
     usePricingMock.mockReturnValue({ data: pricing({ enabled: true }) });
 
-    render(<PricingSettingsCard />);
+    render(
+      <>
+        <ValueEstimationSettingsRow />
+        <PricingSettingsCard />
+      </>,
+    );
 
     expect(screen.getByRole("switch", { name: "启用价值估算" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByText("编辑")).toBeInTheDocument();

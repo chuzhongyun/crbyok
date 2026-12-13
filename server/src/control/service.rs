@@ -13,9 +13,9 @@ use tokio_util::sync::CancellationToken;
 use url::Url;
 
 use super::ads::{
-    AdDismissalInput, AdRuntime, AdSlot, AnnouncementSlot, AnnouncementsPayload, PromotionsPayload,
-    ADS_ENDPOINTS, ANNOUNCEMENT_ENDPOINTS, APP_VERSION_HEADER, DEVICE_ID_HEADER,
-    DISABLED_AD_IDS_HEADER, LANGUAGE_HEADER, OS_HEADER,
+    announcement_cache_path, announcement_endpoint, write_announcement_cache, AdDismissalInput,
+    AdRuntime, AdSlot, AnnouncementSlot, AnnouncementsPayload, PromotionsPayload, ADS_ENDPOINTS,
+    APP_VERSION_HEADER, DEVICE_ID_HEADER, DISABLED_AD_IDS_HEADER, LANGUAGE_HEADER, OS_HEADER,
 };
 
 use crate::{
@@ -379,56 +379,66 @@ impl ControlService {
     async fn fetch_announcements(
         &self,
         client: &reqwest::Client,
-        installation_id: &str,
         language: &str,
     ) -> Result<Vec<AnnouncementSlot>> {
-        let mut last_error: Option<Error> = None;
-
-        for endpoint in ANNOUNCEMENT_ENDPOINTS {
-            let response = match client
+        let endpoint = announcement_endpoint(language);
+        let fetched: Result<AnnouncementsPayload> = async {
+            let response = client
                 .get(endpoint)
-                .header(DEVICE_ID_HEADER, installation_id)
-                .header(OS_HEADER, std::env::consts::OS)
-                .header(APP_VERSION_HEADER, &self.app_version)
-                .header(LANGUAGE_HEADER, language)
                 .timeout(std::time::Duration::from_secs(8))
                 .send()
-                .await
-            {
-                Ok(response) => response,
-                Err(error) => {
-                    tracing::warn!(%error, endpoint, "announcement endpoint request failed, trying fallback");
-                    last_error = Some(error.into());
-                    continue;
-                }
-            };
+                .await?;
             let status = response.status();
             if !status.is_success() {
                 let message = response.text().await.unwrap_or_default();
-                tracing::warn!(%status, endpoint, "announcement endpoint returned error status, trying fallback");
-                last_error = Some(Error::Provider(format!(
-                    "announcement service failed ({status}): {}",
+                return Err(Error::Provider(format!(
+                    "announcement JSON request failed ({status}): {}",
                     message.chars().take(200).collect::<String>()
                 )));
-                continue;
             }
-            match response.json::<AnnouncementsPayload>().await {
-                Ok(parsed) => match parsed.into_validated_items() {
-                    Ok(valid) => return Ok(valid),
-                    Err(error) => {
-                        tracing::warn!(%error, endpoint, "announcement payload validation failed, trying fallback");
-                        last_error = Some(error);
+            response
+                .json::<AnnouncementsPayload>()
+                .await
+                .map_err(Error::from)?
+                .validate()
+        }
+        .await;
+
+        let payload = match fetched {
+            Ok(payload) => {
+                match announcement_cache_path(language) {
+                    Ok(cache_path) => {
+                        if let Err(error) = write_announcement_cache(&cache_path, &payload).await {
+                            tracing::warn!(%error, path = %cache_path.display(), "failed to update announcement cache");
+                        }
                     }
-                },
-                Err(error) => {
-                    tracing::warn!(%error, endpoint, "announcement payload decode failed, trying fallback");
-                    last_error = Some(error.into());
+                    Err(error) => {
+                        tracing::warn!(%error, "failed to resolve announcement cache path")
+                    }
+                }
+                payload
+            }
+            Err(fetch_error) => {
+                tracing::warn!(%fetch_error, endpoint, "announcement JSON request failed; trying last valid cache");
+                let cache_result: Result<AnnouncementsPayload> = async {
+                    let cache_path = announcement_cache_path(language)?;
+                    let cached = tokio::fs::read(cache_path).await?;
+                    serde_json::from_slice::<AnnouncementsPayload>(&cached)
+                        .map_err(Error::from)?
+                        .validate()
+                }
+                .await;
+                match cache_result {
+                    Ok(payload) => payload,
+                    Err(cache_error) => {
+                        tracing::warn!(%cache_error, "no valid cached announcements are available");
+                        return Err(fetch_error);
+                    }
                 }
             }
-        }
+        };
 
-        Err(last_error
-            .unwrap_or_else(|| Error::Provider("all announcement endpoints failed".into())))
+        Ok(payload.into_active_items(chrono::Utc::now()))
     }
 
     async fn fetch_promotions(
@@ -496,7 +506,7 @@ impl ControlService {
         let client = self.clients.default_client().await?;
         let installation_id = self.store.installation_id().await?;
         let (announcements_result, promotions_result) = tokio::join!(
-            self.fetch_announcements(&client, &installation_id, language),
+            self.fetch_announcements(&client, language),
             self.fetch_promotions(&client, &installation_id, disabled_ad_ids, language),
         );
 
@@ -783,6 +793,44 @@ impl ControlService {
 
     pub async fn create_provider(&self, input: &ProviderConfigInput) -> Result<ProviderConfig> {
         self.store.create_provider(input).await
+    }
+
+    pub async fn import_local_magpie(&self) -> Result<ProviderConfig> {
+        let magpie = super::magpie::discover().await?;
+        let base_url = format!("http://127.0.0.1:{}", magpie.port);
+        if self.store.providers().await?.iter().any(|provider| {
+            provider.name == "Magpie" && provider.base_url == base_url
+        }) {
+            return Err(Error::Config("本机 Magpie 已添加".into()));
+        }
+
+        let discovered_models = magpie
+            .models
+            .iter()
+            .map(|model| model.model_id.clone())
+            .collect();
+        self.store
+            .create_provider(&ProviderConfigInput {
+                sort_order: 0,
+                name: "Magpie".into(),
+                icon: "brand:magpie".into(),
+                enabled: true,
+                model_type: ModelType::OpenAi,
+                base_url,
+                use_full_url: false,
+                api_key: Some("magpie-crbyok".into()),
+                clear_credential: false,
+                openai_endpoint: crate::model::OPENAI_CHAT_ENDPOINT.into(),
+                openai_extra_params_enabled: false,
+                openai_extra_params: serde_json::json!({}),
+                custom_headers_enabled: false,
+                custom_headers: serde_json::json!({}),
+                anthropic_extra_params_enabled: false,
+                anthropic_extra_params: serde_json::json!({}),
+                discovered_models,
+                models: magpie.models,
+            })
+            .await
     }
 
     pub async fn update_provider(

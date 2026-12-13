@@ -106,7 +106,11 @@ let portSettings = { proxy_port: 0, service_port: 0 };
 let externalApiSettings: ExternalApiSettings = { enabled: false, has_secret: false };
 let proxySettings: ProxySettings = { mode: "default", address: "", auth_enabled: false, username: "", has_secret: false };
 let tabSettings: TabSettings = { mode: "direct", address: "" };
-let defaultHeadersSettings = { enabled: false, headers: {} as Record<string, string> };
+let defaultHeadersSettings = {
+  enabled: false,
+  headers: {} as Record<string, string>,
+  provider_scope: "custom_only" as "custom_only" | "plugin_only" | "all" | "none",
+};
 let demoRedactionSettings = {
   enabled: false,
   record_audit_log: true,
@@ -332,10 +336,15 @@ export function installDemoApi() {
     }
     if (path === "/settings/default-headers") {
       if (method === "PUT") {
-        const next = body as { enabled?: boolean; headers?: Record<string, string> } | null;
+        const next = body as {
+          enabled?: boolean;
+          headers?: Record<string, string>;
+          provider_scope?: typeof defaultHeadersSettings.provider_scope;
+        } | null;
         defaultHeadersSettings = {
           enabled: Boolean(next?.enabled),
           headers: next?.headers ?? {},
+          provider_scope: next?.provider_scope ?? "custom_only",
         };
       }
       return json(defaultHeadersSettings);
@@ -484,7 +493,7 @@ export function installDemoApi() {
       if (method === "DELETE") storage = { call_count: 0, trace_count: 0 };
       return json(storage);
     }
-    if (path === "/storage/retention") return json(method === "PUT" ? body : { enabled: true, retention_days: 90 });
+    if (path === "/storage/retention") return json(method === "PUT" ? body : { enabled: false, retention_days: 90 });
     if (path === "/storage/conversations") {
       return json({
         items: calls.slice(0, 6).map((call, index) => ({

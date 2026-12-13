@@ -80,10 +80,28 @@ pub struct ProxySettingsInput {
     pub credential: CredentialMutation,
 }
 
+/// Which provider types receive the global default headers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DefaultHeadersProviderScope {
+    /// Only custom HTTP providers receive the defaults.
+    #[default]
+    CustomOnly,
+    /// Only plugin providers receive the defaults.
+    PluginOnly,
+    /// Both custom HTTP and plugin providers receive the defaults.
+    All,
+    /// No provider receives the defaults.
+    None,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct DefaultHeadersSettings {
     pub enabled: bool,
     pub headers: BTreeMap<String, String>,
+    /// Omitted by clients defaults to custom HTTP providers.
+    #[serde(default)]
+    pub provider_scope: DefaultHeadersProviderScope,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

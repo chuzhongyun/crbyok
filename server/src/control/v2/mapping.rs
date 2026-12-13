@@ -23,10 +23,11 @@ use crate::{
         ProviderModelInput, ProviderModelUpdateInput, TokenUsageGranularity,
     },
     storage::{
-        CommitPromptLocale, ConversationUsage, MaintenanceStatus, ProxyMode, ProxySettings,
-        PruneDisposition, PruneMode, PruneOutcome, QuotaLevel, QuotaStatus, RunModeSettings,
-        StorageAuditEvent, StorageJob, StorageJobKind, StorageJobStatus, StorageReport, TabMode,
-        TabSettings, TableUsageReport, TokenPricingSettings, VacuumSkip,
+        CommitPromptLocale, ConversationUsage, DefaultHeadersProviderScope, MaintenanceStatus,
+        ProxyMode, ProxySettings, PruneDisposition, PruneMode, PruneOutcome, QuotaLevel,
+        QuotaStatus, RunModeSettings, StorageAuditEvent, StorageJob, StorageJobKind,
+        StorageJobStatus, StorageReport, TabMode, TabSettings, TableUsageReport,
+        TokenPricingSettings, VacuumSkip,
     },
 };
 
@@ -40,6 +41,7 @@ pub(super) fn provider_model(model: &ProviderModelConfig) -> api::ProviderModel 
         tooltip_data: model.tooltip_data.clone(),
         hidden: model.hidden,
         reasoning_effort: model.reasoning_effort.clone(),
+        supported_reasoning_levels: model.supported_reasoning_levels.clone(),
         context_window_tokens: model.context_window_tokens,
         max_completion_tokens: model.max_completion_tokens,
         anthropic_max_tokens: model.anthropic_max_tokens,
@@ -83,6 +85,7 @@ pub(super) fn provider_model_input(input: api::ProviderModelInput) -> ProviderMo
         tooltip_data: input.tooltip_data,
         hidden: input.hidden,
         reasoning_effort: input.reasoning_effort,
+        supported_reasoning_levels: input.supported_reasoning_levels,
         context_window_tokens: input.context_window_tokens,
         max_completion_tokens: input.max_completion_tokens,
         anthropic_max_tokens: input.anthropic_max_tokens,
@@ -186,6 +189,7 @@ pub(super) fn model_input(input: api::ModelInput) -> ModelConfigInput {
         tooltip_data: input.tooltip_data,
         model_id: input.model_id,
         reasoning_effort: input.reasoning_effort,
+        supported_reasoning_levels: input.supported_reasoning_levels,
         openai_endpoint: input.openai_endpoint,
         openai_extra_params_enabled: input.openai_extra_params_enabled,
         openai_extra_params: json_object(input.openai_extra_params),
@@ -590,6 +594,28 @@ pub(super) fn domain_proxy_mode(value: api::ProxyMode) -> ProxyMode {
     }
 }
 
+pub(super) fn default_headers_provider_scope(
+    value: DefaultHeadersProviderScope,
+) -> api::DefaultHeadersProviderScope {
+    match value {
+        DefaultHeadersProviderScope::CustomOnly => api::DefaultHeadersProviderScope::CustomOnly,
+        DefaultHeadersProviderScope::PluginOnly => api::DefaultHeadersProviderScope::PluginOnly,
+        DefaultHeadersProviderScope::All => api::DefaultHeadersProviderScope::All,
+        DefaultHeadersProviderScope::None => api::DefaultHeadersProviderScope::None,
+    }
+}
+
+pub(super) fn domain_default_headers_provider_scope(
+    value: api::DefaultHeadersProviderScope,
+) -> DefaultHeadersProviderScope {
+    match value {
+        api::DefaultHeadersProviderScope::CustomOnly => DefaultHeadersProviderScope::CustomOnly,
+        api::DefaultHeadersProviderScope::PluginOnly => DefaultHeadersProviderScope::PluginOnly,
+        api::DefaultHeadersProviderScope::All => DefaultHeadersProviderScope::All,
+        api::DefaultHeadersProviderScope::None => DefaultHeadersProviderScope::None,
+    }
+}
+
 pub(super) fn tab_settings(value: TabSettings) -> api::TabSettings {
     api::TabSettings {
         mode: match value.mode {
@@ -820,6 +846,7 @@ mod tests {
             tooltip_data: "tooltip".into(),
             model_id: "gpt-test".into(),
             reasoning_effort: None,
+            supported_reasoning_levels: None,
             openai_endpoint: OPENAI_RESPONSES_ENDPOINT.into(),
             openai_extra_params_enabled: false,
             openai_extra_params: BTreeMap::new(),

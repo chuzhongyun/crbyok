@@ -271,7 +271,6 @@ pub(super) async fn update_settings(
             crate::plugin::PluginSettingsPatch {
                 enabled: body.enabled,
                 custom_name: body.custom_name,
-                ignore_default_headers: body.ignore_default_headers,
                 login_browser: body.login_browser,
             },
         )

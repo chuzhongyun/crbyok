@@ -1095,6 +1095,7 @@ async fn injected_user_context_interrupts_automatic_compaction() {
             tooltip_data: "Test Model".into(),
             model_id: "test-model".into(),
             reasoning_effort: None,
+            supported_reasoning_levels: None,
             openai_endpoint: OPENAI_CHAT_ENDPOINT.into(),
             openai_extra_params_enabled: false,
             openai_extra_params: serde_json::json!({}),

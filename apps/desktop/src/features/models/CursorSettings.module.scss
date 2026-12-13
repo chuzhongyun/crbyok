@@ -140,6 +140,34 @@
   font-size: type.$font-size-xs;
 }
 
+.magpieImportCard {
+  border-color: color-mix(in srgb, var(--vscode-focusBorder) 28%, var(--vscode-sideBar-border));
+}
+
+.magpieImportContent {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+
+  strong {
+    color: var(--vscode-foreground);
+    font-size: type.$font-size-base;
+  }
+
+  p {
+    margin: 4px 0 0;
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-xs;
+  }
+
+  @media (max-width: 600px) {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
 .providerSearch {
   width: 220px;
   max-width: 100%;

@@ -135,8 +135,6 @@ pub struct PluginDescriptor {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_name: Option<String>,
     pub enabled: bool,
-    #[serde(default)]
-    pub ignore_default_headers: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub login_browser: Option<String>,
     pub version: String,

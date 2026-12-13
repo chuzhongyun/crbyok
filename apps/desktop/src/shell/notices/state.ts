@@ -4,8 +4,31 @@ import { dismissPromotion, fetchPromotions } from "../../api/promotions";
 import type { Locale } from "../../i18n/runtime";
 import { NoticeActionType, type AnnouncementItem, type NoticeAction, type NoticesRuntime, type PromotionItem, type SidebarNotice } from "./types";
 
-const cacheKey = "crbyok:notices-runtime";
 const emptyRuntime: NoticesRuntime = { announcements: [], promotions: [] };
+
+function cacheKey(locale: Locale): string {
+  return `crbyok:notices-runtime:v2:${locale}`;
+}
+
+function readRuntime(locale: Locale): NoticesRuntime {
+  const cached = readJson<Partial<NoticesRuntime>>(cacheKey(locale), emptyRuntime);
+  return {
+    announcements: Array.isArray(cached.announcements) ? cached.announcements : [],
+    promotions: Array.isArray(cached.promotions) ? cached.promotions : [],
+  };
+}
+
+export function isAnnouncementActive(item: AnnouncementItem, now: number): boolean {
+  if (item.startsAt) {
+    const startsAt = Date.parse(item.startsAt);
+    if (!Number.isFinite(startsAt) || now < startsAt) return false;
+  }
+  if (item.expiresAt) {
+    const expiresAt = Date.parse(item.expiresAt);
+    if (!Number.isFinite(expiresAt) || now >= expiresAt) return false;
+  }
+  return true;
+}
 
 export function noticeKey(kind: "announcement" | "promotion", id: string): string {
   return `${kind === "announcement" ? "a" : "p"}:${id}`;
@@ -16,6 +39,9 @@ export function noticeFingerprint(notice: SidebarNotice): string {
   const canonical = JSON.stringify([
     kind,
     kind === "announcement" ? (item.display ?? "card") : "card",
+    kind === "announcement" ? item.version : "",
+    kind === "announcement" ? item.startsAt ?? "" : "",
+    kind === "announcement" ? item.expiresAt ?? "" : "",
     item.target.title,
     item.target.description,
     item.target.imageUrl ?? "",
@@ -83,13 +109,8 @@ export function useNoticesState({
   modalBlocked: boolean;
   onActionError: (message: string) => void;
 }) {
-  const [runtime, setRuntime] = useState<NoticesRuntime>(() => {
-    const cached = readJson<Partial<NoticesRuntime>>(cacheKey, emptyRuntime);
-    return {
-      announcements: Array.isArray(cached.announcements) ? cached.announcements : [],
-      promotions: Array.isArray(cached.promotions) ? cached.promotions : [],
-    };
-  });
+  const [runtime, setRuntime] = useState<NoticesRuntime>(() => readRuntime(locale));
+  const [now, setNow] = useState(() => Date.now());
   const [activeCard, setActiveCard] = useState<SidebarNotice | null>(null);
   const [dismissCandidate, setDismissCandidate] = useState<SidebarNotice | null>(null);
   const [dismissReason, setDismissReason] = useState("");
@@ -98,9 +119,15 @@ export function useNoticesState({
   const [ackModalMap, recordAckModal] = useFingerprintMap("crbyok:ack-modal-fingerprints");
 
   useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
     let disposed = false;
     let pending = false;
     let lastAt = 0;
+    setRuntime(readRuntime(locale));
     setActiveCard(null);
     const refresh = () => {
       const now = Date.now();
@@ -110,7 +137,7 @@ export function useNoticesState({
       void fetchPromotions(locale)
         .then((fetched) => {
           const next = fetched as unknown as NoticesRuntime;
-          writeJson(cacheKey, next);
+          writeJson(cacheKey(locale), next);
           if (disposed) return;
           setRuntime(next);
           setActiveCard((cur) => {
@@ -127,8 +154,10 @@ export function useNoticesState({
     refresh();
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", onVisible);
+    const timer = window.setInterval(refresh, 60_000);
     return () => {
       disposed = true;
+      window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", onVisible);
     };
@@ -136,9 +165,10 @@ export function useNoticesState({
 
   const sidebarAnnouncements = useMemo<AnnouncementItem[]>(() => runtime.announcements
     .filter((item) => item.enabled
+      && isAnnouncementActive(item, now)
       && ((item.display ?? "card") === "card" || Boolean(item.keepInSidebar))
       && (item.dismissible === false || dismissedMap[noticeKey("announcement", item.id)] !== noticeFingerprint({ kind: "announcement", item })))
-    .sort(byPriority), [runtime.announcements, dismissedMap]);
+    .sort(byPriority), [runtime.announcements, dismissedMap, now]);
 
   const sidebarPromotions = useMemo<PromotionItem[]>(() => runtime.promotions
     .filter((item) => item.enabled
@@ -150,13 +180,18 @@ export function useNoticesState({
     if (modalBlocked) return null;
     return runtime.announcements
       .filter((item) => {
-        if (!item.enabled || item.display !== "modal") return false;
+        if (!item.enabled || item.display !== "modal" || !isAnnouncementActive(item, now)) return false;
         const key = noticeKey("announcement", item.id);
         const fp = noticeFingerprint({ kind: "announcement", item });
         return ackModalMap[key] !== fp && (item.dismissible === false || dismissedMap[key] !== fp);
       })
       .sort(byPriority)[0] ?? null;
-  }, [modalBlocked, runtime.announcements, ackModalMap, dismissedMap]);
+  }, [modalBlocked, runtime.announcements, ackModalMap, dismissedMap, now]);
+
+  const visibleActiveCard = activeCard?.kind === "announcement"
+    && !isAnnouncementActive(activeCard.item, now)
+    ? null
+    : activeCard;
 
   const openCard = useCallback((notice: SidebarNotice) => {
     recordRead(noticeKey(notice.kind, notice.item.id), noticeFingerprint(notice));
@@ -212,7 +247,7 @@ export function useNoticesState({
   return {
     sidebarAnnouncements,
     sidebarPromotions,
-    activeCard,
+    activeCard: visibleActiveCard,
     activeModal,
     dismissCandidate,
     dismissReason,

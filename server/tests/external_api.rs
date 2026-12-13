@@ -41,6 +41,7 @@ fn model_input() -> ModelConfigInput {
         tooltip_data: "test".into(),
         model_id: "qwen/model".into(),
         reasoning_effort: None,
+        supported_reasoning_levels: None,
         openai_endpoint: OPENAI_CHAT_ENDPOINT.into(),
         openai_extra_params_enabled: false,
         openai_extra_params: json!({}),

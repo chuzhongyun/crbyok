@@ -156,6 +156,7 @@ pub(super) async fn get_default_headers(
     Ok(Json(api::DefaultHeadersSettings {
         enabled: settings.enabled,
         headers: settings.headers,
+        provider_scope: mapping::default_headers_provider_scope(settings.provider_scope),
     }))
 }
 
@@ -167,11 +168,13 @@ pub(super) async fn update_default_headers(
         .set_default_headers_settings(crate::storage::DefaultHeadersSettings {
             enabled: body.enabled,
             headers: body.headers,
+            provider_scope: mapping::domain_default_headers_provider_scope(body.provider_scope),
         })
         .await?;
     Ok(Json(api::DefaultHeadersSettings {
         enabled: saved.enabled,
         headers: saved.headers,
+        provider_scope: mapping::default_headers_provider_scope(saved.provider_scope),
     }))
 }
 

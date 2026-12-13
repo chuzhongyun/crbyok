@@ -80,7 +80,6 @@ function samplePlugin(overrides: Partial<PluginDescriptor> = {}): PluginDescript
     defaultName: "Demo Plugin",
     customName: null,
     enabled: true,
-    ignoreDefaultHeaders: false,
     loginBrowser: null,
     version: "1.0.0",
     author: "tester",
@@ -124,7 +123,7 @@ describe("PluginProviderDetailView settings", () => {
     usePluginBrowsersMock.mockReturnValue({ data: DETECTED_BROWSERS });
   });
 
-  it("toggles ignoreDefaultHeaders and saves per-plugin loginBrowser choices", async () => {
+  it("saves per-plugin loginBrowser choices", async () => {
     const plugin = samplePlugin();
     usePluginMock.mockReturnValue({ data: plugin });
 
@@ -138,16 +137,6 @@ describe("PluginProviderDetailView settings", () => {
         onCancelModelsBatch={vi.fn()}
       />,
     );
-
-    const ignoreSwitch = screen.getByRole("switch", { name: "忽略全局默认请求头" });
-    expect(ignoreSwitch).toHaveAttribute("aria-checked", "false");
-    fireEvent.click(ignoreSwitch);
-
-    await waitFor(() => {
-      expect(pluginsUpdateSettingsMock).toHaveBeenCalledWith("community.demo", {
-        ignoreDefaultHeaders: true,
-      });
-    });
 
     const browserTrigger = screen.getByRole("button", { name: "登录浏览器" });
     fireEvent.click(browserTrigger);

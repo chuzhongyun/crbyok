@@ -556,7 +556,7 @@ pub(crate) fn effective_custom_headers_for_model(
     conversation_id: &str,
     model_id: Option<&str>,
 ) -> Result<reqwest::header::HeaderMap> {
-    let has_defaults = defaults.enabled && !defaults.headers.is_empty();
+    let has_defaults = defaults.applies_to_custom_provider();
     if !has_defaults && !provider_enabled {
         return Ok(reqwest::header::HeaderMap::new());
     }
@@ -674,6 +674,7 @@ mod tests {
         let disabled = DefaultHeadersSettings {
             enabled: false,
             headers: BTreeMap::from([("User-Agent".into(), "Cursor/3.0".into())]),
+            ..Default::default()
         };
         let empty =
             effective_custom_headers(&disabled, false, &serde_json::json!({}), "conv-1").unwrap();
@@ -685,6 +686,7 @@ mod tests {
                 ("User-Agent".into(), "Cursor/3.0".into()),
                 ("X-Shared".into(), "global-{{SessionId}}".into()),
             ]),
+            ..Default::default()
         };
         let from_default =
             effective_custom_headers(&enabled, false, &serde_json::json!({}), "conv-1").unwrap();
@@ -715,6 +717,7 @@ mod tests {
                 ("Content-Type".into(), "text/plain".into()),
                 ("User-Agent".into(), "claude-cli/2.1.330".into()),
             ]),
+            ..Default::default()
         };
         let safe = effective_custom_headers_for_model(
             &unsafe_defaults,

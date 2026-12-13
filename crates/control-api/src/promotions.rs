@@ -74,6 +74,7 @@ fn default_dismissible() -> bool {
 #[serde(rename_all = "camelCase")]
 pub struct AnnouncementSlot {
     pub id: String,
+    pub version: String,
     pub enabled: bool,
     #[serde(default)]
     pub display: AnnouncementDisplay,
@@ -85,6 +86,10 @@ pub struct AnnouncementSlot {
     pub dismissible: bool,
     #[serde(default)]
     pub target: AdTarget,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starts_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<String>,
     pub content: AdContent,
 }
 

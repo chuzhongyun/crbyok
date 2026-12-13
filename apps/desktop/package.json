@@ -1,6 +1,6 @@
 {
   "name": "crbyok-desktop",
-  "version": "2.0.4",
+  "version": "2.0.5",
   "description": "CR BYOK desktop management application",
   "type": "module",
   "scripts": {

@@ -1,8 +1,8 @@
 //! Detects the installed Cursor version and classifies its protocol compatibility.
 //!
 //! Compatibility bounds start from the compile-time `protocols/cursor/compatibility.json`
-//! (or a matching on-disk cache from a previous GitHub fetch) and refresh dynamically from
-//! GitHub `main` using the server's shared `NetworkClients` so custom proxy settings apply.
+//! (or a matching on-disk cache from a previous fetch) and refresh through a URL in the
+//! GitHub-hosted `compatibility-source.json` using the shared `NetworkClients`.
 use std::{
     env, fs,
     path::{Path, PathBuf},
@@ -17,8 +17,8 @@ use tokio::sync::watch;
 use crate::{config, network::NetworkClients};
 
 const COMPATIBILITY_JSON: &str = include_str!("../../../protocols/cursor/compatibility.json");
-const REMOTE_COMPATIBILITY_URL: &str =
-    "https://raw.githubusercontent.com/chuzhongyun/crbyok/main/protocols/cursor/compatibility.json";
+const REMOTE_COMPATIBILITY_SOURCE_URL: &str =
+    "https://raw.githubusercontent.com/chuzhongyun/crbyok/main/protocols/cursor/compatibility-source.json";
 const CACHE_FILE_NAME: &str = "cursor-compatibility.json";
 const REFRESH_TTL: Duration = Duration::from_secs(5 * 60);
 const RETRY_BACKOFF: Duration = Duration::from_secs(60);
@@ -50,6 +50,11 @@ struct PackageVersion {
 struct CompatibilityFile {
     min_version: String,
     max_version: String,
+}
+
+#[derive(Deserialize)]
+struct CompatibilitySource {
+    url: String,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -154,7 +159,7 @@ impl CompatibilityCache {
             .ok()
             .map(|dir| dir.join(CACHE_FILE_NAME));
         Self::with_config(
-            REMOTE_COMPATIBILITY_URL,
+            REMOTE_COMPATIBILITY_SOURCE_URL,
             cache_path,
             REFRESH_TTL,
             RETRY_BACKOFF,
@@ -234,7 +239,7 @@ impl CompatibilityCache {
 
         if should_spawn {
             let clients = clients.clone();
-            let endpoint = self.endpoint.clone();
+            let source_url = self.endpoint.clone();
             let cache_path = self.cache_path.clone();
             let fetch_timeout = self.fetch_timeout;
             let inner = self.inner.clone();
@@ -251,7 +256,7 @@ impl CompatibilityCache {
                         return;
                     }
                 };
-                match fetch_remote_bounds(&client, &endpoint, fetch_timeout, force).await {
+                match fetch_remote_bounds(&client, &source_url, fetch_timeout, force).await {
                     Ok((bounds, raw)) => {
                         if let Some(path) = cache_path {
                             let embedded = embedded_bounds();
@@ -271,7 +276,7 @@ impl CompatibilityCache {
                     Err(error) => {
                         tracing::debug!(
                             %error,
-                            endpoint = %endpoint,
+                            source_url = %source_url,
                             "failed to refresh Cursor compatibility bounds from GitHub; using cached fallback"
                         );
                         guard.finish(None);
@@ -291,10 +296,40 @@ impl CompatibilityCache {
 
 async fn fetch_remote_bounds(
     client: &reqwest::Client,
-    endpoint: &str,
+    source_url: &str,
     timeout: Duration,
     force: bool,
 ) -> std::result::Result<(CompatibilityBounds, CompatibilityFile), String> {
+    let source_bytes =
+        fetch_remote_json(client, source_url, timeout, force, "compatibility source").await?;
+    let source: CompatibilitySource = serde_json::from_slice(&source_bytes)
+        .map_err(|error| format!("invalid compatibility source JSON: {error}"))?;
+    let endpoint = reqwest::Url::parse(source.url.trim())
+        .map_err(|error| format!("invalid compatibility URL: {error}"))?;
+    if !matches!(endpoint.scheme(), "http" | "https")
+        || !endpoint.username().is_empty()
+        || endpoint.password().is_some()
+    {
+        return Err("compatibility URL must use HTTP(S) and contain no credentials".into());
+    }
+    let body = fetch_remote_json(
+        client,
+        endpoint.as_str(),
+        timeout,
+        force,
+        "compatibility",
+    )
+    .await?;
+    parse_remote_bounds(&body)
+}
+
+async fn fetch_remote_json(
+    client: &reqwest::Client,
+    endpoint: &str,
+    timeout: Duration,
+    force: bool,
+    label: &str,
+) -> std::result::Result<Vec<u8>, String> {
     let mut request = client
         .get(endpoint)
         .header(reqwest::header::ACCEPT, "application/json")
@@ -312,16 +347,16 @@ async fn fetch_remote_bounds(
         .content_length()
         .is_some_and(|length| length > MAX_RESPONSE_BYTES as u64)
     {
-        return Err("compatibility response exceeds 64 KiB".into());
+        return Err(format!("{label} response exceeds 64 KiB"));
     }
     let mut body = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|error| error.to_string())? {
         if body.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
-            return Err("compatibility response exceeds 64 KiB".into());
+            return Err(format!("{label} response exceeds 64 KiB"));
         }
         body.extend_from_slice(&chunk);
     }
-    parse_remote_bounds(&body)
+    Ok(body)
 }
 
 fn parse_remote_bounds(
@@ -560,22 +595,31 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn refreshes_bounds_from_remote_endpoint_respects_ttl_and_force_refresh() {
+    async fn refreshes_bounds_from_remote_source_respects_ttl_and_force_refresh() {
         let hits = Arc::new(AtomicUsize::new(0));
         let hits_for_route = hits.clone();
-        let app = Router::new().route(
-            "/compatibility.json",
-            get(move || {
-                let hits = hits_for_route.clone();
-                async move {
-                    let count = hits.fetch_add(1, Ordering::AcqRel);
-                    let max = if count == 0 { "3.50.0" } else { "3.60.0" };
-                    format!(r#"{{"min_version":"3.27.0","max_version":"{max}"}}"#)
-                }
-            }),
-        );
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
+        let compatibility_url = format!("http://{addr}/compatibility.json");
+        let app = Router::new()
+            .route(
+                "/compatibility-source.json",
+                get(move || {
+                    let compatibility_url = compatibility_url.clone();
+                    async move { axum::Json(serde_json::json!({ "url": compatibility_url })) }
+                }),
+            )
+            .route(
+                "/compatibility.json",
+                get(move || {
+                    let hits = hits_for_route.clone();
+                    async move {
+                        let count = hits.fetch_add(1, Ordering::AcqRel);
+                        let max = if count == 0 { "3.50.0" } else { "3.60.0" };
+                        format!(r#"{{"min_version":"3.27.0","max_version":"{max}"}}"#)
+                    }
+                }),
+            );
         let server = tokio::spawn(async move {
             axum::serve(listener, app).await.unwrap();
         });
@@ -584,7 +628,7 @@ mod tests {
         let clients = NetworkClients::new(store);
         let dir = tempfile::tempdir().unwrap();
         let cache_path = dir.path().join("cursor-compatibility.json");
-        let url = format!("http://{addr}/compatibility.json");
+        let url = format!("http://{addr}/compatibility-source.json");
 
         let cache = CompatibilityCache::with_config(
             url.clone(),

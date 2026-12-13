@@ -94,6 +94,7 @@ export function ProviderModelsPanel({
         tooltip_data: existing.tooltip_data,
         hidden: existing.hidden,
         reasoning_effort: existing.reasoning_effort,
+        supported_reasoning_levels: existing.supported_reasoning_levels,
         context_window_tokens: existing.context_window_tokens,
         max_completion_tokens: existing.max_completion_tokens,
         anthropic_max_tokens: existing.anthropic_max_tokens,
@@ -106,6 +107,7 @@ export function ProviderModelsPanel({
       display_name: modelId,
       tooltip_data: "",
       hidden: false,
+      supported_reasoning_levels: [],
       context_window_tokens: null,
     };
   };

@@ -58,8 +58,6 @@ pub struct PluginSettings {
     pub enabled: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_name: Option<String>,
-    #[serde(default)]
-    pub ignore_default_headers: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub login_browser: Option<String>,
 }
@@ -68,7 +66,6 @@ pub struct PluginSettings {
 pub struct PluginSettingsPatch {
     pub enabled: Option<bool>,
     pub custom_name: Option<String>,
-    pub ignore_default_headers: Option<bool>,
     pub login_browser: Option<String>,
 }
 
@@ -81,7 +78,6 @@ impl Default for PluginSettings {
         Self {
             enabled: true,
             custom_name: None,
-            ignore_default_headers: false,
             login_browser: None,
         }
     }
@@ -508,9 +504,6 @@ impl PluginStateStore {
             }
             settings.custom_name = (!trimmed.is_empty()).then(|| trimmed.to_owned());
         }
-        if let Some(ignore_default_headers) = patch.ignore_default_headers {
-            settings.ignore_default_headers = ignore_default_headers;
-        }
         if let Some(browser) = patch.login_browser {
             let trimmed = browser.trim();
             if trimmed.chars().count() > MAX_PLUGIN_LOGIN_BROWSER_CHARS {
@@ -755,7 +748,6 @@ mod tests {
         let initial = store.plugin_settings("dev.example").await.unwrap();
         assert!(initial.enabled);
         assert_eq!(initial.custom_name, None);
-        assert!(!initial.ignore_default_headers);
         assert_eq!(initial.login_browser, None);
         assert_eq!(initial.effective_name("Default Plugin"), "Default Plugin");
 
@@ -764,7 +756,6 @@ mod tests {
                 "dev.example",
                 PluginSettingsPatch {
                     custom_name: Some("  My Custom Provider  ".into()),
-                    ignore_default_headers: Some(true),
                     login_browser: Some("  /Applications/Microsoft Edge.app  ".into()),
                     ..Default::default()
                 },
@@ -773,7 +764,6 @@ mod tests {
             .unwrap();
         assert!(renamed.enabled);
         assert_eq!(renamed.custom_name.as_deref(), Some("My Custom Provider"));
-        assert!(renamed.ignore_default_headers);
         assert_eq!(
             renamed.login_browser.as_deref(),
             Some("/Applications/Microsoft Edge.app")
@@ -783,7 +773,7 @@ mod tests {
             "My Custom Provider"
         );
 
-        // Toggling master switch preserves custom name, header flag, and login browser.
+        // Toggling the master switch preserves the custom name and login browser.
         let disabled = store
             .update_plugin_settings(
                 "dev.example",
@@ -796,7 +786,6 @@ mod tests {
             .unwrap();
         assert!(!disabled.enabled);
         assert_eq!(disabled.custom_name.as_deref(), Some("My Custom Provider"));
-        assert!(disabled.ignore_default_headers);
         assert_eq!(
             disabled.login_browser.as_deref(),
             Some("/Applications/Microsoft Edge.app")
@@ -808,7 +797,6 @@ mod tests {
                 "dev.example",
                 PluginSettingsPatch {
                     custom_name: Some("   ".into()),
-                    ignore_default_headers: Some(false),
                     login_browser: Some("  ".into()),
                     ..Default::default()
                 },
@@ -817,7 +805,6 @@ mod tests {
             .unwrap();
         assert!(!cleared.enabled);
         assert_eq!(cleared.custom_name, None);
-        assert!(!cleared.ignore_default_headers);
         assert_eq!(cleared.login_browser, None);
         assert_eq!(cleared.effective_name("Default Plugin"), "Default Plugin");
 

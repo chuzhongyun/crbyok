@@ -98,11 +98,22 @@ export function StoragePage() {
   const [confirmClearStats, setConfirmClearStats] = useState(false);
   const [clearScope, setClearScope] = useState<StatisticsStorageScope>("details");
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmEnableRetention, setConfirmEnableRetention] = useState(false);
   const [exportingArchive, setExportingArchive] = useState(false);
   const archiveInputRef = useRef<HTMLInputElement>(null);
 
   const reportError = (cause: unknown) =>
     message(cause instanceof Error ? cause.message : String(cause));
+
+  const confirmRetentionChange = async () => {
+    if (!retention) return;
+    try {
+      await updateRetention.mutateAsync({ ...retention, enabled: true });
+      setConfirmEnableRetention(false);
+    } catch (cause) {
+      reportError(cause);
+    }
+  };
 
   const usagePercent = quota && quota.limit_bytes > 0
     ? Math.min(100, Math.round((quota.used_bytes / quota.limit_bytes) * 100))
@@ -297,10 +308,15 @@ export function StoragePage() {
           </div>
           <Switch
             label={t("自动清理过期对话")}
-            checked={retention?.enabled ?? true}
+            checked={retention?.enabled ?? false}
             disabled={!retention || updateRetention.isPending}
             onChange={(enabled) => {
-              if (retention) void updateRetention.mutateAsync({ ...retention, enabled }).catch(reportError);
+              if (!retention) return;
+              if (enabled) {
+                setConfirmEnableRetention(true);
+              } else {
+                void updateRetention.mutateAsync({ ...retention, enabled: false }).catch(reportError);
+              }
             }}
           />
         </div>
@@ -563,6 +579,18 @@ export function StoragePage() {
           )}
         </TitledCard>
       </div>
+
+      <ConfirmDialog
+        open={confirmEnableRetention}
+        title={t("开启自动清理过期对话？")}
+        busy={updateRetention.isPending}
+        cancelLabel={t("暂不开启")}
+        confirmLabel={t("开启自动清理")}
+        onCancel={() => setConfirmEnableRetention(false)}
+        onConfirm={() => void confirmRetentionChange()}
+      >
+        <p>{t("超过保留期、未置顶且未处于运行中的对话历史会被自动删除，删除后无法恢复。")}</p>
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={confirmClearStats}

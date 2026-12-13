@@ -114,12 +114,54 @@ impl ProxyMode {
     }
 }
 
+/// Selects which provider types receive global default headers.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DefaultHeadersProviderScope {
+    /// Only custom HTTP providers receive the defaults.
+    #[default]
+    CustomOnly,
+    /// Only plugin providers receive the defaults.
+    PluginOnly,
+    /// Both custom HTTP and plugin providers receive the defaults.
+    All,
+    /// No provider receives the defaults.
+    None,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 pub struct DefaultHeadersSettings {
     #[serde(default)]
     pub enabled: bool,
     #[serde(default)]
     pub headers: BTreeMap<String, String>,
+    /// Defaults to custom HTTP providers.
+    #[serde(default)]
+    pub provider_scope: DefaultHeadersProviderScope,
+}
+
+impl DefaultHeadersSettings {
+    fn has_headers(&self) -> bool {
+        self.enabled && !self.headers.is_empty()
+    }
+
+    /// Whether custom HTTP providers receive global defaults.
+    pub fn applies_to_custom_provider(&self) -> bool {
+        self.has_headers()
+            && matches!(
+                self.provider_scope,
+                DefaultHeadersProviderScope::CustomOnly | DefaultHeadersProviderScope::All
+            )
+    }
+
+    /// Whether plugin providers receive global defaults.
+    pub fn applies_to_plugin(&self) -> bool {
+        self.has_headers()
+            && matches!(
+                self.provider_scope,
+                DefaultHeadersProviderScope::PluginOnly | DefaultHeadersProviderScope::All
+            )
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
@@ -221,17 +263,21 @@ fn validate_registry_url(raw: &str, label: &str) -> Result<()> {
 /// How long inactive Conversation history is kept before it is pruned.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub struct StorageRetention {
-    #[serde(default = "default_true")]
+    /// Off unless the user turned it on, so history is never deleted silently.
+    #[serde(default)]
     pub enabled: bool,
     #[serde(default = "default_retention_days")]
     pub retention_days: u32,
+    #[serde(default)]
+    pub explicitly_confirmed: bool,
 }
 
 impl Default for StorageRetention {
     fn default() -> Self {
         Self {
-            enabled: true,
+            enabled: false,
             retention_days: DEFAULT_RETENTION_DAYS,
+            explicitly_confirmed: false,
         }
     }
 }
@@ -804,6 +850,7 @@ impl Store {
         let settings = DefaultHeadersSettings {
             enabled: input.enabled,
             headers,
+            provider_scope: input.provider_scope,
         };
         let value_json = serde_json::to_string(&settings)?;
         let _write = self.writes.lock().await;
@@ -963,15 +1010,20 @@ impl Store {
         .bind(STORAGE_RETENTION_KEY)
         .fetch_optional(&self.configuration_pool)
         .await?;
-        value
-            .map(|value| serde_json::from_str(&value).map_err(Into::into))
-            .unwrap_or_else(|| Ok(StorageRetention::default()))
+        let mut settings = value
+            .map(|value| serde_json::from_str::<StorageRetention>(&value).map_err(crate::Error::from))
+            .unwrap_or_else(|| Ok(StorageRetention::default()))?;
+        if !settings.explicitly_confirmed {
+            settings.enabled = false;
+        }
+        Ok(settings)
     }
 
     pub async fn set_storage_retention(
         &self,
-        settings: StorageRetention,
+        mut settings: StorageRetention,
     ) -> Result<StorageRetention> {
+        settings.enabled &= settings.explicitly_confirmed;
         let value_json = serde_json::to_string(&settings)?;
         let _write = self.writes.lock().await;
         sqlx::query(
@@ -1076,11 +1128,12 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::{
-        read_proxy_settings, CommitPromptLocale, CommitSettings, DesktopSettings, DockIconMode,
-        ExternalApiSettingsInput, ExternalApiStatus, PluginRegistrySettings,
-        PluginUpdateCheckInterval, ProxyMode, ProxySettingsInput, ProxySettingsSecret, Store,
-        TokenPricingSettings, DEFAULT_COMMIT_PROMPT_EN_US, DEFAULT_COMMIT_PROMPT_ZH_CN,
-        DESKTOP_SETTINGS_KEY, PROXY_SETTINGS_KEY,
+        read_proxy_settings, CommitPromptLocale, CommitSettings, DefaultHeadersProviderScope,
+        DefaultHeadersSettings, DesktopSettings, DockIconMode, ExternalApiSettingsInput,
+        ExternalApiStatus, PluginRegistrySettings, PluginUpdateCheckInterval, ProxyMode,
+        ProxySettingsInput, ProxySettingsSecret, StorageRetention, Store, TokenPricingSettings,
+        DEFAULT_COMMIT_PROMPT_EN_US, DEFAULT_COMMIT_PROMPT_ZH_CN, DESKTOP_SETTINGS_KEY,
+        PROXY_SETTINGS_KEY,
     };
 
     /// The `outbound_proxy` row exactly as builds before the `system` -> `default`
@@ -1421,7 +1474,6 @@ mod tests {
 
     #[tokio::test]
     async fn default_headers_settings_validates_and_roundtrips() {
-        use super::DefaultHeadersSettings;
         use std::collections::BTreeMap;
 
         let directory = tempfile::tempdir().unwrap();
@@ -1437,6 +1489,7 @@ mod tests {
             .set_default_headers_settings(DefaultHeadersSettings {
                 enabled: true,
                 headers: BTreeMap::from([("bad header".into(), "1".into())]),
+                ..Default::default()
             })
             .await;
         assert!(invalid.is_err());
@@ -1448,11 +1501,89 @@ mod tests {
                     (" User-Agent ".into(), "Cursor/3.0".into()),
                     ("X-Custom".into(), "demo".into()),
                 ]),
+                provider_scope: DefaultHeadersProviderScope::All,
             })
             .await
             .unwrap();
         assert_eq!(saved.headers.get("User-Agent").unwrap(), "Cursor/3.0");
         assert_eq!(saved.headers.get("X-Custom").unwrap(), "demo");
+        assert_eq!(saved.provider_scope, DefaultHeadersProviderScope::All);
         assert_eq!(store.default_headers_settings().await.unwrap(), saved);
+    }
+
+    #[test]
+    fn default_header_scope_defaults_to_custom_providers() {
+        let settings: DefaultHeadersSettings =
+            serde_json::from_str(r#"{"enabled":true,"headers":{"X-A":"1"}}"#).unwrap();
+        assert_eq!(
+            settings.provider_scope,
+            DefaultHeadersProviderScope::CustomOnly
+        );
+    }
+
+    #[test]
+    fn default_header_scope_selects_provider_types() {
+        use std::collections::BTreeMap;
+        use DefaultHeadersProviderScope::{All, CustomOnly, None, PluginOnly};
+        let headers = BTreeMap::from([("X-A".to_owned(), "1".to_owned())]);
+        for (scope, custom, plugin) in [
+            (CustomOnly, true, false),
+            (PluginOnly, false, true),
+            (All, true, true),
+            (None, false, false),
+        ] {
+            let settings = DefaultHeadersSettings {
+                enabled: true,
+                headers: headers.clone(),
+                provider_scope: scope,
+            };
+            assert_eq!(settings.applies_to_custom_provider(), custom);
+            assert_eq!(settings.applies_to_plugin(), plugin);
+        }
+
+        let disabled = DefaultHeadersSettings {
+            enabled: false,
+            headers,
+            provider_scope: All,
+        };
+        assert!(!disabled.applies_to_custom_provider());
+        assert!(!disabled.applies_to_plugin());
+    }
+
+    #[tokio::test]
+    async fn storage_retention_is_off_by_default_and_keeps_saved_choices() {
+        let directory = tempfile::tempdir().unwrap();
+        let url = format!("sqlite://{}", directory.path().join("test.db").display());
+        let store = Store::connect(&url).await.unwrap();
+
+        let fresh = store.storage_retention().await.unwrap();
+        assert!(
+            !fresh.enabled,
+            "fresh installs never delete history silently"
+        );
+        assert_eq!(fresh.retention_days, 90);
+        assert_eq!(fresh.cutoff_ms(1_000_000_000), None);
+
+        // An explicitly saved choice survives, whichever way it points.
+        for enabled in [true, false] {
+            store
+                .set_storage_retention(StorageRetention {
+                    enabled,
+                    retention_days: 30,
+                    explicitly_confirmed: enabled,
+                })
+                .await
+                .unwrap();
+            let loaded = store.storage_retention().await.unwrap();
+            assert_eq!(loaded.enabled, enabled);
+            assert_eq!(loaded.retention_days, 30);
+        }
+
+        // Older saved opt-ins require the user to confirm them again.
+        let legacy: StorageRetention =
+            serde_json::from_str(r#"{"enabled":true,"retention_days":45}"#).unwrap();
+        assert!(legacy.enabled);
+        assert!(!legacy.explicitly_confirmed);
+        assert_eq!(legacy.retention_days, 45);
     }
 }

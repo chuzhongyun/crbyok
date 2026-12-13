@@ -15,6 +15,7 @@ import {
   useCreateProvider,
   useDeleteProvider,
   useDiscoverProviderModels,
+  useImportMagpie,
   useProviderCatalog,
   useSyncProviderModels,
   useUpdateProvider,
@@ -67,6 +68,7 @@ export function ProvidersPage() {
   const createProviderRequest = useCreateProvider();
   const updateProviderRequest = useUpdateProvider();
   const deleteProviderRequest = useDeleteProvider();
+  const importMagpieRequest = useImportMagpie();
   const discoverProviderRequest = useDiscoverProviderModels();
   const syncModelsRequest = useSyncProviderModels();
   const updateModelRequest = useUpdateProviderModel();
@@ -356,6 +358,21 @@ export function ProvidersPage() {
     } catch (cause) {
       message(errorText(cause), { duration: 5000 });
       return null;
+    }
+  };
+
+  const importLocalMagpie = async () => {
+    try {
+      const imported = await importMagpieRequest.mutateAsync();
+      loadedProviderRef.current = imported.id;
+      setDraft(draftFromProvider(imported));
+      setDraftDirty(false);
+      setView({ kind: "provider", id: imported.id });
+      message(t("已从本机 Magpie 导入 {count} 个聊天模型", {
+        count: imported.models.length,
+      }));
+    } catch (cause) {
+      message(t("本机 Magpie 导入失败：{error}", { error: errorText(cause) }), { duration: 5000 });
     }
   };
 
@@ -827,6 +844,24 @@ export function ProvidersPage() {
 
       {view.kind === "new" && draft && (
         <>
+          <Card className={styles.magpieImportCard}>
+            <div className={styles.magpieImportContent}>
+              <div>
+                <strong>{t("从本机 Magpie 导入")}</strong>
+                <p>{t("仅扫描 127.0.0.1；远程 Magpie 请手动填写地址和密钥。")}</p>
+              </div>
+              <Button
+                size="small"
+                variant="primary"
+                disabled={savingProvider || importMagpieRequest.isPending}
+                onClick={() => void importLocalMagpie()}
+              >
+                {importMagpieRequest.isPending
+                  ? t("正在扫描并导入…")
+                  : t("扫描并一键导入")}
+              </Button>
+            </div>
+          </Card>
           <ProviderIconCard
             autoFetchKey="__new__"
             icon={draft.form.icon ?? ""}

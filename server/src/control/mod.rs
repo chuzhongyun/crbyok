@@ -1,6 +1,7 @@
 //! Exposes the local control API (v2 only).
 mod ads;
 mod diagnostics;
+mod magpie;
 mod selftest;
 mod service;
 mod v2;
