@@ -3,6 +3,7 @@
 //! The contract lives in `crates/control-api`; every handler here maps a
 //! server domain record onto those DTOs. All v1 control routes have been
 //! removed.
+mod about;
 mod calls;
 mod error;
 mod harness;
@@ -86,6 +87,23 @@ pub(crate) fn router() -> Router<ControlService> {
                 .post(harness::install_linux_ca)
                 .delete(harness::remove_linux_ca),
         )
+        .route("/harness/codex/status", get(harness::codex_status))
+        .route("/harness/codex/config", put(harness::codex_update_config))
+        .route("/harness/codex/enabled", put(harness::codex_set_enabled))
+        .route("/harness/codex/test", post(harness::codex_test))
+        .route(
+            "/harness/claude-code/status",
+            get(harness::claude_code_status),
+        )
+        .route(
+            "/harness/claude-code/config",
+            put(harness::claude_code_update_config),
+        )
+        .route(
+            "/harness/claude-code/enabled",
+            put(harness::claude_code_set_enabled),
+        )
+        .route("/harness/claude-code/test", post(harness::claude_code_test))
         .route("/diagnostics", get(harness::download_diagnostics))
         // Plugins
         .route("/plugins", get(plugins::list))
@@ -214,6 +232,10 @@ pub(crate) fn router() -> Router<ControlService> {
             get(settings::get_desktop).put(settings::update_desktop),
         )
         .route(
+            "/settings/cursor-errors",
+            get(settings::get_cursor_errors).put(settings::update_cursor_errors),
+        )
+        .route(
             "/settings/commit",
             get(settings::get_commit).put(settings::update_commit),
         )
@@ -271,6 +293,8 @@ pub(crate) fn router() -> Router<ControlService> {
         .route("/promotions", get(promotions::list))
         .route("/promotions/images/{file_name}", get(promotions::image))
         .route("/promotions/{ad_id}/dismissals", post(promotions::dismiss))
+        // About
+        .route("/about", get(about::get))
         .fallback(not_found)
         .layer(middleware::from_fn(error::with_request_id))
 }

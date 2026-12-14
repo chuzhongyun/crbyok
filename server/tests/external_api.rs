@@ -32,7 +32,7 @@ fn model_input() -> ModelConfigInput {
         sort_order: 0,
         display_name: "Example".into(),
         group_name: Some("work".into()),
-        hidden: false,
+        visible_clients: None,
         model_type: ModelType::OpenAi,
         base_url: "https://example.com/v1".into(),
         use_full_url: false,
@@ -217,7 +217,7 @@ async fn hiding_a_model_keeps_management_and_explicit_protocol_routes_usable() {
     let revision = listed["revision"].as_str().unwrap().to_owned();
     let model = store.models().await.unwrap().remove(0);
     let mut hidden = serde_json::to_value(model_input()).unwrap();
-    hidden["hidden"] = json!(true);
+    hidden["visible_clients"] = json!([]);
     hidden.as_object_mut().unwrap().remove("api_key");
     hidden.as_object_mut().unwrap().remove("clear_credential");
     hidden["credential"] = json!({"action": "keep"});
@@ -242,7 +242,7 @@ async fn hiding_a_model_keeps_management_and_explicit_protocol_routes_usable() {
     assert_eq!(status, StatusCode::OK, "{body}");
     let saved: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(saved["id"], model.id);
-    assert_eq!(saved["hidden"], true);
+    assert_eq!(saved["visible_clients"], json!([]));
     let (status, body) = send(
         router.clone(),
         "GET",
@@ -254,7 +254,7 @@ async fn hiding_a_model_keeps_management_and_explicit_protocol_routes_usable() {
     assert_eq!(status, StatusCode::OK, "{body}");
     let configured: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(configured["items"].as_array().unwrap().len(), 1);
-    assert_eq!(configured["items"][0]["hidden"], true);
+    assert_eq!(configured["items"][0]["visible_clients"], json!([]));
     store
         .set_external_api_settings(ExternalApiSettingsInput {
             enabled: true,
@@ -1024,4 +1024,288 @@ async fn matching_http_protocols_forward_native_requests_and_responses() {
     assert_eq!(receiver.recv().await.unwrap().1, error_request);
     server.abort();
     drop(directory);
+}
+
+#[tokio::test]
+async fn codex_and_claude_code_harness_gateways_use_independent_tokens_and_slot_routing() {
+    let (router, provider, store, _directory) = setup().await;
+    let model = store.models().await.unwrap().into_iter().next().unwrap();
+
+    // Even with External API disabled, Codex and Claude Code harness gateways work independently.
+    let codex_token = store.ensure_harness_token("codex").await.unwrap();
+    store
+        .set_codex_harness_settings(crbyok_server::storage::CodexHarnessSettings {
+            enabled: true,
+            default_model_id: Some(model.id.clone()),
+            reasoning_effort: Some("high".into()),
+        })
+        .await
+        .unwrap();
+    provider.push(vec![
+        ModelEvent::TextDelta("codex ok".into()),
+        ModelEvent::Done(FinishReason::Stop),
+    ]);
+    let codex_req = Request::builder()
+        .method("POST")
+        .uri("/harness/codex/v1/responses")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header("x-crbyok-harness-token", &codex_token)
+        .body(Body::from(
+            json!({
+                "model": "work/qwen/model",
+                "input": "hello codex",
+                "stream": false
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let codex_resp = router.clone().oneshot(codex_req).await.unwrap();
+    assert_eq!(codex_resp.status(), StatusCode::OK);
+    let codex_body = to_bytes(codex_resp.into_body(), usize::MAX).await.unwrap();
+    let codex_json: Value = serde_json::from_slice(&codex_body).unwrap();
+    assert_eq!(codex_json["output_text"], "codex ok");
+
+    // Claude Code harness gateway: slot alias ("claude-sonnet-4-5") + count_tokens.
+    let claude_token = store.ensure_harness_token("claude-code").await.unwrap();
+    store
+        .set_claude_code_harness_settings(crbyok_server::storage::ClaudeCodeHarnessSettings {
+            enabled: true,
+            default_model_id: None,
+            opus_model_id: None,
+            sonnet_model_id: Some(model.id.clone()),
+            haiku_model_id: None,
+            skip_onboarding: true,
+        })
+        .await
+        .unwrap();
+    provider.push(vec![
+        ModelEvent::TextDelta("claude ok".into()),
+        ModelEvent::Done(FinishReason::Stop),
+    ]);
+    let claude_req = Request::builder()
+        .method("POST")
+        .uri("/harness/claude-code/v1/messages")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::AUTHORIZATION, format!("Bearer {claude_token}"))
+        .body(Body::from(
+            json!({
+                "model": "claude-sonnet-4-5-20250929",
+                "max_tokens": 64,
+                "messages": [{"role": "user", "content": "hello claude"}],
+                "stream": false
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let claude_resp = router.clone().oneshot(claude_req).await.unwrap();
+    assert_eq!(claude_resp.status(), StatusCode::OK);
+    let claude_body = to_bytes(claude_resp.into_body(), usize::MAX).await.unwrap();
+    let claude_json: Value = serde_json::from_slice(&claude_body).unwrap();
+    assert_eq!(claude_json["content"][0]["text"], "claude ok");
+
+    let count_req = Request::builder()
+        .method("POST")
+        .uri("/harness/claude-code/v1/messages/count_tokens")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::AUTHORIZATION, format!("Bearer {claude_token}"))
+        .body(Body::from(
+            json!({
+                "model": "claude-sonnet-4-5-20250929",
+                "messages": [{"role": "user", "content": "hello claude count"}]
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let count_resp = router.oneshot(count_req).await.unwrap();
+    assert_eq!(count_resp.status(), StatusCode::OK);
+    let count_body = to_bytes(count_resp.into_body(), usize::MAX).await.unwrap();
+    let count_json: Value = serde_json::from_slice(&count_body).unwrap();
+    assert!(count_json["input_tokens"].as_u64().unwrap() > 0);
+}
+
+#[tokio::test]
+async fn codex_developer_role_custom_tools_and_claude_thinking_blocks_translate_cleanly() {
+    let (router, provider, store, _directory) = setup().await;
+    let model = store.models().await.unwrap().remove(0);
+
+    // Enable Codex harness and send a realistic Codex Responses payload with:
+    // - leading `developer` role item
+    // - `reasoning` item
+    // - `custom_tool_call` + `custom_tool_call_output`
+    // - mid-conversation `developer` item
+    // - `custom` (`apply_patch`) + built-in (`web_search`) tools
+    let codex_token = store.ensure_harness_token("codex").await.unwrap();
+    store
+        .set_codex_harness_settings(crbyok_server::storage::CodexHarnessSettings {
+            enabled: true,
+            default_model_id: Some(model.id.clone()),
+            reasoning_effort: None,
+        })
+        .await
+        .unwrap();
+
+    provider.push(vec![
+        ModelEvent::ToolCallStart {
+            index: 0,
+            call_id: "call_patch_2".into(),
+            name: "apply_patch".into(),
+        },
+        ModelEvent::ToolCallArgumentsDelta {
+            index: 0,
+            delta: r#"{"input":"*** Begin Patch\n*** End Patch"}"#.into(),
+        },
+        ModelEvent::ToolCallEnd { index: 0 },
+        ModelEvent::Done(FinishReason::ToolUse),
+    ]);
+    let codex_req = Request::builder()
+        .method("POST")
+        .uri("/harness/codex/v1/responses")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header("x-crbyok-harness-token", &codex_token)
+        .body(Body::from(
+            json!({
+                "model": "work/qwen/model",
+                "instructions": "Base Codex instructions.",
+                "reasoning": { "effort": "high" },
+                "tools": [
+                    { "type": "web_search" },
+                    { "type": "custom", "name": "apply_patch", "description": "Apply patch" }
+                ],
+                "input": [
+                    {
+                        "type": "message",
+                        "role": "developer",
+                        "content": [{ "type": "input_text", "text": "<permissions>sandbox</permissions>" }]
+                    },
+                    {
+                        "type": "message",
+                        "role": "user",
+                        "content": [{ "type": "input_text", "text": "fix the bug" }]
+                    },
+                    {
+                        "type": "reasoning",
+                        "summary": [{ "type": "summary_text", "text": "thinking..." }]
+                    },
+                    {
+                        "type": "custom_tool_call",
+                        "call_id": "call_patch_1",
+                        "name": "apply_patch",
+                        "input": "*** Begin Patch\n*** End Patch"
+                    },
+                    {
+                        "type": "custom_tool_call_output",
+                        "call_id": "call_patch_1",
+                        "output": "Success"
+                    },
+                    {
+                        "type": "message",
+                        "role": "developer",
+                        "content": [{ "type": "input_text", "text": "Mode updated" }]
+                    },
+                    {
+                        "type": "message",
+                        "role": "user",
+                        "content": [{ "type": "input_text", "text": "" }]
+                    }
+                ],
+                "stream": false
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let codex_resp = router.clone().oneshot(codex_req).await.unwrap();
+    let codex_status = codex_resp.status();
+    let codex_body = String::from_utf8(
+        to_bytes(codex_resp.into_body(), usize::MAX)
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert_eq!(codex_status, StatusCode::OK, "{codex_body}");
+    let codex_json: Value = serde_json::from_str(&codex_body).unwrap();
+    assert_eq!(codex_json["output"][0]["type"], "custom_tool_call");
+    assert_eq!(codex_json["output"][0]["name"], "apply_patch");
+    assert_eq!(
+        codex_json["output"][0]["input"],
+        "*** Begin Patch\n*** End Patch"
+    );
+
+    let captured = provider.requests();
+    assert!(captured[0]
+        .prompt
+        .instructions
+        .contains("Base Codex instructions."));
+    assert!(captured[0]
+        .prompt
+        .instructions
+        .contains("<permissions>sandbox</permissions>"));
+    assert_eq!(captured[0].model.reasoning.effort.as_deref(), Some("high"));
+    assert_eq!(captured[0].prompt.tools.len(), 1);
+    assert_eq!(captured[0].prompt.tools[0].name, "apply_patch");
+
+    // Claude Code harness: thinking/redacted_thinking history blocks + [1m] suffix.
+    let claude_token = store.ensure_harness_token("claude-code").await.unwrap();
+    store
+        .set_claude_code_harness_settings(crbyok_server::storage::ClaudeCodeHarnessSettings {
+            enabled: true,
+            default_model_id: None,
+            opus_model_id: None,
+            sonnet_model_id: None,
+            haiku_model_id: None,
+            skip_onboarding: true,
+        })
+        .await
+        .unwrap();
+    provider.push(vec![
+        ModelEvent::TextDelta("after thinking".into()),
+        ModelEvent::Done(FinishReason::Stop),
+    ]);
+    let claude_req = Request::builder()
+        .method("POST")
+        .uri("/harness/claude-code/v1/messages")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::AUTHORIZATION, format!("Bearer {claude_token}"))
+        .body(Body::from(
+            json!({
+                "model": "work/qwen/model[1m]",
+                "max_tokens": 64,
+                "thinking": { "type": "adaptive" },
+                "output_config": { "effort": "max" },
+                "messages": [
+                    { "role": "user", "content": "hi" },
+                    {
+                        "role": "assistant",
+                        "content": [
+                            { "type": "thinking", "thinking": "pondering", "signature": "sig" },
+                            { "type": "redacted_thinking", "data": "opaque" },
+                            { "type": "text", "text": "hello" }
+                        ]
+                    },
+                    { "role": "user", "content": "continue" }
+                ],
+                "stream": false
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let claude_resp = router.oneshot(claude_req).await.unwrap();
+    let claude_status = claude_resp.status();
+    let claude_body = String::from_utf8(
+        to_bytes(claude_resp.into_body(), usize::MAX)
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert_eq!(claude_status, StatusCode::OK, "{claude_body}");
+    let claude_json: Value = serde_json::from_str(&claude_body).unwrap();
+    assert_eq!(claude_json["content"][0]["text"], "after thinking");
+    let captured_all = provider.requests();
+    assert_eq!(
+        captured_all[1].model.reasoning.effort.as_deref(),
+        Some("max")
+    );
+    assert!(captured_all[1].model.reasoning.enabled);
+    assert_eq!(captured_all[1].model.context_window_tokens, Some(1_000_000));
 }

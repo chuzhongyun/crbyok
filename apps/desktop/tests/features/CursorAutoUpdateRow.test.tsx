@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiScopeProvider } from "../../src/app/ApiScope";
-import { CursorAutoUpdateRow } from "../../src/features/settings/CursorAutoUpdateRow";
+import { CursorAutoUpdateRow } from "../../src/features/harnesses/cursor/CursorAutoUpdateRow";
 
 function makeStatus(overrides: Partial<Record<string, unknown>> = {}) {
   return {

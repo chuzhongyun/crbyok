@@ -20,7 +20,7 @@ use crbyok_server::{
         connect,
         proto::{agent::v1 as pb, aiserver::v1 as ai},
     },
-    cursor::transport::TransportRegistry,
+    cursor::transport::{TransportRegistry, TransportRoute},
     network::NetworkClients,
 };
 use flate2::{write::GzEncoder, Compression};
@@ -234,4 +234,225 @@ fn bidi_append_without_any_payload_is_rejected() {
         error.to_string().contains("contains no AgentClientMessage"),
         "unexpected error: {error}"
     );
+}
+
+#[tokio::test]
+async fn bidi_append_tolerates_incomplete_parent_headers_and_empty_conversation_id() {
+    let (_directory, store) = fixtures::temp_store().await;
+    let model = store
+        .create_model(&crbyok_server::model::ModelConfigInput {
+            sort_order: 0,
+            display_name: "Test Model".into(),
+            group_name: None,
+            visible_clients: None,
+            model_type: crbyok_server::model::ModelType::OpenAi,
+            base_url: "https://example.com/v1/chat/completions".into(),
+            use_full_url: true,
+            api_key: Some("test-key".into()),
+            clear_credential: false,
+            tooltip_data: "Test Model".into(),
+            model_id: "test-model".into(),
+            reasoning_effort: None,
+            supported_reasoning_levels: None,
+            openai_endpoint: crbyok_server::model::OPENAI_CHAT_ENDPOINT.into(),
+            openai_extra_params_enabled: false,
+            openai_extra_params: serde_json::json!({}),
+            custom_headers_enabled: false,
+            custom_headers: serde_json::json!({}),
+            anthropic_extra_params_enabled: false,
+            anthropic_extra_params: serde_json::json!({}),
+            context_window_tokens: Some(100_000),
+            max_completion_tokens: None,
+            anthropic_max_tokens: None,
+            anthropic_thinking_effort: None,
+            thinking_budget_tokens: None,
+        })
+        .await
+        .unwrap();
+    let assets = PromptAssets::load(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("prompt/cursor")
+            .as_path(),
+    )
+    .unwrap();
+    let provider = Arc::new(fake_provider::FakeProvider::default());
+    provider.push(vec![
+        crbyok_server::provider::ModelEvent::Start {
+            model_call_id: "call-1".into(),
+        },
+        crbyok_server::provider::ModelEvent::TextStart,
+        crbyok_server::provider::ModelEvent::TextDelta("Recovered subagent response".into()),
+        crbyok_server::provider::ModelEvent::TextEnd,
+        crbyok_server::provider::ModelEvent::Done(crbyok_server::provider::FinishReason::Stop),
+    ]);
+    let clients = NetworkClients::new(store.clone());
+    let registry = TransportRegistry::new(store, provider, PromptCompiler::new(assets));
+    let app = cursor::router(registry.clone(), clients).unwrap();
+
+    let request_id = "subagent-incomplete-parent";
+    let run_request = pb::AgentClientMessage {
+        message: Some(pb::agent_client_message::Message::RunRequest(
+            pb::AgentRunRequest {
+                conversation_id: Some(String::new()),
+                requested_model: Some(pb::RequestedModel {
+                    model_id: model.id.clone(),
+                    ..Default::default()
+                }),
+                action: Some(pb::ConversationAction {
+                    action: Some(pb::conversation_action::Action::UserMessageAction(
+                        pb::UserMessageAction {
+                            user_message: Some(pb::UserMessage {
+                                text: "hello from child".into(),
+                                message_id: "msg-1".into(),
+                                mode: pb::AgentMode::Agent as i32,
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        },
+                    )),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        )),
+    };
+    let bidi_body = ai::BidiAppendRequest {
+        request_id: Some(ai::BidiRequestId {
+            request_id: request_id.into(),
+        }),
+        append_seqno: 1,
+        data_binary: run_request.encode_to_vec(),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let sse_body = pb::BidiRequestId {
+        request_id: request_id.into(),
+    }
+    .encode_to_vec();
+
+    let sse_app = app.clone();
+    let sse_task = tokio::spawn(async move {
+        sse_app
+            .oneshot(
+                Request::post("/agent.v1.AgentService/RunSSE")
+                    .header(header::CONTENT_TYPE, "application/proto")
+                    .body(Body::from(sse_body))
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+    });
+
+    let bidi_response = app
+        .oneshot(
+            Request::post("/aiserver.v1.BidiService/BidiAppend")
+                .header(header::CONTENT_TYPE, "application/proto")
+                .header("x-parent-request-id", "parent-only-header")
+                .header("x-parent-agent-tool-call-id", "")
+                .body(Body::from(bidi_body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bidi_response.status(), StatusCode::OK);
+
+    let sse_response = tokio::time::timeout(std::time::Duration::from_secs(5), sse_task)
+        .await
+        .expect("RunSSE must resolve promptly")
+        .unwrap();
+    assert_eq!(sse_response.status(), StatusCode::OK);
+    let handle = registry.local(request_id).await.unwrap();
+    assert!(handle.parent().is_none());
+    registry.shutdown().await;
+}
+
+#[tokio::test]
+async fn failed_first_bidi_append_wakes_waiting_run_sse_immediately() {
+    let (_directory, store) = fixtures::temp_store().await;
+    let assets = PromptAssets::load(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("prompt/cursor")
+            .as_path(),
+    )
+    .unwrap();
+    let clients = NetworkClients::new(store.clone());
+    let registry = TransportRegistry::new(
+        store,
+        Arc::new(fake_provider::FakeProvider::default()),
+        PromptCompiler::new(assets),
+    );
+    let app = cursor::router(registry, clients).unwrap();
+
+    let request_id = "failed-first-append";
+    let sse_body = pb::BidiRequestId {
+        request_id: request_id.into(),
+    }
+    .encode_to_vec();
+    let sse_app = app.clone();
+    let sse_task = tokio::spawn(async move {
+        sse_app
+            .oneshot(
+                Request::post("/agent.v1.AgentService/RunSSE")
+                    .header(header::CONTENT_TYPE, "application/proto")
+                    .body(Body::from(sse_body))
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+    });
+
+    tokio::task::yield_now().await;
+    let heartbeat = pb::AgentClientMessage {
+        message: Some(pb::agent_client_message::Message::ClientHeartbeat(
+            pb::ClientHeartbeat {},
+        )),
+    };
+    let bidi_body = ai::BidiAppendRequest {
+        request_id: Some(ai::BidiRequestId {
+            request_id: request_id.into(),
+        }),
+        append_seqno: 1,
+        data_binary: heartbeat.encode_to_vec(),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let bidi_response = app
+        .oneshot(
+            Request::post("/aiserver.v1.BidiService/BidiAppend")
+                .header(header::CONTENT_TYPE, "application/proto")
+                .body(Body::from(bidi_body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bidi_response.status(), StatusCode::BAD_REQUEST);
+
+    let sse_response = tokio::time::timeout(std::time::Duration::from_secs(2), sse_task)
+        .await
+        .expect("RunSSE must wake immediately when first BidiAppend fails")
+        .unwrap();
+    assert_eq!(sse_response.status(), StatusCode::BAD_REQUEST);
+    let body = to_bytes(sse_response.into_body(), 4096).await.unwrap();
+    let text = std::str::from_utf8(&body).unwrap();
+    assert!(text.contains("first BidiAppend message must select a model"));
+}
+
+#[tokio::test]
+async fn wait_route_times_out_when_bidi_append_never_arrives() {
+    let (_directory, store) = fixtures::temp_store().await;
+    let assets = PromptAssets::load(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("prompt/cursor")
+            .as_path(),
+    )
+    .unwrap();
+    let registry = TransportRegistry::new(
+        store,
+        Arc::new(fake_provider::FakeProvider::default()),
+        PromptCompiler::new(assets),
+    );
+    let route = registry
+        .wait_route_with_timeout("never-arrives", std::time::Duration::from_millis(40))
+        .await;
+    assert!(matches!(route, TransportRoute::Failed(message) if message.contains("timed out")));
 }

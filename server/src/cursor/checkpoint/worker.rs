@@ -133,7 +133,11 @@ impl CheckpointWorker {
                     if let Some(ready) = ready {
                         let _ = ready.send(Err(error.to_string()));
                     }
-                    tracing::error!(%error, "failed to build or publish Cursor checkpoint");
+                    tracing::error!(
+                        kind = %error.kind(),
+                        %error,
+                        "failed to build or publish Cursor checkpoint"
+                    );
                     let _ = failures.send(error).await;
                     break;
                 }

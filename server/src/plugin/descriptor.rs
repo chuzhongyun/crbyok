@@ -1,4 +1,5 @@
 //! Defines serializable plugin capability definitions and desktop descriptors.
+use control_api::HarnessClient;
 use serde::{Deserialize, Serialize};
 
 use super::{
@@ -135,6 +136,7 @@ pub struct PluginDescriptor {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_name: Option<String>,
     pub enabled: bool,
+    pub enabled_clients: Vec<HarnessClient>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub login_browser: Option<String>,
     pub version: String,
@@ -181,6 +183,8 @@ pub struct PluginModelDescriptor {
     pub max_output_tokens: Option<u64>,
     pub images: bool,
     pub enabled: bool,
+    #[serde(default = "HarnessClient::all")]
+    pub visible_clients: Vec<HarnessClient>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -366,12 +370,17 @@ pub fn parse_model_id(value: &str) -> Option<(&str, &str, &str)> {
 }
 
 impl PluginModelDescriptor {
+    pub fn visible_for(&self, client: HarnessClient) -> bool {
+        self.visible_clients.contains(&client)
+    }
+
     pub fn new(
         plugin_id: &str,
         plugin_name: &str,
         icon: &str,
         provider: &ProviderDefinition,
         model: &StoredModel,
+        visible_clients: Vec<HarnessClient>,
     ) -> Self {
         Self {
             id: model_id(plugin_id, &provider.id, &model.id),
@@ -386,6 +395,7 @@ impl PluginModelDescriptor {
             max_output_tokens: model.max_output_tokens,
             images: model.images,
             enabled: model.enabled,
+            visible_clients,
         }
     }
 }

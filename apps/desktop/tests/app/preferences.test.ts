@@ -19,6 +19,7 @@ describe("preferences", () => {
       mode: "simple",
       updateMode: "auto",
       accountDisplayMode: "partial",
+      cursorDisplayNameMode: "cursor",
       developerMode: false,
     });
   });
@@ -81,6 +82,7 @@ describe("preferences", () => {
       mode: "expert",
       updateMode: "auto",
       accountDisplayMode: "partial",
+      cursorDisplayNameMode: "cursor",
       developerMode: false,
     });
     expect(localStorage.getItem("crbyok.interface-mode")).toBe("expert");
@@ -106,6 +108,21 @@ describe("preferences", () => {
     expect(localStorage.getItem("crbyok.account-display-mode")).toBe("blur");
   });
 
+  it("persists Cursor display name easter-egg choices and formats labels", () => {
+    expect(module.formatCursorDisplayName("cursor")).toBe("Cursor");
+    expect(module.formatCursorDisplayName("grok_build")).toBe("Grok Build");
+    expect(module.formatCursorDisplayName("both")).toBe("Cursor / Grok Build");
+    expect(module.formatCursorShortDisplayName("grok_build")).toBe("Grok Build");
+
+    module.preferences.setCursorDisplayNameMode("grok_build");
+    expect(module.preferences.getSnapshot().cursorDisplayNameMode).toBe("grok_build");
+    expect(localStorage.getItem("crbyok.cursor-display-name")).toBe("grok_build");
+
+    module.preferences.setCursorDisplayNameMode("both");
+    expect(module.preferences.getSnapshot().cursorDisplayNameMode).toBe("both");
+    expect(localStorage.getItem("crbyok.cursor-display-name")).toBe("both");
+  });
+
   it("persists developer mode choices", () => {
     module.preferences.setDeveloperMode(true);
     expect(module.preferences.getSnapshot().developerMode).toBe(true);
@@ -121,6 +138,7 @@ describe("preferences", () => {
     localStorage.setItem("crbyok.interface-mode", "expert");
     localStorage.setItem("crbyok.update-mode", "manual");
     localStorage.setItem("crbyok.account-display-mode", "blur");
+    localStorage.setItem("crbyok.cursor-display-name", "both");
     localStorage.setItem("crbyok.developer-mode", "true");
     vi.resetModules();
 
@@ -131,6 +149,7 @@ describe("preferences", () => {
       mode: "expert",
       updateMode: "manual",
       accountDisplayMode: "blur",
+      cursorDisplayNameMode: "both",
       developerMode: true,
     });
   });

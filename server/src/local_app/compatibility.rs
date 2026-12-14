@@ -41,6 +41,16 @@ pub(super) struct CompatibilityBounds {
     pub(super) max: [u32; 3],
 }
 
+impl CompatibilityBounds {
+    pub(super) fn min_string(self) -> String {
+        format!("{}.{}.{}", self.min[0], self.min[1], self.min[2])
+    }
+
+    pub(super) fn max_string(self) -> String {
+        format!("{}.{}.{}", self.max[0], self.max[1], self.max[2])
+    }
+}
+
 #[derive(Deserialize)]
 struct PackageVersion {
     version: String,
@@ -312,14 +322,8 @@ async fn fetch_remote_bounds(
     {
         return Err("compatibility URL must use HTTP(S) and contain no credentials".into());
     }
-    let body = fetch_remote_json(
-        client,
-        endpoint.as_str(),
-        timeout,
-        force,
-        "compatibility",
-    )
-    .await?;
+    let body =
+        fetch_remote_json(client, endpoint.as_str(), timeout, force, "compatibility").await?;
     parse_remote_bounds(&body)
 }
 

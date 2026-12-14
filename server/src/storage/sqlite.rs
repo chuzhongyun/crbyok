@@ -549,7 +549,7 @@ mod tests {
         assert!(lite.llm_calls(10).await.unwrap().is_empty());
         assert!(lite.models().await.unwrap()[0].has_secret);
         let mut input = model_input();
-        input.hidden = true;
+        input.visible_clients = Some(Vec::new());
         lite.update_model(&model.id, &input).await.unwrap();
         let ports = PortSettings {
             proxy_port: 1234,
@@ -575,7 +575,9 @@ mod tests {
         let restarted = Store::connect_for_run_mode(&url, None).await.unwrap();
         assert!(restarted.conversation(&ephemeral).await.unwrap().is_none());
         assert!(restarted.llm_calls(10).await.unwrap().is_empty());
-        assert!(restarted.models().await.unwrap()[0].hidden);
+        assert!(restarted.models().await.unwrap()[0]
+            .visible_clients
+            .is_empty());
         assert_eq!(restarted.port_settings().await.unwrap(), ports);
         assert!(restarted.detailed_logging().await.unwrap());
         assert_eq!(restarted.commit_settings().await.unwrap(), commit);
@@ -594,7 +596,9 @@ mod tests {
         assert!(restored.llm_call("durable-call").await.unwrap().is_some());
         assert!(restored.llm_call("ephemeral-call").await.unwrap().is_none());
         assert_eq!(restored.port_settings().await.unwrap(), ports);
-        assert!(restored.models().await.unwrap()[0].hidden);
+        assert!(restored.models().await.unwrap()[0]
+            .visible_clients
+            .is_empty());
 
         let overridden = Store::connect_for_run_mode(&url, Some(RunMode::Lite))
             .await

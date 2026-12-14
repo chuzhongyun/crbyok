@@ -493,16 +493,17 @@ fn safe_log_event(line: &str) -> Option<String> {
     // Only compile-time messages are retained. Dynamic error strings can embed entire provider
     // responses, conversations, raw configurations or private keys, so they are always dropped.
     let details = &captures["details"];
-    let event = SAFE_EVENTS
-        .iter()
-        .find(|event| {
-            details == **event
-                || details
-                    .strip_prefix(**event)
-                    .is_some_and(|tail| tail.starts_with(' '))
-        })
-        .copied()
-        .unwrap_or("[message omitted]");
+    let matched_event = SAFE_EVENTS.iter().copied().find(|event| {
+        details == *event
+            || details
+                .strip_prefix(*event)
+                .is_some_and(|tail| tail.starts_with(' '))
+    });
+    let event = matched_event.unwrap_or("[message omitted]");
+    let safe_fields = matched_event
+        .and_then(|event| details.strip_prefix(event))
+        .map(extract_safe_fields)
+        .unwrap_or_default();
     // Use a fixed module prefix, too: a multiline payload may imitate a tracing line and put
     // arbitrary text in what looks like its target. Deeper module names are not exported.
     let target = SAFE_TARGETS
@@ -519,11 +520,85 @@ fn safe_log_event(line: &str) -> Option<String> {
         } else {
             "crbyok_desktop"
         });
-    Some(format!(
-        "{} {} {}: {} [fields omitted]\n",
-        timestamp, &captures["level"], target, event
-    ))
+    if safe_fields.is_empty() {
+        Some(format!(
+            "{} {} {}: {} [fields omitted]\n",
+            timestamp, &captures["level"], target, event
+        ))
+    } else {
+        Some(format!(
+            "{} {} {}: {} [{}; other fields omitted]\n",
+            timestamp,
+            &captures["level"],
+            target,
+            event,
+            safe_fields.join(" ")
+        ))
+    }
 }
+
+fn extract_safe_fields(tail: &str) -> Vec<String> {
+    let mut safe = Vec::new();
+    let mut seen_status = false;
+    let mut seen_kind = false;
+    for token in tail.split_ascii_whitespace() {
+        if !seen_status {
+            if let Some(code) = token.strip_prefix("status=") {
+                if is_valid_http_status_code(code) {
+                    safe.push(format!("status={code}"));
+                    seen_status = true;
+                    continue;
+                }
+            }
+        }
+        if !seen_kind {
+            if let Some(raw_kind) = token.strip_prefix("kind=") {
+                let unquoted = raw_kind
+                    .strip_prefix('"')
+                    .and_then(|value| value.strip_suffix('"'))
+                    .unwrap_or(raw_kind);
+                if let Some(&kind) = SAFE_ERROR_KINDS
+                    .iter()
+                    .find(|&&candidate| candidate == unquoted)
+                {
+                    safe.push(format!("kind={kind}"));
+                    seen_kind = true;
+                    continue;
+                }
+            }
+        }
+        // Stop at the first non-whitelisted token so dynamic `error=` or other
+        // free-form values can never smuggle forged `status=` / `kind=` tokens.
+        break;
+    }
+    safe
+}
+
+fn is_valid_http_status_code(code: &str) -> bool {
+    let bytes = code.as_bytes();
+    bytes.len() == 3
+        && matches!(bytes[0], b'1'..=b'5')
+        && bytes[1].is_ascii_digit()
+        && bytes[2].is_ascii_digit()
+}
+
+const SAFE_ERROR_KINDS: &[&str] = &[
+    "config",
+    "protocol",
+    "provider",
+    "store",
+    "cancelled",
+    "run_not_found",
+    "database",
+    "migration",
+    "migration_timeout",
+    "http",
+    "decode",
+    "encode",
+    "json",
+    "payload_too_large",
+    "io",
+];
 
 const SAFE_TARGETS: &[&str] = &[
     "crbyok_server::api",
@@ -565,6 +640,14 @@ const SAFE_EVENTS: &[&str] = &[
     "provider stream error",
     "storage retention pass finished",
     "storage retention pass failed",
+    "routing Cursor Run to BYOK provider",
+    "routing Cursor Run to Cursor upstream",
+    "ignoring incomplete Cursor subagent parent headers",
+    "RunSSE route wait failed",
+    "RunSSE route wait timed out",
+    "failed to prepare Cursor Run",
+    "Cursor session failed",
+    "failed to build or publish Cursor checkpoint",
 ];
 
 #[cfg(test)]
@@ -579,7 +662,7 @@ mod tests {
             display_name: "private model name".into(),
             group_name: None,
             provider_icon: String::new(),
-            hidden: false,
+            visible_clients: control_api::HarnessClient::all(),
             model_type: crate::model::ModelType::OpenAi,
             base_url: "https://example.invalid/v1?credential=query-value-secret".into(),
             use_full_url: false,
@@ -626,6 +709,8 @@ mod tests {
             ca: CaState::Ready,
             cursor_version: Some(TEST_CURSOR_VERSION.into()),
             compatibility: CursorCompatibility::InRange,
+            compatibility_min_version: "3.27.0".into(),
+            compatibility_max_version: "3.34.8".into(),
             configured_models: 2,
             enabled_models: 2,
             integration: IntegrationState::Enabled,
@@ -877,5 +962,96 @@ mod tests {
         let alias = directory.path().join("linked-logs");
         symlink(&logs, &alias).unwrap();
         assert!(!collect_logs(&alias, &redactor).1.available);
+    }
+
+    #[test]
+    fn retains_whitelisted_status_and_kind_without_leaking_dynamic_error_text() {
+        let request_failed = safe_log_event(
+            "2026-12-14T10:20:31.123456Z  WARN crbyok_server::error: request failed status=400 kind=protocol error=sk-secret-key conversation=top-secret\n",
+        )
+        .unwrap();
+        assert_eq!(
+            request_failed,
+            "2026-12-14T10:20:31.123456Z WARN crbyok_server::error: request failed [status=400 kind=protocol; other fields omitted]\n"
+        );
+
+        let prepare_failed = safe_log_event(
+            "2026-12-14T10:20:32.123456Z ERROR crbyok_server::cursor::conversation::runtime::run_task: failed to prepare Cursor Run kind=protocol request_id=\"req-123\" error=private-prompt\n",
+        )
+        .unwrap();
+        assert_eq!(
+            prepare_failed,
+            "2026-12-14T10:20:32.123456Z ERROR crbyok_server::cursor: failed to prepare Cursor Run [kind=protocol; other fields omitted]\n"
+        );
+
+        let forged = safe_log_event(
+            "2026-12-14T10:20:33.123456Z  WARN crbyok_server::error: request failed error=fake status=400 kind=protocol secret=leak\n",
+        )
+        .unwrap();
+        assert_eq!(
+            forged,
+            "2026-12-14T10:20:33.123456Z WARN crbyok_server::error: request failed [fields omitted]\n"
+        );
+        assert!(!forged.contains("status=400"));
+        assert!(!forged.contains("kind=protocol"));
+        assert!(!forged.contains("leak"));
+
+        let unwhitelisted = safe_log_event(
+            "2026-12-14T10:20:34.123456Z  WARN crbyok_server::error: unknown message status=400 kind=protocol\n",
+        )
+        .unwrap();
+        assert_eq!(
+            unwhitelisted,
+            "2026-12-14T10:20:34.123456Z WARN crbyok_server::error: [message omitted] [fields omitted]\n"
+        );
+    }
+
+    #[test]
+    fn tracing_subscriber_formatted_error_event_round_trips_through_safe_log_event() {
+        use std::sync::{Arc, Mutex};
+
+        #[derive(Clone, Default)]
+        struct BufferWriter(Arc<Mutex<Vec<u8>>>);
+
+        struct BufferGuard(Arc<Mutex<Vec<u8>>>);
+
+        impl std::io::Write for BufferGuard {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+
+        impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for BufferWriter {
+            type Writer = BufferGuard;
+            fn make_writer(&'a self) -> Self::Writer {
+                BufferGuard(self.0.clone())
+            }
+        }
+
+        let buffer = BufferWriter::default();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(buffer.clone())
+            .finish();
+        tracing::subscriber::with_default(subscriber, || {
+            let error = crate::Error::Protocol("sk-secret-do-not-export".into());
+            tracing::warn!(
+                target: "crbyok_server::error",
+                status = axum::http::StatusCode::BAD_REQUEST.as_u16(),
+                kind = %error.kind(),
+                error = %error,
+                "request failed"
+            );
+        });
+        let raw = String::from_utf8(buffer.0.lock().unwrap().clone()).unwrap();
+        let redacted = safe_log_event(&raw).expect("formatted tracing line must parse");
+        assert!(
+            redacted.contains("request failed [status=400 kind=protocol; other fields omitted]")
+        );
+        assert!(!redacted.contains("sk-secret-do-not-export"));
     }
 }

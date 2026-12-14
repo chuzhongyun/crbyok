@@ -1,4 +1,4 @@
-import type { OverviewObservedModel, PluginDescriptor } from "../../api/generated";
+import type { HarnessClient, OverviewObservedModel, PluginDescriptor } from "../../api/generated";
 import type { Model } from "../../api/models";
 import { pluginText } from "../../api/plugins";
 import { Icon } from "../../ui/Icon";
@@ -33,22 +33,26 @@ export function buildModelSelectOptions({
   models,
   plugins,
   locale,
+  client,
   leading = [],
   includeDisabledPlugins = false,
   includeModelIdInLabel = false,
   observedModels = [],
   onlyObserved = false,
   fallbackValue,
+  fallbackGroup = "CR BYOK",
 }: {
   models: readonly Model[];
   plugins: readonly PluginDescriptor[];
   locale: string;
+  client?: HarnessClient;
   leading?: ModelSelectOption[];
   includeDisabledPlugins?: boolean;
   includeModelIdInLabel?: boolean;
   observedModels?: readonly OverviewObservedModel[];
   onlyObserved?: boolean;
   fallbackValue?: string;
+  fallbackGroup?: string;
 }): ModelSelectOption[] {
   const options: ModelSelectOption[] = [...leading];
   const seen = new Set<string>(leading.map((item) => item.value));
@@ -56,6 +60,14 @@ export function buildModelSelectOptions({
 
   for (const model of models) {
     if (onlyObserved && !observedHashes.has(model.id)) continue;
+    if (
+      client
+      && !onlyObserved
+      && model.visible_clients !== undefined
+      && !model.visible_clients.includes(client)
+    ) {
+      continue;
+    }
     seen.add(model.id);
     const group = modelProviderName(model);
     options.push({
@@ -72,6 +84,10 @@ export function buildModelSelectOptions({
   for (const plugin of plugins) {
     const groupIcon = pluginGroupIcon(plugin.icon);
     const pluginEnabled = plugin.enabled ?? true;
+    const pluginMatchesClient =
+      !client
+      || plugin.enabledClients === undefined
+      || plugin.enabledClients.includes(client);
     const customGroup = plugin.customName?.trim();
     for (const provider of plugin.providers) {
       const group = customGroup || pluginText(provider.displayName, locale) || plugin.name;
@@ -79,7 +95,7 @@ export function buildModelSelectOptions({
         if (onlyObserved) {
           if (!observedHashes.has(model.id)) continue;
         } else {
-          const active = pluginEnabled && provider.configured && model.enabled;
+          const active = pluginEnabled && pluginMatchesClient && provider.configured && model.enabled;
           if (!active && !includeDisabledPlugins && !observedHashes.has(model.id)) continue;
         }
         seen.add(model.id);
@@ -130,7 +146,7 @@ export function buildModelSelectOptions({
   }
 
   if (fallbackValue && !seen.has(fallbackValue)) {
-    options.push({ value: fallbackValue, label: fallbackValue, group: "Cursor" });
+    options.push({ value: fallbackValue, label: fallbackValue, group: fallbackGroup });
   }
 
   return options;

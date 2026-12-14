@@ -41,6 +41,13 @@ const STATUS_RANK: Record<RemotePluginItem["status"], number> = {
   not_installed: 2,
 };
 
+export type ActivePluginTask = {
+  taskId: string;
+  pluginId: string | null;
+  name: string;
+  mode: "install" | "update" | "uninstall";
+};
+
 export function pluginSourceLabel(source: PluginDescriptor["source"]): string {
   return source === "community" ? t("社区 OpenCode") : source === "custom" ? t("自有源") : t("随包附带");
 }
@@ -49,8 +56,9 @@ export function PluginMarketplacePanel({
   catalog,
   installedPlugins,
   loading,
-  busyId,
-  installProgress,
+  activeTasksByPluginId,
+  progressByTaskId,
+  directTasks,
   onInstallItem,
   onDirectInstall,
   onOpenPlugin,
@@ -59,8 +67,9 @@ export function PluginMarketplacePanel({
   catalog: RemotePluginCatalog | undefined;
   installedPlugins: PluginDescriptor[];
   loading: boolean;
-  busyId: string | null;
-  installProgress: PluginInstallProgress | null;
+  activeTasksByPluginId: ReadonlyMap<string, ActivePluginTask>;
+  progressByTaskId: ReadonlyMap<string, PluginInstallProgress>;
+  directTasks: ActivePluginTask[];
   onInstallItem: (item: RemotePluginItem) => Promise<boolean>;
   onDirectInstall: (spec: string) => Promise<boolean>;
   onOpenPlugin: (pluginId: string) => void;
@@ -111,7 +120,7 @@ export function PluginMarketplacePanel({
   const communityCount = items.filter((item) => item.source === "community").length;
 
   const handleInstallAction = (item: RemotePluginItem) => {
-    if (busyId !== null) return;
+    if (activeTasksByPluginId.has(item.id)) return;
     if (item.source === "community" && item.status === "not_installed") {
       setConfirmCommunity(item);
       return;
@@ -119,10 +128,11 @@ export function PluginMarketplacePanel({
     void onInstallItem(item);
   };
 
-  const handleDirectInstall = async () => {
+  const handleDirectInstall = () => {
     const trimmed = directSpec.trim();
-    if (!trimmed || busyId !== null) return;
-    if (await onDirectInstall(trimmed)) setDirectSpec("");
+    if (!trimmed) return;
+    setDirectSpec("");
+    void onDirectInstall(trimmed);
   };
 
   const summaryOf = (item: RemotePluginItem): string => {
@@ -207,23 +217,27 @@ export function PluginMarketplacePanel({
           <span style={{ whiteSpace: "nowrap", flexShrink: 0 }}>{t("已有想装的？")}</span>
           <TextInput
             value={directSpec}
-            disabled={busyId !== null}
             placeholder={t("npm 包名、GitHub 仓库 (github:owner/repo) 或本机文件夹")}
             onChange={(event) => setDirectSpec(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && directSpec.trim()) void handleDirectInstall();
+              if (event.key === "Enter" && directSpec.trim()) handleDirectInstall();
             }}
           />
           <Button
             variant="primary"
             size="small"
-            disabled={busyId !== null || !directSpec.trim()}
-            onClick={() => void handleDirectInstall()}
+            disabled={!directSpec.trim()}
+            onClick={handleDirectInstall}
           >
-            {busyId === "__direct__" ? t("安装中…") : t("安装")}
+            {t("安装")}
           </Button>
         </div>
-        {busyId === "__direct__" && <InstallProgressInline progress={installProgress} />}
+        {directTasks.map((task) => (
+          <div key={task.taskId} style={{ display: "grid", gap: 4 }}>
+            <span style={{ fontSize: "inherit" }}>{task.name}</span>
+            <InstallProgressInline progress={progressByTaskId.get(task.taskId) ?? null} />
+          </div>
+        ))}
       </div>
 
       {errors.length > 0 && (
@@ -255,7 +269,11 @@ export function PluginMarketplacePanel({
       ) : (
         <div className={styles.pluginGrid}>
           {filtered.map((item) => {
-            const installing = busyId === item.id;
+            const activeTask = activeTasksByPluginId.get(item.id) ?? null;
+            const itemBusy = activeTask !== null;
+            const uninstalling = activeTask?.mode === "uninstall";
+            const installing = activeTask !== null && !uninstalling;
+            const itemProgress = activeTask ? (progressByTaskId.get(activeTask.taskId) ?? null) : null;
             const installed = installedById.get(item.id) ?? null;
             const loadFailed = Boolean(installed?.loadError);
             const summary = summaryOf(item);
@@ -285,8 +303,8 @@ export function PluginMarketplacePanel({
                 ? [
                     {
                       id: "reinstall",
-                      label: installing ? t("安装中…") : t("重新安装"),
-                      disabled: busyId !== null,
+                      label: uninstalling ? t("卸载中…") : installing ? t("安装中…") : t("重新安装"),
+                      disabled: itemBusy,
                       onSelect: () => handleInstallAction(item),
                     },
                   ]
@@ -337,7 +355,7 @@ export function PluginMarketplacePanel({
                 )}
 
                 {installing ? (
-                  <InstallProgressInline progress={installProgress} />
+                  <InstallProgressInline progress={itemProgress} />
                 ) : (
                   <div className={styles.pluginMeta}>
                     {(item.installedVersion || item.version) && (
@@ -356,8 +374,8 @@ export function PluginMarketplacePanel({
                     <TruncatedButton
                       size="small"
                       variant="primary"
-                      disabled={busyId !== null}
-                      label={installing ? t("安装中…") : t("安装")}
+                      disabled={itemBusy}
+                      label={uninstalling ? t("卸载中…") : installing ? t("安装中…") : t("安装")}
                       onClick={() => handleInstallAction(item)}
                     />
                   ) : item.status === "update_available" ? (
@@ -365,17 +383,20 @@ export function PluginMarketplacePanel({
                       <TruncatedButton
                         size="small"
                         variant="primary"
-                        disabled={busyId !== null}
-                        label={installing
-                          ? t("更新中…")
-                          : item.version
-                            ? t("更新到 v{version}", { version: item.version })
-                            : t("更新")}
+                        disabled={itemBusy}
+                        label={uninstalling
+                          ? t("卸载中…")
+                          : installing
+                            ? t("更新中…")
+                            : item.version
+                              ? t("更新到 v{version}", { version: item.version })
+                              : t("更新")}
                         onClick={() => handleInstallAction(item)}
                       />
                       {installed && (
                         <TruncatedButton
                           size="small"
+                          disabled={uninstalling}
                           label={t("配置供应商")}
                           onClick={() => onOpenPlugin(installed.id)}
                         />
@@ -385,14 +406,15 @@ export function PluginMarketplacePanel({
                     <TruncatedButton
                       size="small"
                       variant="primary"
-                      label={t("配置供应商")}
+                      disabled={uninstalling}
+                      label={uninstalling ? t("卸载中…") : t("配置供应商")}
                       onClick={() => onOpenPlugin(installed.id)}
                     />
                   ) : (
                     <TruncatedButton
                       size="small"
-                      disabled={busyId !== null}
-                      label={installing ? t("安装中…") : t("重新安装")}
+                      disabled={itemBusy}
+                      label={uninstalling ? t("卸载中…") : installing ? t("安装中…") : t("重新安装")}
                       onClick={() => handleInstallAction(item)}
                     />
                   )}
@@ -458,44 +480,56 @@ export function PluginMarketplacePanel({
               </span>
             </div>
 
-            {busyId === detailItem.id && <InstallProgressInline progress={installProgress} />}
+            {(() => {
+              const detailTask = activeTasksByPluginId.get(detailItem.id) ?? null;
+              const detailBusy = detailTask !== null;
+              const detailUninstalling = detailTask?.mode === "uninstall";
+              const detailInstalling = detailTask !== null && !detailUninstalling;
+              const detailProgress = detailTask ? (progressByTaskId.get(detailTask.taskId) ?? null) : null;
+              return (
+                <>
+                  {detailInstalling && <InstallProgressInline progress={detailProgress} />}
 
-            <div className={styles.cardActions}>
-              {detailItem.status === "not_installed" ? (
-                <Button
-                  variant="primary"
-                  disabled={busyId !== null}
-                  onClick={() => handleInstallAction(detailItem)}
-                >
-                  {busyId === detailItem.id ? t("安装中…") : t("安装")}
-                </Button>
-              ) : detailItem.status === "update_available" ? (
-                <Button
-                  variant="primary"
-                  disabled={busyId !== null}
-                  onClick={() => handleInstallAction(detailItem)}
-                >
-                  {busyId === detailItem.id ? t("更新中…") : t("更新")}
-                </Button>
-              ) : detailInstalled ? (
-                <Button
-                  variant="primary"
-                  onClick={() => {
-                    setDetailItem(null);
-                    onOpenPlugin(detailInstalled.id);
-                  }}
-                >
-                  {t("配置供应商")}
-                </Button>
-              ) : (
-                <Button
-                  disabled={busyId !== null}
-                  onClick={() => handleInstallAction(detailItem)}
-                >
-                  {t("重新安装")}
-                </Button>
-              )}
-            </div>
+                  <div className={styles.cardActions}>
+                    {detailItem.status === "not_installed" ? (
+                      <Button
+                        variant="primary"
+                        disabled={detailBusy}
+                        onClick={() => handleInstallAction(detailItem)}
+                      >
+                        {detailUninstalling ? t("卸载中…") : detailInstalling ? t("安装中…") : t("安装")}
+                      </Button>
+                    ) : detailItem.status === "update_available" ? (
+                      <Button
+                        variant="primary"
+                        disabled={detailBusy}
+                        onClick={() => handleInstallAction(detailItem)}
+                      >
+                        {detailUninstalling ? t("卸载中…") : detailInstalling ? t("更新中…") : t("更新")}
+                      </Button>
+                    ) : detailInstalled ? (
+                      <Button
+                        variant="primary"
+                        disabled={detailUninstalling}
+                        onClick={() => {
+                          setDetailItem(null);
+                          onOpenPlugin(detailInstalled.id);
+                        }}
+                      >
+                        {detailUninstalling ? t("卸载中…") : t("配置供应商")}
+                      </Button>
+                    ) : (
+                      <Button
+                        disabled={detailBusy}
+                        onClick={() => handleInstallAction(detailItem)}
+                      >
+                        {detailUninstalling ? t("卸载中…") : detailInstalling ? t("安装中…") : t("重新安装")}
+                      </Button>
+                    )}
+                  </div>
+                </>
+              );
+            })()}
           </div>
         )}
       </Modal>
@@ -504,7 +538,7 @@ export function PluginMarketplacePanel({
         open={confirmCommunity !== null}
         title={t("安装社区 OpenCode 插件？")}
         confirmLabel={t("信任并安装")}
-        busy={busyId !== null}
+        busy={confirmCommunity ? activeTasksByPluginId.has(confirmCommunity.id) : false}
         onCancel={() => setConfirmCommunity(null)}
         onConfirm={() => {
           const target = confirmCommunity;
@@ -549,6 +583,8 @@ function installPercent(progress: PluginInstallProgress | null): number {
   const downloaded = progress?.downloadedBytes ?? 0;
   const total = progress?.totalBytes ?? null;
   switch (progress?.phase) {
+    case "queued":
+      return 6;
     case "resolving":
       return 14;
     case "downloading":
@@ -576,6 +612,8 @@ function installPhaseLabel(
   total: number | null,
 ): string {
   switch (phase) {
+    case "queued":
+      return t("排队中…");
     case "resolving":
       return t("正在解析插件包信息…");
     case "downloading":

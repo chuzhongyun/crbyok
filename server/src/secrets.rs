@@ -50,6 +50,10 @@ pub fn model_account(secret_ref: &str) -> String {
 pub const PROXY_PASSWORD_ACCOUNT: &str = "proxy/password";
 pub const EXTERNAL_API_KEY_ACCOUNT: &str = "external_api/api_key";
 
+pub fn harness_token_account(harness_id: &str) -> String {
+    format!("harness/{harness_id}/token")
+}
+
 /// Where a secret lives. Implementations are synchronous; callers on async
 /// paths must wrap them in `tokio::task::spawn_blocking`.
 pub trait SecretVault: Send + Sync {

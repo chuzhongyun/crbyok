@@ -92,6 +92,7 @@ pub(super) fn spawn_run_request(
                     return;
                 }
                 tracing::error!(
+                    kind = %error.kind(),
                     request_id = handle.request_id(),
                     %error,
                     "failed to prepare Cursor Run"
@@ -246,6 +247,7 @@ pub(super) fn spawn_run_request(
                     RunFinish::Transport(TransportFinish::Cancelled)
                 } else {
                     tracing::error!(
+                        kind = %error.kind(),
                         request_id = handle.request_id(),
                         %error,
                         "Cursor session failed"

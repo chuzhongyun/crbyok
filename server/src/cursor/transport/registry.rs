@@ -6,6 +6,7 @@ use std::{
         atomic::{AtomicU64, Ordering},
         Arc,
     },
+    time::{Duration, Instant},
 };
 
 use tokio::sync::{mpsc, Mutex, Notify};
@@ -30,10 +31,14 @@ pub struct TransportRegistry {
     inner: Arc<RegistryInner>,
 }
 
+const WAIT_ROUTE_TIMEOUT: Duration = Duration::from_secs(30);
+const FAILED_ROUTE_TTL: Duration = Duration::from_secs(30);
+
 struct RegistryInner {
     local: Mutex<HashMap<String, LocalTransport>>,
     next_local_generation: AtomicU64,
     upstream: Mutex<HashMap<String, u64>>,
+    failed: Mutex<HashMap<String, FailedRoute>>,
     route_changed: Notify,
     store: Store,
     traces: CursorTraceService,
@@ -50,10 +55,16 @@ struct LocalTransport {
     handle: TransportHandle,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct FailedRoute {
+    reason: String,
+    recorded_at: Instant,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TransportRoute {
     Local,
     Upstream(u64),
+    Failed(String),
 }
 
 impl TransportRegistry {
@@ -119,6 +130,7 @@ impl TransportRegistry {
                 local: Mutex::new(HashMap::new()),
                 next_local_generation: AtomicU64::new(1),
                 upstream: Mutex::new(HashMap::new()),
+                failed: Mutex::new(HashMap::new()),
                 route_changed: Notify::new(),
                 traces: CursorTraceService::new(store.clone(), &tasks),
                 conversations: ConversationRegistry::new(
@@ -161,18 +173,18 @@ impl TransportRegistry {
     }
 
     pub async fn get_or_create(&self, request_id: &str) -> Result<TransportHandle> {
-        self.get_or_create_for_append(request_id, false).await
+        Ok(self.get_or_create_for_append(request_id, false).await?.0)
     }
 
     pub(crate) async fn get_or_create_for_append(
         &self,
         request_id: &str,
         replace_closing: bool,
-    ) -> Result<TransportHandle> {
+    ) -> Result<(TransportHandle, bool)> {
         let mut local = self.inner.local.lock().await;
         if let Some(transport) = local.get(request_id) {
             if transport.handle.accepting_appends() || !replace_closing {
-                return Ok(transport.handle.clone());
+                return Ok((transport.handle.clone(), false));
             }
         }
         local.remove(request_id);
@@ -192,6 +204,7 @@ impl TransportRegistry {
                 handle: handle.clone(),
             },
         );
+        self.inner.failed.lock().await.remove(request_id);
         drop(local);
         self.inner.route_changed.notify_waiters();
         self.inner
@@ -213,7 +226,7 @@ impl TransportRegistry {
                 }
             }
         });
-        Ok(handle)
+        Ok((handle, true))
     }
 
     pub async fn local(&self, request_id: &str) -> Option<TransportHandle> {
@@ -229,6 +242,7 @@ impl TransportRegistry {
         let mut upstream = self.inner.upstream.lock().await;
         let generation = upstream.get(request_id).copied().unwrap_or_default() + 1;
         upstream.insert(request_id.into(), generation);
+        self.inner.failed.lock().await.remove(request_id);
         drop(upstream);
         self.inner.route_changed.notify_waiters();
     }
@@ -237,18 +251,72 @@ impl TransportRegistry {
         self.inner.upstream.lock().await.contains_key(request_id)
     }
 
+    pub async fn fail_route(&self, request_id: &str, reason: impl Into<String>) {
+        let local = self.inner.local.lock().await;
+        if local.contains_key(request_id) {
+            return;
+        }
+        let upstream = self.inner.upstream.lock().await;
+        if upstream.contains_key(request_id) {
+            return;
+        }
+        let now = Instant::now();
+        let mut failed = self.inner.failed.lock().await;
+        failed.retain(|_, entry| {
+            now.saturating_duration_since(entry.recorded_at) <= FAILED_ROUTE_TTL
+        });
+        failed.insert(
+            request_id.into(),
+            FailedRoute {
+                reason: reason.into(),
+                recorded_at: now,
+            },
+        );
+        drop(failed);
+        drop(upstream);
+        drop(local);
+        self.inner.route_changed.notify_waiters();
+    }
+
     pub async fn wait_route(&self, request_id: &str) -> TransportRoute {
-        loop {
-            let changed = self.inner.route_changed.notified();
-            tokio::pin!(changed);
-            changed.as_mut().enable();
-            if self.inner.local.lock().await.contains_key(request_id) {
-                return TransportRoute::Local;
+        self.wait_route_with_timeout(request_id, WAIT_ROUTE_TIMEOUT)
+            .await
+    }
+
+    pub async fn wait_route_with_timeout(
+        &self,
+        request_id: &str,
+        timeout: Duration,
+    ) -> TransportRoute {
+        match tokio::time::timeout(timeout, async {
+            loop {
+                let changed = self.inner.route_changed.notified();
+                tokio::pin!(changed);
+                changed.as_mut().enable();
+                if self.inner.local.lock().await.contains_key(request_id) {
+                    return TransportRoute::Local;
+                }
+                if let Some(generation) = self.inner.upstream.lock().await.get(request_id).copied()
+                {
+                    return TransportRoute::Upstream(generation);
+                }
+                if let Some(entry) = self.inner.failed.lock().await.remove(request_id) {
+                    if Instant::now().saturating_duration_since(entry.recorded_at)
+                        <= FAILED_ROUTE_TTL
+                    {
+                        return TransportRoute::Failed(entry.reason);
+                    }
+                }
+                changed.await;
             }
-            if let Some(generation) = self.inner.upstream.lock().await.get(request_id).copied() {
-                return TransportRoute::Upstream(generation);
+        })
+        .await
+        {
+            Ok(route) => route,
+            Err(_) => {
+                tracing::warn!(request_id, "RunSSE route wait timed out");
+                TransportRoute::Failed("timed out waiting for Cursor BidiAppend route".into())
             }
-            changed.await;
         }
     }
 
@@ -268,6 +336,7 @@ impl TransportRegistry {
         self.inner.conversations.shutdown().await;
         let handles = std::mem::take(&mut *self.inner.local.lock().await);
         self.inner.upstream.lock().await.clear();
+        self.inner.failed.lock().await.clear();
         for transport in handles.into_values() {
             transport.handle.disconnect().await;
             let _ = tokio::time::timeout(

@@ -1,0 +1,53 @@
+# NOTICE
+
+CR BYOK (crbyok 2.0) is distributed under the PolyForm Noncommercial License 1.0.0 (`PolyForm-Noncommercial-1.0.0`); see [LICENSE](./LICENSE).
+
+This file preserves upstream copyright notices, original MIT license terms, bundled built-in plugin attributions, and third-party plugin license boundaries.
+
+---
+
+## 1. Upstream Original Project (`leookun/cursor-byok`)
+
+Portions of this project are derived from **[leookun/cursor-byok](https://github.com/leookun/cursor-byok)** by **[@leookun](https://github.com/leookun)**, originally licensed under the MIT License. The original copyright notice and permission notice are preserved verbatim below:
+
+```text
+MIT License
+
+Copyright (c) 2026 leookun
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+---
+
+## 2. Bundled Built-in Plugins
+
+The following built-in plugins bundled under `server/plugins/build-in/` preserve their original author attributions:
+
+- `codex-auth` (`dev.crbyok.examples.codex-auth` / Codex) — Original author: `@leookun`
+- `grok-auth` (`dev.crbyok.examples.grok-auth` / Grok) — Original author: `@leookun`
+- `antigravity-auth` (`dev.crbyok.plugins.antigravity-auth` / Google Antigravity) — Original author: `@masudranaxpert`
+
+---
+
+## 3. Third-Party Marketplace Plugins
+
+External plugins installed by users through the plugin marketplace from [magpie-community/plugins](https://github.com/magpie-community/plugins) or any other third-party source remain governed exclusively by their own respective licenses and copyright notices. They are independent of and are not covered or overridden by this project's `PolyForm-Noncommercial-1.0.0` license.
+
+说明：用户通过插件市场从 `magpie-community/plugins` 等第三方源安装的外部插件各自遵循其原始许可证，不受本项目 `PolyForm-Noncommercial-1.0.0` 覆盖。

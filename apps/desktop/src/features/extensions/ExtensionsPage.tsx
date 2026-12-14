@@ -39,6 +39,7 @@ import { TooltipTrigger } from "../../ui/TooltipTrigger";
 import { TruncatedButton } from "../../ui/TruncatedButton";
 import { useMessage } from "../../ui/message";
 import {
+  type ActivePluginTask,
   InstallProgressInline,
   PluginMarketplacePanel,
   PluginRegistrySettingsModal,
@@ -54,13 +55,12 @@ const registrySettingsIcon = {
 
 type ExtensionsTab = "installed" | "marketplace";
 
-type ActivePluginInstall = {
-  id: string;
-  name: string;
-  mode: "install" | "update";
-  batchIndex?: number;
-  batchTotal?: number;
-};
+let nextTaskSeq = 1;
+function createTaskId(prefix: string): string {
+  const id = `${prefix}-${Date.now()}-${nextTaskSeq}`;
+  nextTaskSeq += 1;
+  return id;
+}
 
 export function ExtensionsPage() {
   const navigate = useNavigate();
@@ -70,8 +70,9 @@ export function ExtensionsPage() {
   const { data: plugins = [] } = usePlugins();
   const [tab, setTab] = useState<ExtensionsTab>("installed");
   const [registrySettingsOpen, setRegistrySettingsOpen] = useState(false);
-  const [activeInstall, setActiveInstall] = useState<ActivePluginInstall | null>(null);
-  const installSawActiveRef = useRef(false);
+  const [activeTasks, setActiveTasks] = useState<Map<string, ActivePluginTask>>(() => new Map());
+  const [batchUpdating, setBatchUpdating] = useState(false);
+  const activePluginIdsRef = useRef<Set<string>>(new Set());
 
   const { data: registrySettings } = usePluginRegistrySettings({
     enabled: pluginRuntime?.state === "ready",
@@ -91,8 +92,13 @@ export function ExtensionsPage() {
   });
 
   const installRemote = useInstallRemotePlugin();
-  const { data: rawInstallProgress = null } = usePluginInstallProgress({
-    enabled: activeInstall !== null,
+  const uninstallPlugin = useUninstallPlugin();
+  const hasActiveInstallTasks = useMemo(
+    () => Array.from(activeTasks.values()).some((task) => task.mode !== "uninstall"),
+    [activeTasks],
+  );
+  const { data: installProgressList = [] } = usePluginInstallProgress({
+    enabled: hasActiveInstallTasks,
   });
   const initializeRuntime = useInitializePluginRuntime();
   const cancelRuntime = useCancelPluginRuntime();
@@ -102,22 +108,29 @@ export function ExtensionsPage() {
   const cancelRequested = useRef(false);
 
   const openProviderConfig = (pluginId: string) => {
-    navigate(`/harness/cursor?plugin=${encodeURIComponent(pluginId)}`);
+    navigate(`/providers?plugin=${encodeURIComponent(pluginId)}`);
   };
 
-  const activeProgress = useMemo(() => {
-    if (!activeInstall || !rawInstallProgress) return null;
-    if (activeInstall.id !== "__direct__" && rawInstallProgress.targetId !== activeInstall.id) {
-      return null;
+  const progressByTaskId = useMemo(() => {
+    const map = new Map<string, PluginInstallProgress>();
+    for (const item of installProgressList) {
+      map.set(item.taskId, item);
     }
-    const terminal = rawInstallProgress.phase === "completed" || rawInstallProgress.phase === "failed";
-    if (!terminal) {
-      installSawActiveRef.current = true;
-    } else if (!installSawActiveRef.current) {
-      return null;
+    return map;
+  }, [installProgressList]);
+
+  const activeTasksByPluginId = useMemo(() => {
+    const map = new Map<string, ActivePluginTask>();
+    for (const task of activeTasks.values()) {
+      if (task.pluginId) map.set(task.pluginId, task);
     }
-    return rawInstallProgress;
-  }, [activeInstall, rawInstallProgress]);
+    return map;
+  }, [activeTasks]);
+
+  const directTasks = useMemo(
+    () => Array.from(activeTasks.values()).filter((task) => task.pluginId === null && task.mode !== "uninstall"),
+    [activeTasks],
+  );
 
   const updatesById = useMemo(() => {
     const map = new Map<string, RemotePluginItem>();
@@ -171,18 +184,40 @@ export function ExtensionsPage() {
     }
   };
 
+  const registerTask = (task: ActivePluginTask): boolean => {
+    if (task.pluginId && activePluginIdsRef.current.has(task.pluginId)) {
+      return false;
+    }
+    if (task.pluginId) activePluginIdsRef.current.add(task.pluginId);
+    setActiveTasks((prev) => {
+      const next = new Map(prev);
+      next.set(task.taskId, task);
+      return next;
+    });
+    return true;
+  };
+
+  const unregisterTask = (task: ActivePluginTask) => {
+    if (task.pluginId) activePluginIdsRef.current.delete(task.pluginId);
+    setActiveTasks((prev) => {
+      if (!prev.has(task.taskId)) return prev;
+      const next = new Map(prev);
+      next.delete(task.taskId);
+      return next;
+    });
+  };
+
   const executeInstall = async (
-    info: ActivePluginInstall,
+    task: ActivePluginTask,
     payload: InstallRemotePluginRequest,
     toastOnSuccess: boolean,
   ): Promise<boolean> => {
-    installSawActiveRef.current = false;
-    setActiveInstall(info);
+    if (!registerTask(task)) return false;
     try {
-      const result = await installRemote.mutateAsync(payload);
+      const result = await installRemote.mutateAsync({ ...payload, taskId: task.taskId });
       if (toastOnSuccess) {
         message(
-          info.mode === "update"
+          task.mode === "update"
             ? t("已更新 {name} 至 v{version}", { name: result.name, version: result.version })
             : t("已安装 {name} v{version}", { name: result.name, version: result.version }),
         );
@@ -192,18 +227,22 @@ export function ExtensionsPage() {
       message(cause instanceof Error ? cause.message : String(cause), { duration: 5000 });
       return false;
     } finally {
-      if (!info.batchTotal) setActiveInstall(null);
+      unregisterTask(task);
     }
   };
 
   const handleInstallItem = async (item: RemotePluginItem): Promise<boolean> => {
-    if (activeInstall !== null) return false;
     const mode = item.status === "update_available" ? "update" : "install";
-    return executeInstall({ id: item.id, name: item.name, mode }, remotePluginInstallRequest(item), true);
+    const task: ActivePluginTask = {
+      taskId: createTaskId(item.id),
+      pluginId: item.id,
+      name: item.name,
+      mode,
+    };
+    return executeInstall(task, remotePluginInstallRequest(item), true);
   };
 
   const handleDirectInstall = async (spec: string): Promise<boolean> => {
-    if (activeInstall !== null) return false;
     const isDirectPathOrUrl =
       /^https?:\/\//i.test(spec) ||
       /^github:/i.test(spec) ||
@@ -213,10 +252,36 @@ export function ExtensionsPage() {
     const payload: InstallRemotePluginRequest = isDirectPathOrUrl
       ? { source: "custom", downloadUrl: spec }
       : { source: "community", packageName: spec };
-    return executeInstall({ id: "__direct__", name: spec, mode: "install" }, payload, true);
+    const task: ActivePluginTask = {
+      taskId: createTaskId("direct"),
+      pluginId: null,
+      name: spec,
+      mode: "install",
+    };
+    return executeInstall(task, payload, true);
   };
   const handleDirectInstallRef = useRef(handleDirectInstall);
   handleDirectInstallRef.current = handleDirectInstall;
+
+  const handleUninstallPlugin = async (plugin: PluginDescriptor): Promise<boolean> => {
+    const task: ActivePluginTask = {
+      taskId: createTaskId(`uninstall-${plugin.id}`),
+      pluginId: plugin.id,
+      name: plugin.name,
+      mode: "uninstall",
+    };
+    if (!registerTask(task)) return false;
+    try {
+      await uninstallPlugin.mutateAsync(plugin.id);
+      message(t("已卸载插件 {name}", { name: plugin.name }));
+      return true;
+    } catch (cause) {
+      message(cause instanceof Error ? cause.message : String(cause), { duration: 5000 });
+      return false;
+    } finally {
+      unregisterTask(task);
+    }
+  };
 
   useEffect(() => {
     if (!developerMode || !("__TAURI_INTERNALS__" in window)) {
@@ -235,15 +300,14 @@ export function ExtensionsPage() {
             setFileDropActive(false);
           } else if (payload.type === "drop") {
             setFileDropActive(false);
-            if (payload.paths.length !== 1) {
-              message(t("请一次拖入一个插件目录或压缩包。"));
-              return;
-            }
+            if (payload.paths.length === 0) return;
             if (pluginRuntime?.state !== "ready") {
               message(t("请先初始化插件运行时，再拖入插件安装。"));
               return;
             }
-            void handleDirectInstallRef.current(payload.paths[0]);
+            for (const path of payload.paths) {
+              void handleDirectInstallRef.current(path);
+            }
           }
         }),
       )
@@ -263,43 +327,57 @@ export function ExtensionsPage() {
   }, [developerMode, message, pluginRuntime?.state]);
 
   const updateAllInstalled = async () => {
-    const targets = Array.from(updatesById.values());
-    if (targets.length === 0 || activeInstall !== null) return;
-    let updated = 0;
+    const targets = Array.from(updatesById.values()).filter(
+      (item) => !activePluginIdsRef.current.has(item.id),
+    );
+    if (targets.length === 0 || batchUpdating) return;
+    setBatchUpdating(true);
     try {
-      for (let i = 0; i < targets.length; i += 1) {
-        const item = targets[i];
-        const ok = await executeInstall(
-          {
-            id: item.id,
-            name: item.name,
-            mode: "update",
-            batchIndex: i + 1,
-            batchTotal: targets.length,
-          },
-          remotePluginInstallRequest(item),
-          false,
-        );
-        if (ok) updated += 1;
-      }
+      const results = await Promise.all(
+        targets.map((item) =>
+          executeInstall(
+            {
+              taskId: createTaskId(item.id),
+              pluginId: item.id,
+              name: item.name,
+              mode: "update",
+            },
+            remotePluginInstallRequest(item),
+            false,
+          ),
+        ),
+      );
+      const updated = results.filter(Boolean).length;
       if (updated > 0) message(t("已完成批量更新：{count} 个插件", { count: updated }));
     } finally {
-      setActiveInstall(null);
+      setBatchUpdating(false);
     }
   };
 
-  const busy = activeInstall !== null;
-  const batchUpdating = Boolean(activeInstall?.batchTotal);
+  const activeTaskList = Array.from(activeTasks.values());
   const runtimeReady = pluginRuntime?.state === "ready";
-  const activityBanner = runtimeReady && activeInstall
+  const activityBanner = runtimeReady && activeTaskList.length > 0
     ? (
       <div className={styles.activityBanner}>
-        <strong>
-          {activeInstall.batchTotal
-            ? `${t("批量更新中…")} (${activeInstall.batchIndex}/${activeInstall.batchTotal}) · ${activeInstall.name}`
-            : `${activeInstall.mode === "update" ? t("更新中…") : t("安装中…")} · ${activeInstall.name}`}
-        </strong>
-        <InstallProgressInline progress={activeProgress} />
+        {activeTaskList.length === 1 ? (
+          <>
+            <strong>
+              {activeTaskList[0].mode === "uninstall"
+                ? `${t("卸载中…")} · ${activeTaskList[0].name}`
+                : activeTaskList[0].mode === "update"
+                  ? `${t("更新中…")} · ${activeTaskList[0].name}`
+                  : `${t("安装中…")} · ${activeTaskList[0].name}`}
+            </strong>
+            {activeTaskList[0].mode !== "uninstall" && (
+              <InstallProgressInline progress={progressByTaskId.get(activeTaskList[0].taskId) ?? null} />
+            )}
+          </>
+        ) : (
+          <>
+            <strong>{t("正在并行处理 {count} 个插件任务", { count: activeTaskList.length })}</strong>
+            <span>{activeTaskList.map((task) => task.name).join(" · ")}</span>
+          </>
+        )}
       </div>
     )
     : null;
@@ -315,8 +393,9 @@ export function ExtensionsPage() {
               catalog={remoteCatalog}
               installedPlugins={plugins}
               loading={catalogFetching}
-              busyId={activeInstall?.id ?? null}
-              installProgress={activeProgress}
+              activeTasksByPluginId={activeTasksByPluginId}
+              progressByTaskId={progressByTaskId}
+              directTasks={directTasks}
               onInstallItem={handleInstallItem}
               onDirectInstall={handleDirectInstall}
               onOpenPlugin={(pluginId) => openProviderConfig(pluginId)}
@@ -327,9 +406,10 @@ export function ExtensionsPage() {
             <InstalledExtensionsGrid
               plugins={plugins}
               updatesById={updatesById}
-              busyId={activeInstall?.id ?? null}
-              installProgress={activeProgress}
+              activeTasksByPluginId={activeTasksByPluginId}
+              progressByTaskId={progressByTaskId}
               onUpdateItem={handleInstallItem}
+              onUninstallPlugin={handleUninstallPlugin}
               onOpenProvider={openProviderConfig}
               onOpenMarketplace={() => setTab("marketplace")}
             />
@@ -372,7 +452,7 @@ export function ExtensionsPage() {
               <Button
                 size="small"
                 variant="primary"
-                disabled={busy || catalogFetching}
+                disabled={batchUpdating || catalogFetching}
                 onClick={() => void updateAllInstalled()}
               >
                 {batchUpdating ? t("批量更新中…") : t("全部更新 ({count})", { count: updatesById.size })}
@@ -380,7 +460,7 @@ export function ExtensionsPage() {
             )}
             <Button
               size="small"
-              disabled={catalogFetching || busy}
+              disabled={catalogFetching}
               onClick={() => void checkPluginUpdates()}
             >
               <Icon icon={refreshIcon} size="1em" className={catalogFetching ? controls.spin : undefined} />
@@ -428,17 +508,19 @@ export function ExtensionsPage() {
 function InstalledExtensionsGrid({
   plugins,
   updatesById,
-  busyId,
-  installProgress,
+  activeTasksByPluginId,
+  progressByTaskId,
   onUpdateItem,
+  onUninstallPlugin,
   onOpenProvider,
   onOpenMarketplace,
 }: {
   plugins: PluginDescriptor[];
   updatesById: Map<string, RemotePluginItem>;
-  busyId: string | null;
-  installProgress: PluginInstallProgress | null;
+  activeTasksByPluginId: ReadonlyMap<string, ActivePluginTask>;
+  progressByTaskId: ReadonlyMap<string, PluginInstallProgress>;
   onUpdateItem: (item: RemotePluginItem) => Promise<boolean>;
+  onUninstallPlugin: (plugin: PluginDescriptor) => Promise<boolean>;
   onOpenProvider: (pluginId: string) => void;
   onOpenMarketplace: () => void;
 }) {
@@ -455,17 +537,21 @@ function InstalledExtensionsGrid({
   }
   return (
     <div className={styles.pluginGrid}>
-      {plugins.map((plugin) => (
-        <ExtensionCard
-          key={plugin.id}
-          plugin={plugin}
-          updateItem={updatesById.get(plugin.id) ?? null}
-          busyId={busyId}
-          installProgress={installProgress}
-          onUpdateItem={onUpdateItem}
-          onOpenProvider={onOpenProvider}
-        />
-      ))}
+      {plugins.map((plugin) => {
+        const activeTask = activeTasksByPluginId.get(plugin.id) ?? null;
+        return (
+          <ExtensionCard
+            key={plugin.id}
+            plugin={plugin}
+            updateItem={updatesById.get(plugin.id) ?? null}
+            activeTask={activeTask}
+            installProgress={activeTask ? (progressByTaskId.get(activeTask.taskId) ?? null) : null}
+            onUpdateItem={onUpdateItem}
+            onUninstallPlugin={onUninstallPlugin}
+            onOpenProvider={onOpenProvider}
+          />
+        );
+      })}
     </div>
   );
 }
@@ -473,24 +559,26 @@ function InstalledExtensionsGrid({
 function ExtensionCard({
   plugin,
   updateItem,
-  busyId,
+  activeTask,
   installProgress,
   onUpdateItem,
+  onUninstallPlugin,
   onOpenProvider,
 }: {
   plugin: PluginDescriptor;
   updateItem: RemotePluginItem | null;
-  busyId: string | null;
+  activeTask: ActivePluginTask | null;
   installProgress: PluginInstallProgress | null;
   onUpdateItem: (item: RemotePluginItem) => Promise<boolean>;
+  onUninstallPlugin: (plugin: PluginDescriptor) => Promise<boolean>;
   onOpenProvider: (pluginId: string) => void;
 }) {
   const { locale } = useI18n();
-  const message = useMessage();
-  const uninstallPlugin = useUninstallPlugin();
   const [confirmUninstall, setConfirmUninstall] = useState(false);
 
-  const updating = busyId === plugin.id;
+  const uninstalling = activeTask?.mode === "uninstall";
+  const updating = activeTask !== null && !uninstalling;
+  const cardBusy = activeTask !== null;
   const hasError = Boolean(plugin.loadError);
   const configured = plugin.providers.some((provider) => provider.configured);
   const accountCount = plugin.resources.reduce((count, resource) => count + resource.resources.length, 0);
@@ -498,20 +586,19 @@ function ExtensionCard({
   const subtitle = plugin.providers.map((provider) => pluginText(provider.displayName, locale)).join(" · ") || plugin.id;
   const sourceLabel = pluginSourceLabel(plugin.source);
 
-  const runUninstall = async () => {
-    try {
-      await uninstallPlugin.mutateAsync(plugin.id);
-      message(t("已卸载插件 {name}", { name: plugin.name }));
-    } catch (cause) {
-      message(cause instanceof Error ? cause.message : String(cause), { duration: 5000 });
-    } finally {
-      setConfirmUninstall(false);
-    }
+  const runUninstall = () => {
+    setConfirmUninstall(false);
+    void onUninstallPlugin(plugin);
   };
 
   const moreItems: ActionMenuItem[] = [
     ...(plugin.canUninstall
-      ? [{ id: "uninstall", label: t("卸载插件"), onSelect: () => setConfirmUninstall(true) }]
+      ? [{
+          id: "uninstall",
+          label: uninstalling ? t("卸载中…") : t("卸载插件"),
+          disabled: cardBusy,
+          onSelect: () => setConfirmUninstall(true),
+        }]
       : []),
     ...(plugin.version
       ? [{ id: "version", type: "text" as const, label: `${sourceLabel} · v${plugin.version}` }]
@@ -563,7 +650,8 @@ function ExtensionCard({
             <TruncatedButton
               size="small"
               variant="danger"
-              label={t("卸载插件")}
+              disabled={cardBusy}
+              label={uninstalling ? t("卸载中…") : t("卸载插件")}
               onClick={() => setConfirmUninstall(true)}
             />
           )
@@ -571,14 +659,15 @@ function ExtensionCard({
           <TruncatedButton
             size="small"
             variant="primary"
-            label={t("配置供应商")}
+            disabled={uninstalling}
+            label={uninstalling ? t("卸载中…") : t("配置供应商")}
             onClick={() => onOpenProvider(plugin.id)}
           />
         )}
         {updateItem && (
           <TruncatedButton
             size="small"
-            disabled={busyId !== null}
+            disabled={cardBusy}
             label={updating
               ? t("更新中…")
               : updateItem.version
@@ -598,9 +687,9 @@ function ExtensionCard({
         open={confirmUninstall}
         title={t("卸载插件 {name}？", { name: plugin.name })}
         confirmLabel={t("卸载")}
-        busy={uninstallPlugin.isPending}
+        busy={uninstalling}
         onCancel={() => setConfirmUninstall(false)}
-        onConfirm={() => void runUninstall()}
+        onConfirm={runUninstall}
       >
         {t("卸载将删除该插件文件及其已保存的账号和模型配置，且无法恢复。")}
       </ConfirmDialog>

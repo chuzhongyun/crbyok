@@ -39,8 +39,10 @@ impl BackgroundWakes {
                 completion.kind,
                 completion
                     .subagent_id
-                    .clone()
-                    .unwrap_or_else(|| completion.task_id.clone()),
+                    .as_deref()
+                    .filter(|id| !id.is_empty())
+                    .unwrap_or(&completion.task_id)
+                    .to_owned(),
                 completion.tool_call_id.clone().unwrap_or_default(),
             ))
     }
@@ -150,5 +152,20 @@ mod background_wake_tests {
         assert!(wakes.in_flight.is_none());
         assert_eq!(wakes.pending, [first, second]);
         assert_eq!(wakes.unavailable_generation, Some(7));
+    }
+
+    #[test]
+    fn empty_and_missing_subagent_ids_deduplicate_by_task_id() {
+        let mut wakes = BackgroundWakes::default();
+        let mut first_empty = completion("task-a", "tool-1");
+        first_empty.subagent_id = Some(String::new());
+        let mut first_none = completion("task-a", "tool-1");
+        first_none.subagent_id = None;
+        let mut second_empty = completion("task-b", "tool-1");
+        second_empty.subagent_id = Some(String::new());
+
+        assert!(wakes.remember(&first_empty));
+        assert!(!wakes.remember(&first_none));
+        assert!(wakes.remember(&second_empty));
     }
 }

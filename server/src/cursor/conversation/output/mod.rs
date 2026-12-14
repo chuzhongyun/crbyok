@@ -7,6 +7,7 @@
 //! and the state that loop advances.
 
 mod checkpoint;
+mod error_localization;
 mod injection;
 mod terminal;
 mod tool;

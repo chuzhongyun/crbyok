@@ -113,6 +113,56 @@ async fn active_concurrent_completions_do_not_block_kv_or_replay_duplicates() {
 }
 
 #[tokio::test]
+async fn subagent_completion_without_subagent_id_falls_back_to_task_id_and_wakes_parent() {
+    let (_directory, store) = fixtures::temp_store().await;
+    let provider = fake_provider::FakeProvider::default();
+    provider.push_pending();
+    provider.push_pending();
+    provider.push(text_response("Both fallback children completed"));
+    let registry = registry(store.clone(), provider.clone());
+    let mut parent =
+        Client::start_with_state(&registry, "parent-fallback", background_state()).await;
+
+    let kv = parent.next_kv().await;
+    let mut first = completion_action("first", "task-first");
+    if let Some(pb::agent_client_message::Message::ConversationAction(ref mut conv)) = first.message
+    {
+        if let Some(pb::conversation_action::Action::BackgroundTaskCompletionAction(ref mut act)) =
+            conv.action
+        {
+            act.completions[0].subagent_id = None;
+        }
+    }
+    let mut second = completion_action("second", "task-second");
+    if let Some(pb::agent_client_message::Message::ConversationAction(ref mut conv)) =
+        second.message
+    {
+        if let Some(pb::conversation_action::Action::BackgroundTaskCompletionAction(ref mut act)) =
+            conv.action
+        {
+            act.completions[0].subagent_id = Some(String::new());
+            act.completions[0].tool_call_id = None;
+        }
+    }
+    parent.send(first).await;
+    parent.send(second).await;
+    parent.ack(kv).await;
+    parent.finish().await;
+
+    assert_eq!(parent.turn_ended, 1);
+    assert_completed_children(parent.state());
+    assert_eq!(
+        completion_messages(&store, "parent-conversation", "first").await,
+        1
+    );
+    assert_eq!(
+        completion_messages(&store, "parent-conversation", "second").await,
+        1
+    );
+    assert_eq!(run_statuses(&store, "parent-fallback").await, ["completed"]);
+}
+
+#[tokio::test]
 async fn completions_during_finalization_resume_once_with_terminal_statuses() {
     let (_directory, store) = fixtures::temp_store().await;
     let provider = fake_provider::FakeProvider::default();

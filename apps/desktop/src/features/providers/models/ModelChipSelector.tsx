@@ -9,7 +9,7 @@ import { TextInput } from "../../../ui/FormControls";
 import { Icon } from "../../../ui/Icon";
 import { checkIcon, chevronDownIcon, chevronUpIcon } from "../../../ui/icons";
 import { SegmentedGroup } from "../../../ui/SegmentedGroup";
-import { CursorModelTestResult, type CursorModelTestState } from "../../models/CursorModelTestResult";
+import { ModelTestResult, type ModelTestState } from "../ModelTestResult";
 import styles from "./ModelChipSelector.module.scss";
 
 type FilterMode = "all" | "selected" | "free";
@@ -32,7 +32,7 @@ export function ModelChipSelector({
   busy: boolean;
   syncing: boolean;
   testingIds: Set<string>;
-  testResults: Map<string, CursorModelTestState>;
+  testResults: Map<string, ModelTestState>;
   onToggleModel: (model: PluginModelDescriptor, enabled: boolean) => void;
   onSetAllEnabled: (enabled: boolean) => void;
   onSyncModels: () => void;
@@ -228,7 +228,7 @@ export function ModelChipSelector({
                         <span>{model.displayName}</span>
                         <small>{model.modelId}</small>
                       </div>
-                      <CursorModelTestResult compact state={state} testing={testing} />
+                      <ModelTestResult compact state={state} testing={testing} />
                       <Button
                         size="small"
                         disabled={busy && !testing}

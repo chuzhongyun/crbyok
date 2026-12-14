@@ -5,6 +5,7 @@ use std::{
     sync::Arc,
 };
 
+use control_api::HarnessClient;
 use sqlx::{Row, Sqlite, Transaction};
 
 use crate::{
@@ -21,7 +22,7 @@ use crate::{
 use super::{now_ms, Store};
 
 const PROVIDER_COLUMNS: &str = r#"
-    id, sort_order, name, icon, enabled, model_type, base_url, use_full_url, has_secret,
+    id, sort_order, name, icon, enabled, enabled_clients_json, model_type, base_url, use_full_url, has_secret,
     openai_endpoint, openai_extra_params_enabled, openai_extra_params_json,
     custom_headers_enabled, custom_headers_json,
     anthropic_extra_params_enabled, anthropic_extra_params_json,
@@ -29,7 +30,7 @@ const PROVIDER_COLUMNS: &str = r#"
 "#;
 
 const PROVIDER_MODEL_COLUMNS: &str = r#"
-    id, provider_id, sort_order, model_id, display_name, tooltip_data, hidden,
+    id, provider_id, sort_order, model_id, display_name, tooltip_data, visible_clients_json,
     reasoning_effort, supported_reasoning_levels_json, context_window_tokens, max_completion_tokens,
     anthropic_max_tokens, anthropic_thinking_effort, thinking_budget_tokens,
     created_at_ms, updated_at_ms
@@ -42,7 +43,8 @@ const JOINED_MODEL_COLUMNS: &str = r#"
     pm.display_name AS display_name,
     p.name AS provider_name,
     p.icon AS provider_icon,
-    pm.hidden AS hidden,
+    p.enabled_clients_json AS provider_enabled_clients_json,
+    pm.visible_clients_json AS model_visible_clients_json,
     p.model_type AS model_type,
     p.base_url AS base_url,
     p.use_full_url AS use_full_url,
@@ -142,7 +144,7 @@ impl Store {
             .await?;
 
         let model_query = format!(
-            "SELECT {PROVIDER_MODEL_COLUMNS} FROM provider_models ORDER BY sort_order, display_name"
+            "SELECT {PROVIDER_MODEL_COLUMNS} FROM provider_models WHERE enabled = 1 ORDER BY sort_order, display_name"
         );
         let model_rows = sqlx::query(&model_query)
             .fetch_all(&self.configuration_pool)
@@ -177,7 +179,7 @@ impl Store {
         };
         let mut provider = provider_from_row(row)?;
         let model_query = format!(
-            "SELECT {PROVIDER_MODEL_COLUMNS} FROM provider_models WHERE provider_id = ? ORDER BY sort_order, display_name"
+            "SELECT {PROVIDER_MODEL_COLUMNS} FROM provider_models WHERE provider_id = ? AND enabled = 1 ORDER BY sort_order, display_name"
         );
         provider.models = sqlx::query(&model_query)
             .bind(id)
@@ -280,7 +282,7 @@ impl Store {
         };
         let result = sqlx::query(
             r#"UPDATE providers SET
-                sort_order = ?, name = ?, icon = ?, enabled = ?, model_type = ?, base_url = ?, use_full_url = ?,
+                sort_order = ?, name = ?, icon = ?, enabled = ?, enabled_clients_json = ?, model_type = ?, base_url = ?, use_full_url = ?,
                 has_secret = ?, openai_endpoint = ?,
                 openai_extra_params_enabled = ?, openai_extra_params_json = ?,
                 custom_headers_enabled = ?, custom_headers_json = ?,
@@ -292,6 +294,7 @@ impl Store {
         .bind(&input.name)
         .bind(&input.icon)
         .bind(input.enabled)
+        .bind(serde_json::to_string(&input.enabled_clients)?)
         .bind(input.model_type.as_str())
         .bind(&input.base_url)
         .bind(input.use_full_url)
@@ -394,8 +397,10 @@ impl Store {
     /// Reconciles the enabled model list for a provider atomically.
     ///
     /// Existing rows whose `model_id` stays enabled keep their stable `id` and
-    /// per-model overrides untouched; new `model_id`s are inserted; omitted
-    /// `model_id`s are deleted.
+    /// Replaces the provider's enabled model list while preserving every
+    /// model's stable ID and per-model overrides: omitted `model_id`s are
+    /// soft-disabled (`enabled = 0`), previously disabled `model_id`s are
+    /// re-enabled in place (`enabled = 1`), and unseen `model_id`s are inserted.
     pub async fn sync_provider_models(
         &self,
         provider_id: &str,
@@ -415,36 +420,47 @@ impl Store {
             }
         }
 
-        let existing_by_model_id: BTreeMap<String, ProviderModelConfig> = provider
-            .models
-            .into_iter()
-            .map(|m| (m.model_id.clone(), m))
-            .collect();
         let requested_ids: HashSet<&str> = normalized.iter().map(|m| m.model_id.as_str()).collect();
 
         let now = now_ms();
         let _write = self.writes.lock().await;
         let mut transaction = self.configuration_pool.begin().await?;
 
-        for (model_id, existing) in &existing_by_model_id {
-            if !requested_ids.contains(model_id.as_str()) {
-                sqlx::query("DELETE FROM provider_models WHERE id = ?")
-                    .bind(&existing.id)
-                    .execute(&mut *transaction)
-                    .await?;
+        let existing_rows: Vec<(String, String, i64, bool)> = sqlx::query_as(
+            "SELECT id, model_id, sort_order, enabled FROM provider_models WHERE provider_id = ?",
+        )
+        .bind(provider_id)
+        .fetch_all(&mut *transaction)
+        .await?;
+        let existing_by_model_id: BTreeMap<String, (String, i64, bool)> = existing_rows
+            .into_iter()
+            .map(|(id, model_id, sort_order, enabled)| (model_id, (id, sort_order, enabled)))
+            .collect();
+
+        for (model_id, (row_id, _, enabled)) in &existing_by_model_id {
+            if !requested_ids.contains(model_id.as_str()) && *enabled {
+                sqlx::query(
+                    "UPDATE provider_models SET enabled = 0, updated_at_ms = ? WHERE id = ?",
+                )
+                .bind(now)
+                .bind(row_id)
+                .execute(&mut *transaction)
+                .await?;
             }
         }
 
         for (index, item) in normalized.iter().enumerate() {
             let sort_order = i64::try_from(index + 1).expect("model index fits i64");
-            if let Some(existing) = existing_by_model_id.get(&item.model_id) {
-                if existing.sort_order != sort_order {
+            if let Some((row_id, existing_sort_order, enabled)) =
+                existing_by_model_id.get(&item.model_id)
+            {
+                if !*enabled || *existing_sort_order != sort_order {
                     sqlx::query(
-                        "UPDATE provider_models SET sort_order = ?, updated_at_ms = ? WHERE id = ?",
+                        "UPDATE provider_models SET enabled = 1, sort_order = ?, updated_at_ms = ? WHERE id = ?",
                     )
                     .bind(sort_order)
                     .bind(now)
-                    .bind(&existing.id)
+                    .bind(row_id)
                     .execute(&mut *transaction)
                     .await?;
                 }
@@ -490,7 +506,8 @@ impl Store {
         let mut transaction = self.configuration_pool.begin().await?;
         let result = sqlx::query(
             r#"UPDATE provider_models SET
-                display_name = ?, tooltip_data = ?, hidden = ?, reasoning_effort = ?,
+                display_name = ?, tooltip_data = ?, visible_clients_json = ?, reasoning_effort = ?,
+                supported_reasoning_levels_json = ?,
                 context_window_tokens = ?, max_completion_tokens = ?,
                 anthropic_max_tokens = ?, anthropic_thinking_effort = ?,
                 thinking_budget_tokens = ?, updated_at_ms = ?
@@ -498,8 +515,15 @@ impl Store {
         )
         .bind(&input.display_name)
         .bind(&input.tooltip_data)
-        .bind(input.hidden)
+        .bind(
+            input
+                .visible_clients
+                .as_ref()
+                .map(serde_json::to_string)
+                .transpose()?,
+        )
         .bind(&input.reasoning_effort)
+        .bind(serde_json::to_string(&input.supported_reasoning_levels)?)
         .bind(input.context_window_tokens.map(to_i64).transpose()?)
         .bind(input.max_completion_tokens.map(to_i64).transpose()?)
         .bind(input.anthropic_max_tokens.map(to_i64).transpose()?)
@@ -540,7 +564,7 @@ impl Store {
             "SELECT {JOINED_MODEL_COLUMNS} \
              FROM provider_models pm \
              INNER JOIN providers p ON pm.provider_id = p.id \
-             WHERE p.enabled = 1 \
+             WHERE p.enabled = 1 AND pm.enabled = 1 \
              ORDER BY p.sort_order, pm.sort_order, pm.display_name"
         );
         sqlx::query(&query)
@@ -740,7 +764,7 @@ impl Store {
 
         let result = sqlx::query(
             r#"UPDATE provider_models SET
-                sort_order = ?, display_name = ?, hidden = ?, tooltip_data = ?, model_id = ?,
+                sort_order = ?, display_name = ?, visible_clients_json = ?, tooltip_data = ?, model_id = ?,
                 reasoning_effort = ?, supported_reasoning_levels_json = COALESCE(?, supported_reasoning_levels_json),
                 context_window_tokens = ?, max_completion_tokens = ?,
                 anthropic_max_tokens = ?, anthropic_thinking_effort = ?,
@@ -749,7 +773,13 @@ impl Store {
         )
         .bind(input.sort_order)
         .bind(&input.display_name)
-        .bind(input.hidden)
+        .bind(
+            input
+                .visible_clients
+                .as_ref()
+                .map(serde_json::to_string)
+                .transpose()?,
+        )
         .bind(&input.tooltip_data)
         .bind(&input.model_id)
         .bind(&input.reasoning_effort)
@@ -874,18 +904,19 @@ async fn insert_provider(
     let discovered_at_ms = (!input.discovered_models.is_empty()).then_some(now);
     sqlx::query(
         r#"INSERT INTO providers(
-            id, sort_order, name, icon, enabled, model_type, base_url, use_full_url, secret_ref, has_secret,
+            id, sort_order, name, icon, enabled, enabled_clients_json, model_type, base_url, use_full_url, secret_ref, has_secret,
             openai_endpoint, openai_extra_params_enabled, openai_extra_params_json,
             custom_headers_enabled, custom_headers_json,
             anthropic_extra_params_enabled, anthropic_extra_params_json,
             discovered_models_json, discovered_at_ms, created_at_ms, updated_at_ms
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
     )
     .bind(id)
     .bind(sort_order)
     .bind(&input.name)
     .bind(&input.icon)
     .bind(input.enabled)
+    .bind(serde_json::to_string(&input.enabled_clients)?)
     .bind(input.model_type.as_str())
     .bind(&input.base_url)
     .bind(input.use_full_url)
@@ -918,11 +949,11 @@ async fn insert_provider_model(
     let display_name = input.display_name.as_deref().unwrap_or(&input.model_id);
     sqlx::query(
         r#"INSERT INTO provider_models(
-            id, provider_id, sort_order, model_id, display_name, tooltip_data, hidden,
+            id, provider_id, sort_order, enabled, model_id, display_name, tooltip_data, visible_clients_json,
             reasoning_effort, supported_reasoning_levels_json, context_window_tokens, max_completion_tokens,
             anthropic_max_tokens, anthropic_thinking_effort, thinking_budget_tokens,
             created_at_ms, updated_at_ms
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
+        ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
     )
     .bind(id)
     .bind(provider_id)
@@ -930,7 +961,13 @@ async fn insert_provider_model(
     .bind(&input.model_id)
     .bind(display_name)
     .bind(&input.tooltip_data)
-    .bind(input.hidden)
+    .bind(
+        input
+            .visible_clients
+            .as_ref()
+            .map(serde_json::to_string)
+            .transpose()?,
+    )
     .bind(&input.reasoning_effort)
     .bind(serde_json::to_string(&input.supported_reasoning_levels)?)
     .bind(input.context_window_tokens.map(to_i64).transpose()?)
@@ -996,11 +1033,11 @@ async fn insert_provider_model_from_model_input(
 ) -> Result<()> {
     sqlx::query(
         r#"INSERT INTO provider_models(
-            id, provider_id, sort_order, model_id, display_name, tooltip_data, hidden,
+            id, provider_id, sort_order, enabled, model_id, display_name, tooltip_data, visible_clients_json,
             reasoning_effort, supported_reasoning_levels_json, context_window_tokens, max_completion_tokens,
             anthropic_max_tokens, anthropic_thinking_effort, thinking_budget_tokens,
             created_at_ms, updated_at_ms
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
+        ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
     )
     .bind(id)
     .bind(provider_id)
@@ -1008,7 +1045,13 @@ async fn insert_provider_model_from_model_input(
     .bind(&input.model_id)
     .bind(&input.display_name)
     .bind(&input.tooltip_data)
-    .bind(input.hidden)
+    .bind(
+        input
+            .visible_clients
+            .as_ref()
+            .map(serde_json::to_string)
+            .transpose()?,
+    )
     .bind(&input.reasoning_effort)
     .bind(serde_json::to_string(
         input
@@ -1035,6 +1078,9 @@ fn provider_from_row(row: sqlx::sqlite::SqliteRow) -> Result<ProviderConfig> {
         name: row.try_get("name")?,
         icon: row.try_get("icon")?,
         enabled: row.try_get("enabled")?,
+        enabled_clients: parse_clients_json(
+            row.try_get::<String, _>("enabled_clients_json")?.as_str(),
+        )?,
         model_type: ModelType::from_str(row.try_get("model_type")?)?,
         base_url: row.try_get("base_url")?,
         use_full_url: row.try_get("use_full_url")?,
@@ -1072,10 +1118,15 @@ fn provider_model_from_row(row: sqlx::sqlite::SqliteRow) -> Result<ProviderModel
         model_id: row.try_get("model_id")?,
         display_name: row.try_get("display_name")?,
         tooltip_data: row.try_get("tooltip_data")?,
-        hidden: row.try_get("hidden")?,
+        visible_clients: row
+            .try_get::<Option<String>, _>("visible_clients_json")?
+            .as_deref()
+            .map(parse_clients_json)
+            .transpose()?,
         reasoning_effort: row.try_get("reasoning_effort")?,
         supported_reasoning_levels: serde_json::from_str(
-            row.try_get::<String, _>("supported_reasoning_levels_json")?.as_str(),
+            row.try_get::<String, _>("supported_reasoning_levels_json")?
+                .as_str(),
         )?,
         context_window_tokens: optional_u64(&row, "context_window_tokens")?,
         max_completion_tokens: optional_u64(&row, "max_completion_tokens")?,
@@ -1093,6 +1144,17 @@ fn model_from_row(row: sqlx::sqlite::SqliteRow) -> Result<ModelConfig> {
         let trimmed = provider_name.trim();
         (!trimmed.is_empty()).then(|| trimmed.to_owned())
     };
+    let provider_enabled_clients = parse_clients_json(
+        row.try_get::<String, _>("provider_enabled_clients_json")?
+            .as_str(),
+    )?;
+    let model_visible_clients = row
+        .try_get::<Option<String>, _>("model_visible_clients_json")?
+        .as_deref()
+        .map(parse_clients_json)
+        .transpose()?;
+    let visible_clients =
+        effective_visible_clients(&provider_enabled_clients, model_visible_clients.as_deref());
     Ok(ModelConfig {
         id: row.try_get("id")?,
         provider_id: row.try_get("provider_id")?,
@@ -1100,7 +1162,7 @@ fn model_from_row(row: sqlx::sqlite::SqliteRow) -> Result<ModelConfig> {
         display_name: row.try_get("display_name")?,
         group_name,
         provider_icon: row.try_get("provider_icon")?,
-        hidden: row.try_get("hidden")?,
+        visible_clients,
         model_type: ModelType::from_str(row.try_get("model_type")?)?,
         base_url: row.try_get("base_url")?,
         use_full_url: row.try_get("use_full_url")?,
@@ -1133,6 +1195,24 @@ fn model_from_row(row: sqlx::sqlite::SqliteRow) -> Result<ModelConfig> {
     })
 }
 
+fn parse_clients_json(raw: &str) -> Result<Vec<HarnessClient>> {
+    let clients: Vec<HarnessClient> = serde_json::from_str(raw)?;
+    Ok(HarnessClient::normalize(&clients))
+}
+
+fn effective_visible_clients(
+    provider_clients: &[HarnessClient],
+    model_override: Option<&[HarnessClient]>,
+) -> Vec<HarnessClient> {
+    match model_override {
+        None => HarnessClient::normalize(provider_clients),
+        Some(override_clients) => HarnessClient::ALL
+            .into_iter()
+            .filter(|client| provider_clients.contains(client) && override_clients.contains(client))
+            .collect(),
+    }
+}
+
 fn optional_u64(row: &sqlx::sqlite::SqliteRow, column: &str) -> Result<Option<u64>> {
     row.try_get::<Option<i64>, _>(column)?
         .map(|value| {
@@ -1154,7 +1234,7 @@ mod tests {
             sort_order: 0,
             display_name: "Test Model".into(),
             group_name: group_name.map(String::from),
-            hidden: false,
+            visible_clients: None,
             model_type: ModelType::OpenAi,
             base_url: "https://example.com/v1/chat/completions".into(),
             use_full_url: true,
@@ -1185,6 +1265,7 @@ mod tests {
             name: "DeepSeek".into(),
             icon: "brand:deepseek".into(),
             enabled: true,
+            enabled_clients: HarnessClient::all(),
             model_type: ModelType::OpenAi,
             base_url: "https://api.deepseek.com".into(),
             use_full_url: false,
@@ -1204,7 +1285,7 @@ mod tests {
                     model_id: id.into(),
                     display_name: None,
                     tooltip_data: String::new(),
-                    hidden: false,
+                    visible_clients: None,
                     reasoning_effort: None,
                     supported_reasoning_levels: Vec::new(),
                     context_window_tokens: None,
@@ -1235,8 +1316,9 @@ mod tests {
                 &ProviderModelUpdateInput {
                     display_name: "主力 DeepSeek".into(),
                     tooltip_data: "高速通道".into(),
-                    hidden: false,
+                    visible_clients: Some(vec![HarnessClient::Cursor, HarnessClient::ClaudeCode]),
                     reasoning_effort: Some("high".into()),
+                    supported_reasoning_levels: vec!["medium".into(), "high".into(), "max".into()],
                     context_window_tokens: Some(1_000_000),
                     max_completion_tokens: Some(65_536),
                     anthropic_max_tokens: None,
@@ -1256,7 +1338,7 @@ mod tests {
                         model_id: "deepseek-v4-pro".into(),
                         display_name: None,
                         tooltip_data: String::new(),
-                        hidden: false,
+                        visible_clients: None,
                         reasoning_effort: None,
                         supported_reasoning_levels: Vec::new(),
                         context_window_tokens: None,
@@ -1269,7 +1351,7 @@ mod tests {
                         model_id: "deepseek-v4-flash".into(),
                         display_name: None,
                         tooltip_data: String::new(),
-                        hidden: false,
+                        visible_clients: None,
                         reasoning_effort: None,
                         supported_reasoning_levels: Vec::new(),
                         context_window_tokens: None,
@@ -1285,8 +1367,34 @@ mod tests {
         assert_eq!(synced.models.len(), 2);
         assert_eq!(synced.models[0].id, original_model_id);
         assert_eq!(synced.models[0].display_name, "主力 DeepSeek");
+        assert_eq!(
+            synced.models[0].visible_clients,
+            Some(vec![HarnessClient::Cursor, HarnessClient::ClaudeCode])
+        );
+        assert_eq!(
+            synced.models[0].supported_reasoning_levels,
+            vec!["medium", "high", "max"]
+        );
         assert_eq!(synced.models[0].context_window_tokens, Some(1_000_000));
         assert_eq!(synced.models[1].model_id, "deepseek-v4-flash");
+
+        // Restricting parent provider's enabled_clients intersects with model overrides.
+        let mut restricted_provider = provider_input(vec![]);
+        restricted_provider.enabled_clients = vec![HarnessClient::Codex, HarnessClient::ClaudeCode];
+        restricted_provider.api_key = None;
+        store
+            .update_provider(&provider.id, &restricted_provider)
+            .await
+            .unwrap();
+        let intersected = store.models().await.unwrap();
+        assert_eq!(
+            intersected[0].visible_clients,
+            vec![HarnessClient::ClaudeCode]
+        );
+        assert_eq!(
+            intersected[1].visible_clients,
+            vec![HarnessClient::Codex, HarnessClient::ClaudeCode]
+        );
 
         // Both resolved models share the provider's single API key.
         let models = store.models().await.unwrap();
@@ -1321,36 +1429,126 @@ mod tests {
             .unwrap();
         assert_eq!(store.models().await.unwrap().len(), 2);
 
-        // Deleting the provider cascades all models and deletes the single secret.
+        // Disabling the model via sync_provider_models hides it without changing its ID or overrides.
+        let without_pro = store
+            .sync_provider_models(
+                &provider.id,
+                &[ProviderModelInput {
+                    model_id: "deepseek-v4-flash".into(),
+                    display_name: None,
+                    tooltip_data: String::new(),
+                    visible_clients: None,
+                    reasoning_effort: None,
+                    supported_reasoning_levels: Vec::new(),
+                    context_window_tokens: None,
+                    max_completion_tokens: None,
+                    anthropic_max_tokens: None,
+                    anthropic_thinking_effort: None,
+                    thinking_budget_tokens: None,
+                }],
+            )
+            .await
+            .unwrap();
+        assert_eq!(without_pro.models.len(), 1);
+        assert_eq!(without_pro.models[0].model_id, "deepseek-v4-flash");
+        assert_eq!(store.models().await.unwrap().len(), 1);
+        // Existing in-flight sessions referencing the disabled model ID still resolve locally.
+        assert!(store.model(&original_model_id).await.unwrap().is_some());
+
+        // Re-enabling the model restores the exact same ID and every per-model override.
+        let reenabled = store
+            .sync_provider_models(
+                &provider.id,
+                &[
+                    ProviderModelInput {
+                        model_id: "deepseek-v4-pro".into(),
+                        display_name: None,
+                        tooltip_data: String::new(),
+                        visible_clients: None,
+                        reasoning_effort: None,
+                        supported_reasoning_levels: Vec::new(),
+                        context_window_tokens: None,
+                        max_completion_tokens: None,
+                        anthropic_max_tokens: None,
+                        anthropic_thinking_effort: None,
+                        thinking_budget_tokens: None,
+                    },
+                    ProviderModelInput {
+                        model_id: "deepseek-v4-flash".into(),
+                        display_name: None,
+                        tooltip_data: String::new(),
+                        visible_clients: None,
+                        reasoning_effort: None,
+                        supported_reasoning_levels: Vec::new(),
+                        context_window_tokens: None,
+                        max_completion_tokens: None,
+                        anthropic_max_tokens: None,
+                        anthropic_thinking_effort: None,
+                        thinking_budget_tokens: None,
+                    },
+                ],
+            )
+            .await
+            .unwrap();
+        assert_eq!(reenabled.models.len(), 2);
+        assert_eq!(reenabled.models[0].id, original_model_id);
+        assert_eq!(reenabled.models[0].display_name, "主力 DeepSeek");
+        assert_eq!(reenabled.models[0].tooltip_data, "高速通道");
+        assert_eq!(
+            reenabled.models[0].visible_clients,
+            Some(vec![HarnessClient::Cursor, HarnessClient::ClaudeCode])
+        );
+        assert_eq!(
+            reenabled.models[0].reasoning_effort.as_deref(),
+            Some("high")
+        );
+        assert_eq!(
+            reenabled.models[0].supported_reasoning_levels,
+            vec!["medium", "high", "max"]
+        );
+        assert_eq!(reenabled.models[0].context_window_tokens, Some(1_000_000));
+        assert_eq!(reenabled.models[0].max_completion_tokens, Some(65_536));
+        assert_eq!(store.models().await.unwrap().len(), 2);
+
+        // Deleting the provider cascades all models (including soft-disabled rows) and deletes the single secret.
+        store.sync_provider_models(&provider.id, &[]).await.unwrap();
+        assert!(store.models().await.unwrap().is_empty());
         store.delete_provider(&provider.id).await.unwrap();
         assert!(store.providers().await.unwrap().is_empty());
         assert!(store.models().await.unwrap().is_empty());
+        assert!(store.model(&original_model_id).await.unwrap().is_none());
         assert!(store.model_api_keys().await.unwrap().is_empty());
     }
 
     #[tokio::test]
-    async fn hidden_round_trips_without_changing_model_identity() {
+    async fn visible_clients_round_trips_without_changing_model_identity() {
         let store = Store::connect("sqlite::memory:").await.unwrap();
         let mut input = model_input(None);
         let mut json = serde_json::to_value(&input).unwrap();
-        json.as_object_mut().unwrap().remove("hidden");
+        json.as_object_mut().unwrap().remove("visible_clients");
         let defaulted: ModelConfigInput = serde_json::from_value(json).unwrap();
-        assert!(!defaulted.hidden);
+        assert_eq!(defaulted.visible_clients, None);
 
         let created = store.create_model(&defaulted).await.unwrap();
-        assert!(!created.hidden);
-        input.hidden = true;
+        assert_eq!(created.visible_clients, HarnessClient::all());
+        input.visible_clients = Some(Vec::new());
         let hidden = store.update_model(&created.id, &input).await.unwrap();
         assert_eq!(hidden.id, created.id);
-        assert!(hidden.hidden);
-        assert!(store.model(&created.id).await.unwrap().unwrap().hidden);
+        assert!(hidden.visible_clients.is_empty());
+        assert!(store
+            .model(&created.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .visible_clients
+            .is_empty());
         assert_eq!(store.models().await.unwrap().len(), 1);
-        assert!(store.models().await.unwrap()[0].hidden);
+        assert!(store.models().await.unwrap()[0].visible_clients.is_empty());
 
-        input.hidden = false;
-        let visible = store.update_model(&created.id, &input).await.unwrap();
-        assert_eq!(visible.id, created.id);
-        assert!(!visible.hidden);
+        input.visible_clients = Some(vec![HarnessClient::Codex]);
+        let codex_only = store.update_model(&created.id, &input).await.unwrap();
+        assert_eq!(codex_only.id, created.id);
+        assert_eq!(codex_only.visible_clients, vec![HarnessClient::Codex]);
     }
 
     /// 分组名是纯展示字段:入库时去除首尾空白、空串归一为 NULL,

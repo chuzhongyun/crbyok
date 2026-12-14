@@ -42,6 +42,10 @@ pub(super) async fn create(
         .map(mapping::model_input)
         .collect::<Vec<_>>();
     service.create_models(&inputs).await?;
+    service
+        .client_harnesses()
+        .sync_model_catalogs_if_enabled()
+        .await;
     let models = service.models().await?;
     Ok(Json(model_list(&models)))
 }
@@ -57,6 +61,10 @@ pub(super) async fn update(
     require_revision(&headers, &revision(&models)?)?;
     let input = mapping::model_input(body);
     let updated = service.update_model(&model_id, &input).await?;
+    service
+        .client_harnesses()
+        .sync_model_catalogs_if_enabled()
+        .await;
     let revision = revision(&service.models().await?)?;
     Ok((
         [(header::ETAG, etag(&revision)?)],
@@ -74,6 +82,10 @@ pub(super) async fn remove(
     let models = service.models().await?;
     require_revision(&headers, &revision(&models)?)?;
     service.delete_model(&model_id).await?;
+    service
+        .client_harnesses()
+        .sync_model_catalogs_if_enabled()
+        .await;
     let revision = revision(&service.models().await?)?;
     Ok((StatusCode::NO_CONTENT, [(header::ETAG, etag(&revision)?)]).into_response())
 }
@@ -90,6 +102,10 @@ pub(super) async fn reorder(
         ));
     }
     service.reorder_models(&body.model_ids).await?;
+    service
+        .client_harnesses()
+        .sync_model_catalogs_if_enabled()
+        .await;
     let models = service.models().await?;
     Ok(Json(model_list(&models)))
 }

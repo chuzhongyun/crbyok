@@ -2,9 +2,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApiScope } from "../app/ApiScope";
 import { controlApi, downloadControlV2Resource } from "./client";
 import type {
+  ClaudeCodeHarnessConfig,
+  ClaudeCodeHarnessStatus,
+  CodexHarnessConfig,
+  CodexHarnessStatus,
   CursorHarnessStatus,
   CursorSelfTestInput,
   CursorSelfTestReport,
+  HarnessConnectivityResult,
   LinuxCaTrustStatus,
 } from "./generated";
 import { apiKeys } from "./keys";
@@ -112,4 +117,84 @@ export function useSelfTestCursor() {
 
 export function downloadDiagnostics(): Promise<void> {
   return downloadControlV2Resource("/diagnostics", "crbyok-diagnostics.zip");
+}
+
+export function useCodexHarness() {
+  const scope = useApiScope();
+  return useQuery<CodexHarnessStatus>({
+    queryKey: apiKeys.codexHarness(scope),
+    queryFn: () => controlApi.harnessCodexStatus(),
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+  });
+}
+
+export function useUpdateCodexHarnessConfig() {
+  const scope = useApiScope();
+  const client = useQueryClient();
+  return useMutation<CodexHarnessStatus, Error, CodexHarnessConfig>({
+    mutationFn: (config) => controlApi.harnessCodexUpdateConfig(config),
+    onSuccess: (status) => {
+      client.setQueryData(apiKeys.codexHarness(scope), status);
+      void client.invalidateQueries({ queryKey: apiKeys.codexHarness(scope) });
+    },
+  });
+}
+
+export function useSetCodexEnabled() {
+  const scope = useApiScope();
+  const client = useQueryClient();
+  return useMutation<CodexHarnessStatus, Error, boolean>({
+    mutationFn: (enabled) => controlApi.harnessCodexSetEnabled({ enabled }),
+    onSuccess: (status) => {
+      client.setQueryData(apiKeys.codexHarness(scope), status);
+      void client.invalidateQueries({ queryKey: apiKeys.codexHarness(scope) });
+    },
+  });
+}
+
+export function useTestCodexHarness() {
+  return useMutation<HarnessConnectivityResult, Error, void>({
+    mutationFn: () => controlApi.harnessCodexTest(),
+  });
+}
+
+export function useClaudeCodeHarness() {
+  const scope = useApiScope();
+  return useQuery<ClaudeCodeHarnessStatus>({
+    queryKey: apiKeys.claudeCodeHarness(scope),
+    queryFn: () => controlApi.harnessClaudeCodeStatus(),
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+  });
+}
+
+export function useUpdateClaudeCodeHarnessConfig() {
+  const scope = useApiScope();
+  const client = useQueryClient();
+  return useMutation<ClaudeCodeHarnessStatus, Error, ClaudeCodeHarnessConfig>({
+    mutationFn: (config) => controlApi.harnessClaudeCodeUpdateConfig(config),
+    onSuccess: (status) => {
+      client.setQueryData(apiKeys.claudeCodeHarness(scope), status);
+      void client.invalidateQueries({ queryKey: apiKeys.claudeCodeHarness(scope) });
+    },
+  });
+}
+
+export function useSetClaudeCodeEnabled() {
+  const scope = useApiScope();
+  const client = useQueryClient();
+  return useMutation<ClaudeCodeHarnessStatus, Error, boolean>({
+    mutationFn: (enabled) => controlApi.harnessClaudeCodeSetEnabled({ enabled }),
+    onSuccess: (status) => {
+      client.setQueryData(apiKeys.claudeCodeHarness(scope), status);
+      void client.invalidateQueries({ queryKey: apiKeys.claudeCodeHarness(scope) });
+    },
+  });
+}
+
+export function useTestClaudeCodeHarness() {
+  return useMutation<HarnessConnectivityResult, Error, void>({
+    mutationFn: () => controlApi.harnessClaudeCodeTest(),
+  });
 }

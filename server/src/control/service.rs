@@ -19,6 +19,7 @@ use super::ads::{
 };
 
 use crate::{
+    harness::ClientHarnessManager,
     local_app::CursorHarness,
     model::{
         ContentPart, CursorRunTraceArtifact, CursorRunTraceSummary, LlmCallRequest,
@@ -43,6 +44,7 @@ use crate::{
 pub struct ControlService {
     store: Store,
     cursor_harness: CursorHarness,
+    client_harnesses: ClientHarnessManager,
     provider: Arc<dyn Provider>,
     plugin_runtime: PluginRuntime,
     plugins: PluginRegistry,
@@ -140,6 +142,7 @@ impl ControlService {
                 Some(plugins.clone()),
                 clients.clone(),
             )?,
+            client_harnesses: ClientHarnessManager::new(store.clone(), plugins.clone()),
             store,
             provider,
             plugin_runtime,
@@ -159,6 +162,10 @@ impl ControlService {
 
     pub fn cursor_harness(&self) -> &CursorHarness {
         &self.cursor_harness
+    }
+
+    pub fn client_harnesses(&self) -> &ClientHarnessManager {
+        &self.client_harnesses
     }
 
     pub fn public_tab_outage_count(&self) -> u64 {
@@ -349,8 +356,8 @@ impl ControlService {
         crate::plugin::marketplace::install_or_update(&self.store, &self.plugins, input).await
     }
 
-    pub async fn plugin_install_progress(&self) -> Option<crate::plugin::PluginInstallProgress> {
-        self.plugins.install_progress().await
+    pub async fn plugin_install_progress(&self) -> Vec<crate::plugin::PluginInstallProgress> {
+        self.plugins.install_progress_list().await
     }
 
     pub async fn plugin_registry_settings(&self) -> Result<crate::storage::PluginRegistrySettings> {
@@ -496,6 +503,22 @@ impl ControlService {
 
         Err(last_error
             .unwrap_or_else(|| Error::Provider("all advertisement endpoints failed".into())))
+    }
+
+    pub(super) async fn about_config(
+        &self,
+        language: &str,
+    ) -> Option<control_api::AboutConfigResponse> {
+        let client = match self.clients.default_client().await {
+            Ok(client) => client,
+            Err(error) => {
+                tracing::warn!(%error, "failed to build HTTP client for about config");
+                return None;
+            }
+        };
+        let endpoint = super::about::about_endpoint(language);
+        let cache_path = super::about::about_cache_path(language).ok();
+        super::about::fetch_with_cache(&client, endpoint, cache_path.as_deref()).await
     }
 
     pub(super) async fn ads(
@@ -798,9 +821,13 @@ impl ControlService {
     pub async fn import_local_magpie(&self) -> Result<ProviderConfig> {
         let magpie = super::magpie::discover().await?;
         let base_url = format!("http://127.0.0.1:{}", magpie.port);
-        if self.store.providers().await?.iter().any(|provider| {
-            provider.name == "Magpie" && provider.base_url == base_url
-        }) {
+        if self
+            .store
+            .providers()
+            .await?
+            .iter()
+            .any(|provider| provider.name == "Magpie" && provider.base_url == base_url)
+        {
             return Err(Error::Config("本机 Magpie 已添加".into()));
         }
 
@@ -815,6 +842,7 @@ impl ControlService {
                 name: "Magpie".into(),
                 icon: "brand:magpie".into(),
                 enabled: true,
+                enabled_clients: control_api::HarnessClient::all(),
                 model_type: ModelType::OpenAi,
                 base_url,
                 use_full_url: false,
@@ -1198,6 +1226,17 @@ impl ControlService {
 
     pub async fn set_silent_start(&self, silent_start: bool) -> Result<DesktopSettings> {
         self.store.set_silent_start(silent_start).await
+    }
+
+    pub async fn cursor_error_settings(&self) -> Result<crate::storage::CursorErrorSettings> {
+        self.store.cursor_error_settings().await
+    }
+
+    pub async fn update_cursor_error_settings(
+        &self,
+        input: crate::storage::CursorErrorSettingsInput,
+    ) -> Result<crate::storage::CursorErrorSettings> {
+        self.store.update_cursor_error_settings(input).await
     }
 
     pub async fn commit_settings(&self) -> Result<CommitSettings> {

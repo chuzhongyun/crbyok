@@ -183,9 +183,9 @@ export function useInstallRemotePlugin() {
 
 export function usePluginInstallProgress({ enabled = false }: { enabled?: boolean } = {}) {
   const scope = useApiScope();
-  return useQuery<PluginInstallProgress | null>({
+  return useQuery<PluginInstallProgress[]>({
     queryKey: apiKeys.pluginInstallStatus(scope),
-    queryFn: () => controlApi.pluginsRegistryInstallStatus(),
+    queryFn: async () => (await controlApi.pluginsRegistryInstallStatus()).items,
     enabled,
     refetchInterval: enabled ? 250 : false,
   });

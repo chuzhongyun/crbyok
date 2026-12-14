@@ -73,6 +73,8 @@ pub struct CursorHarnessStatus {
     pub ca: CaState,
     pub cursor_version: Option<String>,
     pub compatibility: CursorCompatibility,
+    pub compatibility_min_version: String,
+    pub compatibility_max_version: String,
     pub configured_models: usize,
     pub enabled_models: usize,
     pub integration: IntegrationState,

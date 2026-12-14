@@ -252,10 +252,7 @@ pub async fn available_models(
     request: Request<Body>,
 ) -> Result<Response<Body>> {
     let models = visible_models(&registry).await?;
-    let plugin_models = match registry.plugins() {
-        Some(plugins) => plugins.configured_models().await,
-        None => Vec::new(),
-    };
+    let plugin_models = configured_plugin_models(&registry).await;
     tracing::info!(
         model_count = models.len(),
         plugin_model_count = plugin_models.len(),
@@ -287,10 +284,7 @@ pub async fn usable_models(
     request: Request<Body>,
 ) -> Result<Response<Body>> {
     let models = visible_models(&registry).await?;
-    let plugin_models = match registry.plugins() {
-        Some(plugins) => plugins.configured_models().await,
-        None => Vec::new(),
-    };
+    let plugin_models = configured_plugin_models(&registry).await;
     tracing::info!(
         model_count = models.len(),
         plugin_model_count = plugin_models.len(),
@@ -350,13 +344,18 @@ async fn visible_models(registry: &TransportRegistry) -> Result<Vec<ModelConfig>
         .models()
         .await?
         .into_iter()
-        .filter(|model| !model.hidden)
+        .filter(|model| model.visible_for(control_api::HarnessClient::Cursor))
         .collect())
 }
 
 async fn configured_plugin_models(registry: &TransportRegistry) -> Vec<PluginModelDescriptor> {
     match registry.plugins() {
-        Some(plugins) => plugins.configured_models().await,
+        Some(plugins) => plugins
+            .configured_models()
+            .await
+            .into_iter()
+            .filter(|model| model.visible_for(control_api::HarnessClient::Cursor))
+            .collect(),
         None => Vec::new(),
     }
 }
@@ -840,7 +839,7 @@ mod tests {
             display_name: "Local Model".into(),
             group_name: None,
             provider_icon: String::new(),
-            hidden: false,
+            visible_clients: control_api::HarnessClient::all(),
             model_type: ModelType::OpenAi,
             base_url: "https://provider.example/v1/chat/completions".into(),
             use_full_url: true,
@@ -934,8 +933,8 @@ mod tests {
         for (first_hidden, second_hidden) in
             [(false, false), (true, false), (true, true), (false, false)]
         {
-            first.hidden = first_hidden;
-            second.hidden = second_hidden;
+            first.visible_clients = first_hidden.then(Vec::new);
+            second.visible_clients = second_hidden.then(Vec::new);
             store.update_model(&first_model.id, &first).await.unwrap();
             store.update_model(&second_model.id, &second).await.unwrap();
             let expected = [
@@ -982,8 +981,8 @@ mod tests {
             assert_eq!(nudge.models_with_no_default_switch, expected);
             let configured = store.models().await.unwrap();
             assert_eq!(configured.len(), 2);
-            assert_eq!(configured[0].hidden, first_hidden);
-            assert_eq!(configured[1].hidden, second_hidden);
+            assert_eq!(configured[0].visible_clients.is_empty(), first_hidden);
+            assert_eq!(configured[1].visible_clients.is_empty(), second_hidden);
             assert!(store.model(&first_model.id).await.unwrap().is_some());
         }
     }
@@ -1018,6 +1017,7 @@ mod tests {
             max_output_tokens: None,
             images: false,
             enabled: true,
+            visible_clients: control_api::HarnessClient::all(),
         });
         assert_eq!(details.model_id, "plugin:test/provider/model");
         let agent::model_details::Credentials::ApiKeyCredentials(credentials) =
@@ -1123,6 +1123,7 @@ mod tests {
             max_output_tokens: None,
             images: false,
             enabled: true,
+            visible_clients: control_api::HarnessClient::all(),
         };
         let available = available_plugin_model(&descriptor);
         assert_eq!(available.model_picker_badges[0].label, "百度搭子");

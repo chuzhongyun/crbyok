@@ -1,9 +1,11 @@
 import { useEffect, useRef } from "react";
 import { HashRouter, useLocation } from "react-router-dom";
+import { useUpdateCursorErrorSettings } from "./api/settings";
 import { ErrorBoundary } from "./app/ErrorBoundary";
 import { mark } from "./app/performance";
 import { useUpdateMode } from "./app/preferences";
 import { updateStore } from "./app/updateStore";
+import { useI18n } from "./i18n/store";
 import { AppRoutes } from "./routes";
 import { ConnectionGate } from "./shell/ConnectionGate";
 import { MessageProvider } from "./ui/MessageProvider";
@@ -36,9 +38,31 @@ function ShellBoundary() {
   }, [hideImmediate, location.key]);
   return (
     <ErrorBoundary resetKey={location.pathname}>
+      <LocaleBackendSync />
       <AppRoutes />
     </ErrorBoundary>
   );
+}
+
+function LocaleBackendSync() {
+  const { locale } = useI18n();
+  const { mutateAsync } = useUpdateCursorErrorSettings();
+  const lastSyncedLocale = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (lastSyncedLocale.current === locale) return;
+    let cancelled = false;
+    void mutateAsync({ interface_locale: locale })
+      .then(() => {
+        if (!cancelled) lastSyncedLocale.current = locale;
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [locale, mutateAsync]);
+
+  return null;
 }
 
 function AppMessages() {

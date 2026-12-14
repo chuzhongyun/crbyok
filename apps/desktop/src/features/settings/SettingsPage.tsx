@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { CredentialMutation, TabSettings } from "../../api/generated";
+import type { CredentialMutation } from "../../api/generated";
 import {
   useObservability,
   usePorts,
@@ -7,21 +7,20 @@ import {
   useSetObservability,
   useSetPorts,
   useSetProxySettings,
-  useSetTabSettings,
-  useTabSettings,
 } from "../../api/settings";
 import { PageActions } from "../../shell/PageActions";
 import { PageContent } from "../../shell/layout/PageContent";
-import { preferences, usePreferences } from "../../app/preferences";
+import { preferences, usePreferences, useUpdateMode } from "../../app/preferences";
+import { useUpdateStore } from "../../app/updateStore";
+import { AboutSettingsSection } from "./AboutSettingsSection";
 import { AppLifecycleSettingsCard } from "./AppLifecycleSettingsCard";
 import { AppearanceSettingsCard } from "./AppearanceSettingsCard";
-import { CommitSettingsCard } from "./CommitSettingsCard";
 import { DefaultHeadersSettingsCard } from "./DefaultHeadersSettingsCard";
 import { ExternalApiSettingsCard } from "./ExternalApiSettingsCard";
 import { PricingSettingsCard } from "./PricingSettingsCard";
 import { ProxySettingsCard, type ProxyDraft } from "./ProxySettingsCard";
 import { RedactionSettingsCard } from "./RedactionSettingsCard";
-import { TabSettingsCard } from "./TabSettingsCard";
+import { RuntimeModeCard } from "./RuntimeModeCard";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
 import { FormField, TextInput } from "../../ui/FormControls";
@@ -31,23 +30,24 @@ import { Switch } from "../../ui/Switch";
 import { TitledCard } from "../../ui/TitledCard";
 import { useMessage } from "../../ui/message";
 import styles from "./SettingsPage.module.scss";
+import lifecycleStyles from "./AppLifecycleSettingsCard.module.scss";
 
-type SettingsSection = "general" | "network" | "cursor" | "advanced";
+type SettingsSection = "general" | "network" | "privacy" | "advanced" | "about";
 
 export function SettingsPage() {
   const observability = useObservability();
   const portsQuery = usePorts();
   const proxyQuery = useProxySettings();
-  const tabQuery = useTabSettings();
   const setObservability = useSetObservability();
   const setPorts = useSetPorts();
   const setProxy = useSetProxySettings();
-  const setTab = useSetTabSettings();
   const detailed = observability.data?.detailed ?? false;
   const ports = portsQuery.data ?? { proxy_port: 0, service_port: 0 };
   const outboundProxy = proxyQuery.data ?? null;
-  const tabSettings = tabQuery.data ?? null;
   const { developerMode } = usePreferences();
+  const updateMode = useUpdateMode();
+  const { availableVersion } = useUpdateStore();
+  const hasAppUpdate = updateMode !== "off" && Boolean(availableVersion);
   const message = useMessage();
   const [section, setSection] = useState<SettingsSection>("general");
   const [proxyPort, setProxyPort] = useState(String(ports.proxy_port));
@@ -63,8 +63,6 @@ export function SettingsPage() {
     clear_password: false,
   });
   const [editingProxy, setEditingProxy] = useState(false);
-  const [tabDraft, setTabDraft] = useState<TabSettings>({ mode: "direct", address: "" });
-  const [editingTab, setEditingTab] = useState(false);
 
   useEffect(() => {
     setProxyPort(String(ports.proxy_port));
@@ -83,10 +81,6 @@ export function SettingsPage() {
       });
     }
   }, [outboundProxy, editingProxy]);
-
-  useEffect(() => {
-    if (tabSettings && !editingTab) setTabDraft(tabSettings);
-  }, [tabSettings, editingTab]);
 
   const parsePort = (value: string, label: string) => {
     const port = Number(value);
@@ -168,26 +162,6 @@ export function SettingsPage() {
     }
   };
 
-  const editTab = () => {
-    if (!tabSettings) return;
-    setTabDraft(tabSettings);
-    setEditingTab(true);
-  };
-  const cancelTabEdit = () => {
-    if (tabSettings) setTabDraft(tabSettings);
-    setEditingTab(false);
-  };
-  const saveTab = async () => {
-    try {
-      if (tabDraft.mode === "custom" && !tabDraft.address.trim()) throw new Error(t("TAB 服务地址不能为空"));
-      await setTab.mutateAsync({ ...tabDraft, address: tabDraft.address.trim() });
-      setEditingTab(false);
-      message(t("TAB 设置已保存"));
-    } catch (cause) {
-      message(cause instanceof Error ? cause.message : String(cause));
-    }
-  };
-
   const content = (
     <>
       <div className={styles.page} hidden={section !== "general"}>
@@ -199,7 +173,9 @@ export function SettingsPage() {
           <TitledCard title={t("端口设置")} action={editingPorts ? (
             <div className={styles.cardActions}>
               <Button size="small" disabled={savingPorts} onClick={cancelPortEdit}>{t("取消")}</Button>
-              <Button variant="primary" size="small" disabled={savingPorts} onClick={() => void savePorts()}>{savingPorts ? t("保存中…") : t("保存")}</Button>
+              <Button variant="primary" size="small" disabled={savingPorts} onClick={() => void savePorts()}>
+                {savingPorts ? t("保存中…") : t("保存")}
+              </Button>
             </div>
           ) : (
             <Button variant="link" onClick={editPorts}>{t("编辑")}</Button>
@@ -221,7 +197,7 @@ export function SettingsPage() {
                 </FormField>
                 <FormField
                   label={t("服务端口")}
-                  hint={t("桌面前端连接的本地管理服务端口；填写 0 时启动时随机选择。")}
+                  hint={t("本地管理服务与 Codex / Claude Code 本地网关端口；填写 0 时启动时随机选择。")}
                 >
                   <TextInput
                     type="number"
@@ -243,15 +219,23 @@ export function SettingsPage() {
           </TitledCard>
         </div>
         <ExternalApiSettingsCard servicePort={ports.service_port} />
-        <ProxySettingsCard settings={outboundProxy} draft={proxyDraft} editing={editingProxy} saving={setProxy.isPending} onDraftChange={setProxyDraft} onEdit={editProxy} onCancel={cancelProxyEdit} onSave={() => void saveProxy()} />
+        <ProxySettingsCard
+          settings={outboundProxy}
+          draft={proxyDraft}
+          editing={editingProxy}
+          saving={setProxy.isPending}
+          onDraftChange={setProxyDraft}
+          onEdit={editProxy}
+          onCancel={cancelProxyEdit}
+          onSave={() => void saveProxy()}
+        />
         <DefaultHeadersSettingsCard />
       </div>
-      <div className={styles.page} hidden={section !== "cursor"}>
-        <TabSettingsCard settings={tabSettings} draft={tabDraft} editing={editingTab} saving={setTab.isPending} onDraftChange={setTabDraft} onEdit={editTab} onCancel={cancelTabEdit} onSave={() => void saveTab()} />
-        <CommitSettingsCard />
+      <div className={styles.page} hidden={section !== "privacy"}>
         <RedactionSettingsCard />
       </div>
       <div className={styles.page} hidden={section !== "advanced"}>
+        <RuntimeModeCard />
         <TitledCard title={t("调用观测")}>
           <SettingRow
             title={<strong>{t("详细模式")}</strong>}
@@ -280,15 +264,23 @@ export function SettingsPage() {
           />
         </TitledCard>
       </div>
+      <div className={styles.page} hidden={section !== "about"}>
+        {section === "about" && <AboutSettingsSection />}
+      </div>
     </>
   );
+
   return <>
     <PageActions position="left">
       <SegmentedGroup ariaLabel={t("设置分类")}>
-        <button type="button" aria-pressed={section === "general"} onClick={() => setSection("general")}>{t("常规与外观")}</button>
-        <button type="button" aria-pressed={section === "network"} onClick={() => setSection("network")}>{t("网络与接口")}</button>
-        <button type="button" aria-pressed={section === "cursor"} onClick={() => setSection("cursor")}>{t("Cursor 与隐私")}</button>
-        <button type="button" aria-pressed={section === "advanced"} onClick={() => setSection("advanced")}>{t("数据与高级")}</button>
+        <button type="button" aria-pressed={section === "general"} onClick={() => setSection("general")}>{t("常规")}</button>
+        <button type="button" aria-pressed={section === "network"} onClick={() => setSection("network")}>{t("网络")}</button>
+        <button type="button" aria-pressed={section === "privacy"} onClick={() => setSection("privacy")}>{t("隐私")}</button>
+        <button type="button" aria-pressed={section === "advanced"} onClick={() => setSection("advanced")}>{t("高级")}</button>
+        <button type="button" className={styles.cardActions} aria-pressed={section === "about"} onClick={() => setSection("about")}>
+          <span>{t("关于")}</span>
+          {hasAppUpdate && <span className={lifecycleStyles.updateDot} aria-hidden="true" />}
+        </button>
       </SegmentedGroup>
     </PageActions>
     <PageContent title={t("设置")} sections={[{ key: "settings", estimatedHeight: 1800, content }]} />

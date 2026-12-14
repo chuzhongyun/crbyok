@@ -1,6 +1,141 @@
 {
   "components": {
     "schemas": {
+      "AboutConfigResponse": {
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/AboutRemoteContent"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AboutConfigSource"
+          }
+        },
+        "required": [
+          "content",
+          "source"
+        ],
+        "title": "AboutConfigResponse",
+        "type": "object"
+      },
+      "AboutConfigSource": {
+        "enum": [
+          "remote",
+          "cache"
+        ],
+        "type": "string"
+      },
+      "AboutHighlight": {
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "type": "object"
+      },
+      "AboutLicenseInfo": {
+        "properties": {
+          "attribution": {
+            "default": "",
+            "type": "string"
+          },
+          "disclaimer": {
+            "default": "",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "type": "string"
+          },
+          "summary": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AboutLink": {
+        "properties": {
+          "actionLabel": {
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "actionLabel",
+          "id",
+          "title",
+          "url"
+        ],
+        "type": "object"
+      },
+      "AboutRemoteContent": {
+        "properties": {
+          "headline": {
+            "default": "",
+            "type": "string"
+          },
+          "highlights": {
+            "items": {
+              "$ref": "#/components/schemas/AboutHighlight"
+            },
+            "type": "array"
+          },
+          "license": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AboutLicenseInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/AboutLink"
+            },
+            "type": "array"
+          },
+          "schemaVersion": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "tagline": {
+            "default": "",
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "schemaVersion"
+        ],
+        "type": "object"
+      },
       "AdAction": {
         "properties": {
           "type": {
@@ -748,6 +883,95 @@
         "title": "CallSummary",
         "type": "object"
       },
+      "ClaudeCodeHarnessConfig": {
+        "properties": {
+          "default_model_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "haiku_model_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "opus_model_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "skip_onboarding": {
+            "default": true,
+            "type": "boolean"
+          },
+          "sonnet_model_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "title": "ClaudeCodeHarnessConfig",
+        "type": "object"
+      },
+      "ClaudeCodeHarnessStatus": {
+        "properties": {
+          "base_url": {
+            "type": "string"
+          },
+          "config": {
+            "$ref": "#/components/schemas/ClaudeCodeHarnessConfig"
+          },
+          "config_path": {
+            "type": "string"
+          },
+          "config_state": {
+            "$ref": "#/components/schemas/HarnessConfigState"
+          },
+          "conflict_detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "has_token": {
+            "type": "boolean"
+          },
+          "onboarding_path": {
+            "type": "string"
+          },
+          "resolved_default_model_public_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "runtimes": {
+            "items": {
+              "$ref": "#/components/schemas/ClientRuntimePresence"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "base_url",
+          "config",
+          "config_path",
+          "config_state",
+          "enabled",
+          "has_token",
+          "onboarding_path",
+          "runtimes"
+        ],
+        "title": "ClaudeCodeHarnessStatus",
+        "type": "object"
+      },
       "ClearStatisticsStorageInput": {
         "properties": {
           "scope": {
@@ -760,6 +984,122 @@
           }
         },
         "title": "ClearStatisticsStorageInput",
+        "type": "object"
+      },
+      "ClientRuntimeKind": {
+        "enum": [
+          "cli",
+          "desktop",
+          "extension"
+        ],
+        "title": "ClientRuntimeKind",
+        "type": "string"
+      },
+      "ClientRuntimePresence": {
+        "properties": {
+          "installed": {
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ClientRuntimeKind"
+          },
+          "label": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "installed",
+          "kind",
+          "label"
+        ],
+        "title": "ClientRuntimePresence",
+        "type": "object"
+      },
+      "CodexHarnessConfig": {
+        "properties": {
+          "default_model_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reasoning_effort": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "title": "CodexHarnessConfig",
+        "type": "object"
+      },
+      "CodexHarnessStatus": {
+        "properties": {
+          "base_url": {
+            "type": "string"
+          },
+          "config": {
+            "$ref": "#/components/schemas/CodexHarnessConfig"
+          },
+          "config_path": {
+            "type": "string"
+          },
+          "config_state": {
+            "$ref": "#/components/schemas/HarnessConfigState"
+          },
+          "conflict_detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "has_token": {
+            "type": "boolean"
+          },
+          "resolved_model_public_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "runtimes": {
+            "items": {
+              "$ref": "#/components/schemas/ClientRuntimePresence"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "base_url",
+          "config",
+          "config_path",
+          "config_state",
+          "enabled",
+          "has_token",
+          "runtimes"
+        ],
+        "title": "CodexHarnessStatus",
         "type": "object"
       },
       "CommitPromptLocale": {
@@ -984,6 +1324,46 @@
         "title": "CursorCompatibility",
         "type": "string"
       },
+      "CursorErrorSettings": {
+        "properties": {
+          "interface_locale": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InterfaceLocale"
+              }
+            ],
+            "default": "en-US"
+          },
+          "localize_enabled": {
+            "default": true,
+            "type": "boolean"
+          }
+        },
+        "title": "CursorErrorSettings",
+        "type": "object"
+      },
+      "CursorErrorSettingsInput": {
+        "properties": {
+          "interface_locale": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InterfaceLocale"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "localize_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "title": "CursorErrorSettingsInput",
+        "type": "object"
+      },
       "CursorHarnessStatus": {
         "properties": {
           "auto_update_enabled": {
@@ -1000,6 +1380,18 @@
           },
           "compatibility": {
             "$ref": "#/components/schemas/CursorCompatibility"
+          },
+          "compatibility_max_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "compatibility_min_version": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "configured_models": {
             "format": "uint",
@@ -1513,6 +1905,61 @@
         "title": "FetchFaviconResponse",
         "type": "object"
       },
+      "HarnessClient": {
+        "description": "Supported client harnesses that consume configured providers and models.",
+        "enum": [
+          "cursor",
+          "codex",
+          "claude_code"
+        ],
+        "type": "string"
+      },
+      "HarnessConfigState": {
+        "enum": [
+          "not_taken_over",
+          "applied",
+          "conflict",
+          "port_mismatch"
+        ],
+        "title": "HarnessConfigState",
+        "type": "string"
+      },
+      "HarnessConnectivityResult": {
+        "properties": {
+          "duration_ms": {
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "http_status": {
+            "format": "uint16",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "model_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "passed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "duration_ms",
+          "message",
+          "passed"
+        ],
+        "title": "HarnessConnectivityResult",
+        "type": "object"
+      },
       "InstallRemotePluginRequest": {
         "properties": {
           "downloadUrl": {
@@ -1559,6 +2006,12 @@
           },
           "source": {
             "$ref": "#/components/schemas/PluginSourceKind"
+          },
+          "taskId": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -1604,6 +2057,15 @@
           "degraded"
         ],
         "title": "IntegrationState",
+        "type": "string"
+      },
+      "InterfaceLocale": {
+        "enum": [
+          "zh-CN",
+          "en-US",
+          "pt-BR"
+        ],
+        "title": "InterfaceLocale",
         "type": "string"
       },
       "LinuxCaTrustStatus": {
@@ -1745,9 +2207,6 @@
             "description": "Whether a credential is stored. The value itself never leaves the OS credential store.",
             "type": "boolean"
           },
-          "hidden": {
-            "type": "boolean"
-          },
           "id": {
             "description": "Stable random identifier. Never derived from configuration content.",
             "type": "string"
@@ -1807,6 +2266,17 @@
           },
           "use_full_url": {
             "type": "boolean"
+          },
+          "visible_clients": {
+            "default": [
+              "cursor",
+              "codex",
+              "claude_code"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/HarnessClient"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -1818,7 +2288,6 @@
           "custom_headers_enabled",
           "display_name",
           "has_secret",
-          "hidden",
           "id",
           "model_id",
           "openai_endpoint",
@@ -1979,10 +2448,6 @@
               "null"
             ]
           },
-          "hidden": {
-            "default": false,
-            "type": "boolean"
-          },
           "max_completion_tokens": {
             "default": null,
             "format": "uint64",
@@ -2049,6 +2514,15 @@
           "use_full_url": {
             "default": false,
             "type": "boolean"
+          },
+          "visible_clients": {
+            "items": {
+              "$ref": "#/components/schemas/HarnessClient"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
@@ -2436,6 +2910,17 @@
             "default": true,
             "type": "boolean"
           },
+          "enabledClients": {
+            "default": [
+              "cursor",
+              "codex",
+              "claude_code"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/HarnessClient"
+            },
+            "type": "array"
+          },
           "icon": {
             "type": "string"
           },
@@ -2679,6 +3164,7 @@
       },
       "PluginInstallPhase": {
         "enum": [
+          "queued",
           "resolving",
           "downloading",
           "verifying",
@@ -2713,6 +3199,9 @@
           "targetId": {
             "type": "string"
           },
+          "taskId": {
+            "type": "string"
+          },
           "totalBytes": {
             "format": "uint64",
             "minimum": 0.0,
@@ -2726,9 +3215,25 @@
           "downloadedBytes",
           "name",
           "phase",
-          "targetId"
+          "targetId",
+          "taskId"
         ],
         "title": "PluginInstallProgress",
+        "type": "object"
+      },
+      "PluginInstallStatusList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PluginInstallProgress"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PluginInstallStatusList",
         "type": "object"
       },
       "PluginKind": {
@@ -3611,6 +4116,15 @@
               "null"
             ]
           },
+          "enabledClients": {
+            "items": {
+              "$ref": "#/components/schemas/HarnessClient"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "loginBrowser": {
             "type": [
               "string",
@@ -3703,6 +4217,17 @@
           },
           "enabled": {
             "type": "boolean"
+          },
+          "enabled_clients": {
+            "default": [
+              "cursor",
+              "codex",
+              "claude_code"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/HarnessClient"
+            },
+            "type": "array"
           },
           "has_secret": {
             "type": "boolean"
@@ -3819,6 +4344,17 @@
             "default": true,
             "type": "boolean"
           },
+          "enabled_clients": {
+            "default": [
+              "cursor",
+              "codex",
+              "claude_code"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/HarnessClient"
+            },
+            "type": "array"
+          },
           "icon": {
             "default": "",
             "type": "string"
@@ -3919,9 +4455,6 @@
           "display_name": {
             "type": "string"
           },
-          "hidden": {
-            "type": "boolean"
-          },
           "id": {
             "type": "string"
           },
@@ -3969,12 +4502,20 @@
           "updated_at_ms": {
             "format": "int64",
             "type": "integer"
+          },
+          "visible_clients": {
+            "items": {
+              "$ref": "#/components/schemas/HarnessClient"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
           "created_at_ms",
           "display_name",
-          "hidden",
           "id",
           "model_id",
           "provider_id",
@@ -4021,10 +4562,6 @@
               "null"
             ]
           },
-          "hidden": {
-            "default": false,
-            "type": "boolean"
-          },
           "max_completion_tokens": {
             "default": null,
             "format": "uint64",
@@ -4063,6 +4600,15 @@
           "tooltip_data": {
             "default": "",
             "type": "string"
+          },
+          "visible_clients": {
+            "items": {
+              "$ref": "#/components/schemas/HarnessClient"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
@@ -4102,10 +4648,6 @@
           "display_name": {
             "type": "string"
           },
-          "hidden": {
-            "default": false,
-            "type": "boolean"
-          },
           "max_completion_tokens": {
             "default": null,
             "format": "uint64",
@@ -4122,6 +4664,13 @@
               "null"
             ]
           },
+          "supported_reasoning_levels": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "thinking_budget_tokens": {
             "default": null,
             "format": "uint64",
@@ -4134,6 +4683,15 @@
           "tooltip_data": {
             "default": "",
             "type": "string"
+          },
+          "visible_clients": {
+            "items": {
+              "$ref": "#/components/schemas/HarnessClient"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
@@ -4830,6 +5388,18 @@
           "enabled"
         ],
         "title": "SetCursorEnabledRequest",
+        "type": "object"
+      },
+      "SetHarnessEnabledRequest": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "SetHarnessEnabledRequest",
         "type": "object"
       },
       "StartStorageJobInput": {
@@ -5586,6 +6156,90 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/about": {
+      "get": {
+        "operationId": "aboutGet",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AboutConfigResponse"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Successful response."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request did not satisfy the contract.",
+            "x-error-code": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The control session is missing or expired.",
+            "x-error-code": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The addressed record does not exist.",
+            "x-error-code": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The supplied revision is stale.",
+            "x-error-code": "revision_conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The backend failed unexpectedly.",
+            "x-error-code": "internal"
+          }
+        },
+        "summary": "Read remote or cached About page configuration.",
+        "tags": [
+          "meta"
+        ],
+        "x-change-topic": "meta"
+      }
+    },
     "/calls": {
       "get": {
         "operationId": "callsList",
@@ -6125,6 +6779,662 @@
           "calls"
         ],
         "x-change-topic": "calls"
+      }
+    },
+    "/harness/claude-code/config": {
+      "put": {
+        "operationId": "harnessClaudeCodeUpdateConfig",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaudeCodeHarnessConfig"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeCodeHarnessStatus"
+                }
+              }
+            },
+            "description": "Successful response."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request did not satisfy the contract.",
+            "x-error-code": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The control session is missing or expired.",
+            "x-error-code": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The addressed record does not exist.",
+            "x-error-code": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The supplied revision is stale.",
+            "x-error-code": "revision_conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The backend failed unexpectedly.",
+            "x-error-code": "internal"
+          }
+        },
+        "summary": "Update Claude Code harness model slot bindings and onboarding settings.",
+        "tags": [
+          "harness"
+        ],
+        "x-change-topic": "harness"
+      }
+    },
+    "/harness/claude-code/enabled": {
+      "put": {
+        "operationId": "harnessClaudeCodeSetEnabled",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetHarnessEnabledRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeCodeHarnessStatus"
+                }
+              }
+            },
+            "description": "Successful response."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request did not satisfy the contract.",
+            "x-error-code": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The control session is missing or expired.",
+            "x-error-code": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The addressed record does not exist.",
+            "x-error-code": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The supplied revision is stale.",
+            "x-error-code": "revision_conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The backend failed unexpectedly.",
+            "x-error-code": "internal"
+          }
+        },
+        "summary": "Enable or disable reversible Claude Code settings takeover.",
+        "tags": [
+          "harness"
+        ],
+        "x-change-topic": "harness"
+      }
+    },
+    "/harness/claude-code/status": {
+      "get": {
+        "operationId": "harnessClaudeCodeStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeCodeHarnessStatus"
+                }
+              }
+            },
+            "description": "Successful response."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request did not satisfy the contract.",
+            "x-error-code": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The control session is missing or expired.",
+            "x-error-code": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The addressed record does not exist.",
+            "x-error-code": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The supplied revision is stale.",
+            "x-error-code": "revision_conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The backend failed unexpectedly.",
+            "x-error-code": "internal"
+          }
+        },
+        "summary": "Read Claude Code CLI / IDE extension takeover status and detected runtimes.",
+        "tags": [
+          "harness"
+        ],
+        "x-change-topic": "harness"
+      }
+    },
+    "/harness/claude-code/test": {
+      "post": {
+        "operationId": "harnessClaudeCodeTest",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessConnectivityResult"
+                }
+              }
+            },
+            "description": "Successful response."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request did not satisfy the contract.",
+            "x-error-code": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The control session is missing or expired.",
+            "x-error-code": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The addressed record does not exist.",
+            "x-error-code": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The supplied revision is stale.",
+            "x-error-code": "revision_conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The backend failed unexpectedly.",
+            "x-error-code": "internal"
+          }
+        },
+        "summary": "Run a live connectivity check against the local Claude Code harness gateway.",
+        "tags": [
+          "harness"
+        ],
+        "x-change-topic": "harness"
+      }
+    },
+    "/harness/codex/config": {
+      "put": {
+        "operationId": "harnessCodexUpdateConfig",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodexHarnessConfig"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodexHarnessStatus"
+                }
+              }
+            },
+            "description": "Successful response."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request did not satisfy the contract.",
+            "x-error-code": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The control session is missing or expired.",
+            "x-error-code": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The addressed record does not exist.",
+            "x-error-code": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The supplied revision is stale.",
+            "x-error-code": "revision_conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The backend failed unexpectedly.",
+            "x-error-code": "internal"
+          }
+        },
+        "summary": "Update Codex harness model and reasoning effort bindings.",
+        "tags": [
+          "harness"
+        ],
+        "x-change-topic": "harness"
+      }
+    },
+    "/harness/codex/enabled": {
+      "put": {
+        "operationId": "harnessCodexSetEnabled",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetHarnessEnabledRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodexHarnessStatus"
+                }
+              }
+            },
+            "description": "Successful response."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request did not satisfy the contract.",
+            "x-error-code": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The control session is missing or expired.",
+            "x-error-code": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The addressed record does not exist.",
+            "x-error-code": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The supplied revision is stale.",
+            "x-error-code": "revision_conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The backend failed unexpectedly.",
+            "x-error-code": "internal"
+          }
+        },
+        "summary": "Enable or disable reversible Codex config takeover.",
+        "tags": [
+          "harness"
+        ],
+        "x-change-topic": "harness"
+      }
+    },
+    "/harness/codex/status": {
+      "get": {
+        "operationId": "harnessCodexStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodexHarnessStatus"
+                }
+              }
+            },
+            "description": "Successful response."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request did not satisfy the contract.",
+            "x-error-code": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The control session is missing or expired.",
+            "x-error-code": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The addressed record does not exist.",
+            "x-error-code": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The supplied revision is stale.",
+            "x-error-code": "revision_conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The backend failed unexpectedly.",
+            "x-error-code": "internal"
+          }
+        },
+        "summary": "Read Codex CLI / Desktop takeover status and detected runtimes.",
+        "tags": [
+          "harness"
+        ],
+        "x-change-topic": "harness"
+      }
+    },
+    "/harness/codex/test": {
+      "post": {
+        "operationId": "harnessCodexTest",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessConnectivityResult"
+                }
+              }
+            },
+            "description": "Successful response."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request did not satisfy the contract.",
+            "x-error-code": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The control session is missing or expired.",
+            "x-error-code": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The addressed record does not exist.",
+            "x-error-code": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The supplied revision is stale.",
+            "x-error-code": "revision_conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The backend failed unexpectedly.",
+            "x-error-code": "internal"
+          }
+        },
+        "summary": "Run a live connectivity check against the local Codex harness gateway.",
+        "tags": [
+          "harness"
+        ],
+        "x-change-topic": "harness"
       }
     },
     "/harness/cursor/auto-update": {
@@ -7928,14 +9238,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/PluginInstallProgress"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
+                  "$ref": "#/components/schemas/PluginInstallStatusList"
                 }
               }
             },
@@ -7997,7 +9300,7 @@
             "x-error-code": "internal"
           }
         },
-        "summary": "Read live progress for an active or recently finished plugin installation.",
+        "summary": "Read live progress for active and recently finished plugin installations.",
         "tags": [
           "plugins"
         ],
@@ -10179,6 +11482,93 @@
           }
         },
         "summary": "Update commit message generation settings.",
+        "tags": [
+          "settings"
+        ],
+        "x-change-topic": "settings"
+      }
+    },
+    "/settings/cursor-errors": {
+      "put": {
+        "operationId": "settingsCursorErrorsUpdate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CursorErrorSettingsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorErrorSettings"
+                }
+              }
+            },
+            "description": "Successful response."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request did not satisfy the contract.",
+            "x-error-code": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The control session is missing or expired.",
+            "x-error-code": "unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The addressed record does not exist.",
+            "x-error-code": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The supplied revision is stale.",
+            "x-error-code": "revision_conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlErrorEnvelope"
+                }
+              }
+            },
+            "description": "The backend failed unexpectedly.",
+            "x-error-code": "internal"
+          }
+        },
+        "summary": "Update Cursor error localization toggle or persisted interface locale.",
         "tags": [
           "settings"
         ],
@@ -12737,5 +14127,5 @@
     }
   ],
   "x-control-protocol-version": 2,
-  "x-schema-hash": "311c1c26ec5471fa305406802fbf14160fd5052b21c8affd31a4acfdeafd9042"
+  "x-schema-hash": "c975ba048baa589664d823e9076882a9c149e33cce601a6edae6930307335c5a"
 }

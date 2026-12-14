@@ -702,8 +702,19 @@ pub(super) async fn snapshot(context: &Context) -> Result<CursorHarnessStatus> {
                         continue;
                     }
                     configured += provider.models.len();
-                    if plugin.enabled {
-                        enabled += provider.models.iter().filter(|model| model.enabled).count();
+                    if plugin.enabled
+                        && plugin
+                            .enabled_clients
+                            .contains(&control_api::HarnessClient::Cursor)
+                    {
+                        enabled += provider
+                            .models
+                            .iter()
+                            .filter(|model| {
+                                model.enabled
+                                    && model.visible_for(control_api::HarnessClient::Cursor)
+                            })
+                            .count();
                     }
                 }
             }
@@ -712,12 +723,18 @@ pub(super) async fn snapshot(context: &Context) -> Result<CursorHarnessStatus> {
         None => (0, 0),
     };
     let configured_models = models.len() + plugin_configured;
-    let enabled_models = models.iter().filter(|model| !model.hidden).count() + plugin_enabled;
+    let enabled_models = models
+        .iter()
+        .filter(|model| model.visible_for(control_api::HarnessClient::Cursor))
+        .count()
+        + plugin_enabled;
     Ok(CursorHarnessStatus {
         platform: std::env::consts::OS,
         ca: ca_state,
         cursor_version,
         compatibility,
+        compatibility_min_version: compatibility_bounds.min_string(),
+        compatibility_max_version: compatibility_bounds.max_string(),
         configured_models,
         enabled_models,
         integration,

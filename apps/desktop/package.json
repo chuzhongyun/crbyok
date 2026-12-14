@@ -1,6 +1,6 @@
 {
   "name": "crbyok-desktop",
-  "version": "2.0.5",
+  "version": "2.0.6",
   "description": "CR BYOK desktop management application",
   "type": "module",
   "scripts": {
@@ -24,7 +24,7 @@
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build"
   },
-  "license": "MIT",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "dependencies": {
     "@floating-ui/dom": "^1.8.0",
     "@iconify/json": "^2.2.519",

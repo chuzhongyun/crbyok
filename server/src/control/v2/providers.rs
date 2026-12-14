@@ -31,6 +31,10 @@ pub(super) async fn create(
     let _mutation = PROVIDER_MUTATIONS.lock().await;
     let input = mapping::provider_input(body);
     service.create_provider(&input).await?;
+    service
+        .client_harnesses()
+        .sync_model_catalogs_if_enabled()
+        .await;
     let providers = service.providers().await?;
     Ok(Json(provider_list(&providers)))
 }
@@ -40,6 +44,10 @@ pub(super) async fn import_magpie(
 ) -> ApiResult<Json<api::Provider>> {
     let _mutation = PROVIDER_MUTATIONS.lock().await;
     let imported = service.import_local_magpie().await?;
+    service
+        .client_harnesses()
+        .sync_model_catalogs_if_enabled()
+        .await;
     Ok(Json(mapping::provider(&imported)))
 }
 
@@ -54,6 +62,10 @@ pub(super) async fn update(
     require_revision(&headers, &revision(&providers)?)?;
     let input = mapping::provider_input(body);
     let updated = service.update_provider(&provider_id, &input).await?;
+    service
+        .client_harnesses()
+        .sync_model_catalogs_if_enabled()
+        .await;
     let next_revision = revision(&service.providers().await?)?;
     Ok((
         [(header::ETAG, etag(&next_revision)?)],
@@ -71,6 +83,10 @@ pub(super) async fn remove(
     let providers = service.providers().await?;
     require_revision(&headers, &revision(&providers)?)?;
     service.delete_provider(&provider_id).await?;
+    service
+        .client_harnesses()
+        .sync_model_catalogs_if_enabled()
+        .await;
     let next_revision = revision(&service.providers().await?)?;
     Ok((
         StatusCode::NO_CONTENT,
@@ -110,6 +126,10 @@ pub(super) async fn sync_models(
         .map(mapping::provider_model_input)
         .collect::<Vec<_>>();
     let updated = service.sync_provider_models(&provider_id, &inputs).await?;
+    service
+        .client_harnesses()
+        .sync_model_catalogs_if_enabled()
+        .await;
     let next_revision = revision(&service.providers().await?)?;
     Ok((
         [(header::ETAG, etag(&next_revision)?)],
@@ -131,6 +151,10 @@ pub(super) async fn update_model(
     let updated = service
         .update_provider_model(&provider_id, &model_id, &input)
         .await?;
+    service
+        .client_harnesses()
+        .sync_model_catalogs_if_enabled()
+        .await;
     let next_revision = revision(&service.providers().await?)?;
     Ok((
         [(header::ETAG, etag(&next_revision)?)],

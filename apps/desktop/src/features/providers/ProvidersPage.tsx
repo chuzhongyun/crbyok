@@ -1,14 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { controlApi, copyTextToClipboard } from "../../api/client";
-import type { PluginDescriptor, ProviderModelInput, ProviderModelUpdateInput } from "../../api/generated";
-import {
-  useCursorHarness,
-  useInitializeCursorCa,
-  useInstallLinuxCaTrust,
-  useRestartCursor,
-  useSetCursorEnabled,
-} from "../../api/harness";
+import { controlApi } from "../../api/client";
+import type { HarnessClient, PluginDescriptor, ProviderModelInput, ProviderModelUpdateInput } from "../../api/generated";
 import { useCancelModelTest, useModelTest } from "../../api/models";
 import { pluginText, usePlugins, useRefreshPlugin } from "../../api/plugins";
 import {
@@ -23,31 +16,30 @@ import {
   type Provider,
 } from "../../api/providers";
 import { useI18n } from "../../i18n/store";
-import { PageActions, useHidePageActions } from "../../shell/PageActions";
+import { useHidePageActions } from "../../shell/PageActions";
 import { PageContent } from "../../shell/layout/PageContent";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
-import controls from "../../ui/Controls.module.scss";
 import { TextInput } from "../../ui/FormControls";
 import { Icon } from "../../ui/Icon";
 import { ProviderIcon } from "../../ui/ProviderIcon";
+import { SegmentedGroup } from "../../ui/SegmentedGroup";
 import { Switch } from "../../ui/Switch";
-import { TooltipTrigger } from "../../ui/TooltipTrigger";
 import { addIcon, chevronLeftIcon, chevronRightIcon } from "../../ui/icons";
 import { useMessage } from "../../ui/message";
-import { CursorCaGate, CursorCaProvider, CursorModelGate, CursorModelProvider } from "../models/CursorGates";
-import type { CursorModelTestState } from "../models/CursorModelTestResult";
-import styles from "../models/CursorSettings.module.scss";
+import { ClientBadges, effectiveModelClients, normalizeHarnessClients, useHarnessClientList } from "./ClientTargetPicker";
+import type { ModelTestState } from "./ModelTestResult";
+import styles from "./ProvidersPage.module.scss";
 import {
   draftFromProvider,
   emptyProviderDraft,
   ProviderConnectionPanel,
   type ProviderDraft,
-} from "../models/ProviderConnectionPanel";
-import { ProviderIconCard } from "../models/ProviderIconPicker";
-import { ProviderModelSettingsModal } from "../models/ProviderModelSettingsModal";
-import { ProviderModelsPanel } from "../models/ProviderModelsPanel";
+} from "./ProviderConnectionPanel";
+import { ProviderIconCard } from "./ProviderIconPicker";
+import { ProviderModelSettingsModal } from "./ProviderModelSettingsModal";
+import { ProviderModelsPanel } from "./ProviderModelsPanel";
 import { PluginProviderDetailView } from "./PluginProviderDetailView";
 
 type View =
@@ -58,13 +50,8 @@ type View =
 
 export function ProvidersPage() {
   const catalog = useProviderCatalog();
-  const harnessQuery = useCursorHarness();
   const { data: plugins = [] } = usePlugins();
   const refreshPlugin = useRefreshPlugin();
-  const initializeCaRequest = useInitializeCursorCa();
-  const installTrustRequest = useInstallLinuxCaTrust();
-  const setCursorEnabledRequest = useSetCursorEnabled();
-  const restartCursorRequest = useRestartCursor();
   const createProviderRequest = useCreateProvider();
   const updateProviderRequest = useUpdateProvider();
   const deleteProviderRequest = useDeleteProvider();
@@ -76,10 +63,9 @@ export function ProvidersPage() {
   const cancelTestRequest = useCancelModelTest();
 
   const providers = catalog.providers;
+  const clientList = useHarnessClientList();
+  const cursorDisplayName = clientList.find((item) => item.id === "cursor")?.label ?? "Cursor";
   const revision = catalog.revision;
-  const cursorHarness = harnessQuery.data;
-  const cursorBusy =
-    initializeCaRequest.isPending || installTrustRequest.isPending || setCursorEnabledRequest.isPending;
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const message = useMessage();
@@ -90,19 +76,15 @@ export function ProvidersPage() {
     initialPluginParam ? { kind: "plugin", pluginId: initialPluginParam } : { kind: "list" },
   );
   const [providerQuery, setProviderQuery] = useState("");
+  const [clientFilter, setClientFilter] = useState<"all" | HarnessClient>("all");
   const [draft, setDraft] = useState<ProviderDraft | null>(null);
   const [draftDirty, setDraftDirty] = useState(false);
   const [togglingProviderId, setTogglingProviderId] = useState<string | null>(null);
   const [togglingPluginId, setTogglingPluginId] = useState<string | null>(null);
-  const [caCommand, setCaCommand] = useState<string | null>(null);
-  const [waitingForCaRefresh, setWaitingForCaRefresh] = useState(false);
-  const [installingUserTrust, setInstallingUserTrust] = useState(false);
-  const [confirmDisableTakeover, setConfirmDisableTakeover] = useState(false);
-  const [restartPrompt, setRestartPrompt] = useState<"enabled" | "disabled" | null>(null);
   const [deletingProvider, setDeletingProvider] = useState<Provider | null>(null);
   const [modelSettingsOpen, setModelSettingsOpen] = useState(false);
   const [testingIds, setTestingIds] = useState<Set<string>>(() => new Set());
-  const [testResults, setTestResults] = useState<Map<string, CursorModelTestState>>(() => new Map());
+  const [testResults, setTestResults] = useState<Map<string, ModelTestState>>(() => new Map());
   const activeTests = useRef(
     new Map<string, { testId: string; controller: AbortController; cancelling: boolean }>(),
   );
@@ -118,21 +100,6 @@ export function ProvidersPage() {
 
   const isListView = view.kind === "list";
   useHidePageActions(!isListView);
-
-  const caReady = cursorHarness?.ca === "ready";
-  const cursorTakenOver = cursorHarness?.settings_applied ?? false;
-  const takeoverTransition =
-    cursorHarness?.integration === "enabling" || cursorHarness?.integration === "disabling";
-  const takeoverLabel = cursorHarness?.integration === "enabling"
-    ? t("正在开启接管…")
-    : cursorHarness?.integration === "disabling"
-      ? t("正在关闭接管…")
-      : cursorTakenOver ? t("关闭接管Cursor") : t("开启接管Cursor");
-  const takeoverStatus = cursorHarness?.integration === "enabling"
-    ? t("正在接管…")
-    : cursorHarness?.integration === "disabling"
-      ? t("正在恢复…")
-      : cursorTakenOver ? t("已接管") : t("未接管");
 
   useEffect(() => {
     if (view.kind === "provider" && !providers.some((p) => p.id === view.id)) {
@@ -151,34 +118,52 @@ export function ProvidersPage() {
 
   const filteredProviders = useMemo(() => {
     const needle = providerQuery.trim().toLocaleLowerCase();
-    if (!needle) return providers;
-    return providers.filter((provider) => (
-      provider.name.toLocaleLowerCase().includes(needle)
-      || provider.base_url.toLocaleLowerCase().includes(needle)
-      || provider.models.some((model) => (
-        model.model_id.toLocaleLowerCase().includes(needle)
-        || model.display_name.toLocaleLowerCase().includes(needle)
-      ))
-    ));
-  }, [providerQuery, providers]);
+    return providers.filter((provider) => {
+      if (clientFilter !== "all") {
+        const providerClients = normalizeHarnessClients(provider.enabled_clients);
+        if (!providerClients.includes(clientFilter)) return false;
+        if (
+          provider.models.length > 0
+          && !provider.models.some((model) =>
+            effectiveModelClients(providerClients, model.visible_clients).includes(clientFilter))
+        ) {
+          return false;
+        }
+      }
+      if (!needle) return true;
+      return (
+        provider.name.toLocaleLowerCase().includes(needle)
+        || provider.base_url.toLocaleLowerCase().includes(needle)
+        || provider.models.some((model) => (
+          model.model_id.toLocaleLowerCase().includes(needle)
+          || model.display_name.toLocaleLowerCase().includes(needle)
+        ))
+      );
+    });
+  }, [clientFilter, providerQuery, providers]);
 
   const filteredPlugins = useMemo(() => {
     const needle = providerQuery.trim().toLocaleLowerCase();
-    if (!needle) return plugins;
-    return plugins.filter((plugin) => (
-      plugin.name.toLocaleLowerCase().includes(needle)
-      || (plugin.defaultName ?? "").toLocaleLowerCase().includes(needle)
-      || plugin.id.toLocaleLowerCase().includes(needle)
-      || plugin.providers.some((provider) => (
-        pluginText(provider.displayName, locale).toLocaleLowerCase().includes(needle)
-        || provider.id.toLocaleLowerCase().includes(needle)
-        || provider.models.some((model) => (
-          model.modelId.toLocaleLowerCase().includes(needle)
-          || model.displayName.toLocaleLowerCase().includes(needle)
+    return plugins.filter((plugin) => {
+      if (clientFilter !== "all" && !normalizeHarnessClients(plugin.enabledClients).includes(clientFilter)) {
+        return false;
+      }
+      if (!needle) return true;
+      return (
+        plugin.name.toLocaleLowerCase().includes(needle)
+        || (plugin.defaultName ?? "").toLocaleLowerCase().includes(needle)
+        || plugin.id.toLocaleLowerCase().includes(needle)
+        || plugin.providers.some((provider) => (
+          pluginText(provider.displayName, locale).toLocaleLowerCase().includes(needle)
+          || provider.id.toLocaleLowerCase().includes(needle)
+          || provider.models.some((model) => (
+            model.modelId.toLocaleLowerCase().includes(needle)
+            || model.displayName.toLocaleLowerCase().includes(needle)
+          ))
         ))
-      ))
-    ));
-  }, [locale, plugins, providerQuery]);
+      );
+    });
+  }, [clientFilter, locale, plugins, providerQuery]);
 
   const loadedProviderRef = useRef<string | null>(null);
   useEffect(() => {
@@ -202,99 +187,6 @@ export function ProvidersPage() {
       setDraftDirty(false);
     }
   }, [draftDirty, selectedProvider, view]);
-
-  const [caCopied, setCaCopied] = useState(false);
-
-  useEffect(() => {
-    if (caReady) {
-      if (caCommand !== null || waitingForCaRefresh) {
-        setCaCommand(null);
-        setWaitingForCaRefresh(false);
-        message(t("本地 CA 已安装并信任"));
-      }
-      return;
-    }
-    if (caCommand === null && !waitingForCaRefresh) return;
-    const timer = window.setInterval(() => {
-      void harnessQuery.refetch();
-    }, 1500);
-    return () => window.clearInterval(timer);
-  }, [caCommand, caReady, harnessQuery, message, waitingForCaRefresh]);
-
-  const copyCaCommand = async () => {
-    if (!caCommand) return;
-    try {
-      await copyTextToClipboard(caCommand);
-      setCaCopied(true);
-      message(t("安装命令已复制"));
-      window.setTimeout(() => setCaCopied(false), 2000);
-    } catch (cause) {
-      message(errorText(cause));
-    }
-  };
-
-  const initializeCa = async () => {
-    try {
-      const status = await initializeCaRequest.mutateAsync();
-      if (status?.ca === "ready") {
-        setCaCommand(null);
-        setWaitingForCaRefresh(false);
-        message(t("本地 CA 已安装并信任"));
-        return;
-      }
-      if (status?.ca === "untrusted" && status.platform !== "linux" && status.ca_install_command) {
-        setCaCopied(false);
-        setCaCommand(status.ca_install_command);
-      }
-    } catch (cause) {
-      message(errorText(cause), { duration: 5000 });
-    }
-  };
-
-  const installUserTrust = async () => {
-    if (installingUserTrust) return;
-    setInstallingUserTrust(true);
-    try {
-      await installTrustRequest.mutateAsync();
-      message(t("用户 CA 配置已更新，请重启 Cursor。"));
-    } catch (cause) {
-      message(errorText(cause));
-    } finally {
-      setInstallingUserTrust(false);
-    }
-  };
-
-  const refreshCa = async () => {
-    const latest = await harnessQuery.refetch();
-    if (latest.data?.ca !== "ready") setWaitingForCaRefresh(false);
-  };
-
-  const finishCaCommand = () => {
-    setCaCommand(null);
-    setWaitingForCaRefresh(true);
-  };
-
-  const toggleTakeover = async (enabled: boolean) => {
-    try {
-      const status = await setCursorEnabledRequest.mutateAsync(enabled);
-      if (status.cursor_running) {
-        setRestartPrompt(enabled ? "enabled" : "disabled");
-      }
-    } catch (cause) {
-      message(errorText(cause), { duration: 5000 });
-    }
-  };
-
-  const confirmRestartCursor = async () => {
-    try {
-      await restartCursorRequest.mutateAsync();
-      setRestartPrompt(null);
-      message(t("已重启 Cursor"));
-    } catch (cause) {
-      setRestartPrompt(null);
-      message(errorText(cause), { duration: 5000 });
-    }
-  };
 
   const openList = () => {
     loadedProviderRef.current = null;
@@ -388,6 +280,7 @@ export function ProvidersPage() {
           name: provider.name,
           icon: provider.icon,
           enabled,
+          enabled_clients: normalizeHarnessClients(provider.enabled_clients),
           type: provider.type,
           base_url: provider.base_url,
           use_full_url: provider.use_full_url,
@@ -581,11 +474,25 @@ export function ProvidersPage() {
   const listView = (
     <div className={styles.listShell}>
       <div className={styles.listTopBar}>
-        <div className={styles.breadcrumb}>
-          <span className={styles.breadcrumbMuted}>{t("模型")}</span>
-          <span className={styles.breadcrumbSep}>/</span>
-          <span className={styles.breadcrumbCurrent}>{t("供应商")}</span>
-        </div>
+        <SegmentedGroup ariaLabel={t("按客户端筛选供应商")}>
+          <button
+            type="button"
+            aria-pressed={clientFilter === "all"}
+            onClick={() => setClientFilter("all")}
+          >
+            {t("全部")}
+          </button>
+          {clientList.map((client) => (
+            <button
+              key={client.id}
+              type="button"
+              aria-pressed={clientFilter === client.id}
+              onClick={() => setClientFilter(client.id)}
+            >
+              {client.shortLabel}
+            </button>
+          ))}
+        </SegmentedGroup>
 
         <div className={styles.listTopActions}>
           <div className={styles.providerSearch}>
@@ -598,7 +505,7 @@ export function ProvidersPage() {
           <Button size="small" onClick={() => navigate("/plugins")}>
             {t("扩展市场")}
           </Button>
-          <Button size="small" variant="primary" disabled={cursorBusy} onClick={openNewProvider}>
+          <Button size="small" variant="primary" onClick={openNewProvider}>
             <Icon icon={addIcon} size="1em" />
             {t("添加供应商")}
           </Button>
@@ -646,6 +553,8 @@ export function ProvidersPage() {
                 </div>
 
                 <div className={styles.providerRowRight}>
+                  <ClientBadges clients={provider.enabled_clients} />
+
                   <span className={styles.providerRowStatus}>
                     <span className={`${styles.statusDot} ${statusClass}`} aria-hidden="true" />
                     <span>
@@ -664,7 +573,7 @@ export function ProvidersPage() {
                   >
                     <Switch
                       checked={provider.enabled}
-                      disabled={cursorBusy || togglingProviderId === provider.id}
+                      disabled={togglingProviderId === provider.id}
                       label={t("启用供应商 {name}", { name: provider.name })}
                       onChange={(enabled) => void toggleProviderEnabled(provider, enabled)}
                     />
@@ -721,6 +630,8 @@ export function ProvidersPage() {
                     </div>
                   </div>
                   <div className={styles.providerRowRight}>
+                    <ClientBadges clients={plugin.enabledClients} />
+
                     <span className={styles.providerRowStatus}>
                       <span className={`${styles.statusDot} ${statusClass}`} aria-hidden="true" />
                       <span>
@@ -741,7 +652,7 @@ export function ProvidersPage() {
                     >
                       <Switch
                         checked={pluginEnabled}
-                        disabled={cursorBusy || togglingPluginId === plugin.id}
+                        disabled={togglingPluginId === plugin.id}
                         label={t("启用供应商 {name}", { name: plugin.name })}
                         onChange={(enabled) => void togglePluginEnabled(plugin, enabled)}
                       />
@@ -799,7 +710,7 @@ export function ProvidersPage() {
                 <span>{selectedProvider.enabled ? t("已启用") : t("已停用")}</span>
                 <Switch
                   checked={selectedProvider.enabled}
-                  disabled={cursorBusy || togglingProviderId === selectedProvider.id}
+                  disabled={togglingProviderId === selectedProvider.id}
                   label={t("启用供应商 {name}", { name: selectedProvider.name })}
                   onChange={(enabled) => void toggleProviderEnabled(selectedProvider, enabled)}
                 />
@@ -829,7 +740,7 @@ export function ProvidersPage() {
                 <span>{(selectedPlugin.enabled ?? true) ? t("已启用") : t("已停用")}</span>
                 <Switch
                   checked={selectedPlugin.enabled ?? true}
-                  disabled={cursorBusy || togglingPluginId === selectedPlugin.id}
+                  disabled={togglingPluginId === selectedPlugin.id}
                   label={t("启用供应商 {name}", { name: selectedPlugin.name })}
                   onChange={(enabled) => void togglePluginEnabled(selectedPlugin, enabled)}
                 />
@@ -895,7 +806,7 @@ export function ProvidersPage() {
           />
           <ProviderModelsPanel
             provider={selectedProvider}
-            busy={cursorBusy || syncingModels}
+            busy={syncingModels}
             discovering={discoverProviderRequest.isPending}
             testingIds={testingIds}
             testResults={testResults}
@@ -924,114 +835,33 @@ export function ProvidersPage() {
   const hasAnyCatalog = providers.length > 0 || plugins.length > 0;
   const pageBody = isListView
     ? (hasAnyCatalog ? listView : (
-      <CursorModelProvider>
-        <CursorModelGate busy={cursorBusy} onAdd={openNewProvider}>
-          {listView}
-        </CursorModelGate>
-      </CursorModelProvider>
+      <div className={styles.gate}>
+        <strong>{t("尚未配置任何供应商")}</strong>
+        <span>{t("添加供应商并勾选需要启用的模型后，可统一分发给 {client}、Codex 与 Claude Code 使用。", { client: cursorDisplayName })}</span>
+        <div className={styles.gateActions}>
+          <Button size="small" variant="primary" onClick={openNewProvider}>
+            {t("添加供应商")}
+          </Button>
+          <Button size="small" onClick={() => navigate("/plugins")}>
+            {t("扩展市场")}
+          </Button>
+        </div>
+      </div>
     ))
     : detailView;
 
   const content = (
-    <CursorCaProvider>
-      <CursorCaGate
-        busy={cursorBusy || installingUserTrust}
-        waitingForRefresh={waitingForCaRefresh}
-        onInitialize={() => void initializeCa()}
-        onRefresh={() => void refreshCa()}
-        onInstallUserTrust={() => void installUserTrust()}
-      >
-        <div className={styles.page}>
-          {pageBody}
-        </div>
-      </CursorCaGate>
-    </CursorCaProvider>
+    <div className={styles.page}>
+      {pageBody}
+    </div>
   );
 
   return (
     <>
-      {isListView && (
-        <>
-          <PageActions position="left">
-            <div className={styles.takeoverActions}>
-              <span className={styles.takeoverStatus}>{takeoverStatus}</span>
-              <TooltipTrigger label={takeoverLabel}>
-                <Switch
-                  checked={cursorTakenOver}
-                  disabled={cursorBusy || takeoverTransition || (!cursorTakenOver && !caReady)}
-                  label={takeoverLabel}
-                  onChange={(enabled) => {
-                    if (enabled) void toggleTakeover(true);
-                    else setConfirmDisableTakeover(true);
-                  }}
-                />
-              </TooltipTrigger>
-            </div>
-          </PageActions>
-          <PageActions>
-            <TooltipTrigger label={caReady ? t("添加供应商") : t("请先初始化 CA")}>
-              <button
-                className={controls.iconButton}
-                aria-label={t("添加供应商")}
-                disabled={!caReady || cursorBusy}
-                onClick={openNewProvider}
-              >
-                <Icon icon={addIcon} size="1.1em" />
-              </button>
-            </TooltipTrigger>
-          </PageActions>
-        </>
-      )}
       <PageContent
-        title={isListView ? "Cursor" : undefined}
-        sections={[{ key: "providers-page", estimatedHeight: caReady ? 680 : 250, content }]}
+        title={isListView ? t("供应商与模型") : undefined}
+        sections={[{ key: "providers-page", estimatedHeight: 680, content }]}
       />
-      <ConfirmDialog
-        open={confirmDisableTakeover}
-        title={t("关闭接管Cursor？")}
-        cancelLabel={t("取消")}
-        confirmLabel={t("关闭接管")}
-        onCancel={() => setConfirmDisableTakeover(false)}
-        onConfirm={() => {
-          setConfirmDisableTakeover(false);
-          void toggleTakeover(false);
-        }}
-      >
-        <p>{t("关闭后会恢复接管前的 Cursor 代理配置。登录官方账号通常无需关闭接管，BYOK 与官方模型可同时使用。确定关闭接管并恢复原有代理设置吗？")}</p>
-      </ConfirmDialog>
-      <ConfirmDialog
-        open={restartPrompt !== null}
-        busy={restartCursorRequest.isPending}
-        title={restartPrompt === "enabled" ? t("接管已开启，是否重启 Cursor？") : t("接管已关闭，是否重启 Cursor？")}
-        cancelLabel={t("稍后手动重启")}
-        confirmLabel={restartCursorRequest.isPending ? t("正在重启…") : t("立即重启")}
-        onCancel={() => {
-          if (!restartCursorRequest.isPending) setRestartPrompt(null);
-        }}
-        onConfirm={() => void confirmRestartCursor()}
-      >
-        <p>{t("代理配置已更新，立即重启 Cursor 可使新配置马上生效；你也可以稍后手动重启。")}</p>
-      </ConfirmDialog>
-      <ConfirmDialog
-        open={caCommand !== null}
-        busy={initializeCaRequest.isPending}
-        title={t("手动安装本地 CA")}
-        cancelLabel={t("关闭")}
-        confirmLabel={initializeCaRequest.isPending ? t("等待系统授权…") : t("重试系统授权")}
-        onCancel={finishCaCommand}
-        onConfirm={() => void initializeCa()}
-      >
-        <div className={styles.editor}>
-          <strong>{t("系统授权未完成，可重试或改用终端手动安装")}</strong>
-          <span>{t("你可以点击“重试系统授权”再次唤起系统弹窗，或复制下方命令到终端执行；安装完成后本窗口会自动检测并生效。")}</span>
-          <pre className={styles.command}>{caCommand}</pre>
-          <div>
-            <Button size="small" onClick={() => void copyCaCommand()}>
-              {caCopied ? t("已复制命令") : t("复制安装命令")}
-            </Button>
-          </div>
-        </div>
-      </ConfirmDialog>
       <ConfirmDialog
         open={deletingProvider !== null}
         title={t("删除供应商")}

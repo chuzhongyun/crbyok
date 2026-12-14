@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import type { IconifyIcon } from "@iconify/react/offline";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import cursorIconUrl from "../design/assets/icons/cursor.svg";
-import { useCursorHarness } from "../api/harness";
+import { useClaudeCodeHarness, useCodexHarness, useCursorHarness } from "../api/harness";
 import { useRefreshAll } from "../api/overview";
 import {
   usePluginRegistryCatalog,
@@ -17,10 +17,19 @@ import { ConfirmDialog } from "../ui/ConfirmDialog";
 import controls from "../ui/Controls.module.scss";
 import { Icon } from "../ui/Icon";
 import { TooltipTrigger } from "../ui/TooltipTrigger";
-import { navCallsIcon, navDashboardIcon, navPluginsIcon, navRuntimeIcon, navSettingsIcon, navStorageIcon, refreshIcon } from "../ui/icons";
+import {
+  claudeIcon,
+  navCallsIcon,
+  navDashboardIcon,
+  navPluginsIcon,
+  navProvidersIcon,
+  navSettingsIcon,
+  openAiIcon,
+  refreshIcon,
+} from "../ui/icons";
 import { useMessage } from "../ui/message";
 import { useI18n } from "../i18n/store";
-import { useUpdateMode } from "../app/preferences";
+import { useCursorDisplayName, useUpdateMode } from "../app/preferences";
 import { useUpdateStore } from "../app/updateStore";
 import styles from "./AppLayout.module.scss";
 import { PageActionsTarget } from "./PageActions";
@@ -33,7 +42,7 @@ type NavItem = {
 
 type NavGroup = {
   id: string;
-  label: string;
+  label?: string;
   items: NavItem[];
 };
 
@@ -45,10 +54,13 @@ export function AppLayout() {
   const [publicTabOutageAlerted, setPublicTabOutageAlerted] = useState(false);
   const publicTabOutageAlertedRef = useRef(false);
   const { data: cursorHarness } = useCursorHarness({ watchPublicTabOutage: !publicTabOutageAlerted });
+  const { data: claudeCodeHarness } = useClaudeCodeHarness();
+  const { data: codexHarness } = useCodexHarness();
   const refreshAll = useRefreshAll();
   const [refreshing, setRefreshing] = useState(false);
   const { availableVersion } = useUpdateStore();
   const updateMode = useUpdateMode();
+  const cursorDisplayName = useCursorDisplayName();
   const { data: pluginRuntime } = usePluginRuntime({ enabled: updateMode !== "off" });
   const { data: pluginRegistrySettings } = usePluginRegistrySettings({
     enabled: updateMode !== "off",
@@ -75,11 +87,13 @@ export function AppLayout() {
       publicTabOutageAlertedRef.current = true;
       setPublicTabOutageAlerted(true);
       message(
-        t("内置公益 TAB 节点当前均超时或不可用，可在「系统设置 → TAB 设置」中切换直连或自定义服务。"),
+        t("内置公益 TAB 节点当前均超时或不可用，可在「{client} → 功能配置」中切换直连或自定义服务。", {
+          client: cursorDisplayName,
+        }),
         { duration: 8000 },
       );
     }
-  }, [cursorHarness?.public_tab_outage_count, message]);
+  }, [cursorDisplayName, cursorHarness?.public_tab_outage_count, message]);
 
   const location = useLocation();
   const [leftActionTarget, setLeftActionTarget] = useState<HTMLDivElement | null>(null);
@@ -96,27 +110,26 @@ export function AppLayout() {
   const navGroups: NavGroup[] = [
     {
       id: "overview",
-      label: t("概览"),
       items: [
         { path: "/", label: t("数据概览"), icon: navDashboardIcon },
         { path: "/calls", label: t("调用详细"), icon: navCallsIcon },
       ],
     },
     {
-      id: "models",
-      label: t("模型与插件"),
+      id: "harnesses",
+      label: t("客户端"),
       items: [
-        { path: "/harness/cursor", label: "Cursor", icon: cursorIconUrl },
-        { path: "/plugins", label: t("扩展管理"), icon: navPluginsIcon },
+        { path: "/harness/cursor", label: cursorDisplayName, icon: cursorIconUrl },
+        { path: "/harness/codex", label: "Codex", icon: openAiIcon },
+        { path: "/harness/claude-code", label: "Claude Code", icon: claudeIcon },
       ],
     },
     {
-      id: "system",
-      label: t("系统"),
+      id: "resources",
+      label: t("资源"),
       items: [
-        { path: "/runtime", label: t("运行与诊断"), icon: navRuntimeIcon },
-        { path: "/storage", label: t("存储管理"), icon: navStorageIcon },
-        { path: "/settings", label: t("系统设置"), icon: navSettingsIcon },
+        { path: "/providers", label: t("供应商与模型"), icon: navProvidersIcon },
+        { path: "/plugins", label: t("扩展管理"), icon: navPluginsIcon },
       ],
     },
   ];
@@ -132,22 +145,33 @@ export function AppLayout() {
       <nav className={styles.nav} aria-label={t("主菜单")}>
         <div className={`${styles.navList} scroll-shadow-bottom`}>
           {navGroups.map((group) => (
-            <section key={group.id} aria-label={group.label}>
-              <div className={styles.navGroup}>{group.label}</div>
+            <section key={group.id} aria-label={group.label ?? t("概览")}>
+              {group.label && <div className={styles.navGroup}>{group.label}</div>}
               {group.items.map((item) => (
                 <NavLink key={item.path} to={item.path} end={item.path === "/"}>
                   {typeof item.icon === "string"
                     ? <Icon src={item.icon} size="1.15em" />
                     : <Icon icon={item.icon} size="1.15em" />}
                   <span>{item.label}</span>
-                  {item.path === "/harness/cursor" && cursorHarness && <span
+                  {item.path === "/harness/cursor" && cursorHarness?.settings_applied && <span
                     className={styles.menuStatusTag}
-                    data-taken={cursorHarness.settings_applied || undefined}
+                    data-taken
                   >
-                    {cursorHarness.settings_applied ? t("已接管") : t("未接管")}
+                    {t("已接管")}
+                  </span>}
+                  {item.path === "/harness/claude-code" && claudeCodeHarness?.enabled && claudeCodeHarness.config_state === "applied" && <span
+                    className={styles.menuStatusTag}
+                    data-taken
+                  >
+                    {t("已接管")}
+                  </span>}
+                  {item.path === "/harness/codex" && codexHarness?.enabled && codexHarness.config_state === "applied" && <span
+                    className={styles.menuStatusTag}
+                    data-taken
+                  >
+                    {t("已接管")}
                   </span>}
                   {item.path === "/plugins" && hasPluginUpdates && <span className={styles.menuIndicatorDot} aria-hidden="true" />}
-                  {item.path === "/settings" && updateMode !== "off" && availableVersion && <span className={styles.menuIndicatorDot} aria-hidden="true" />}
                 </NavLink>
               ))}
             </section>
@@ -163,6 +187,15 @@ export function AppLayout() {
           onOpen={notices.openCard}
           onDismiss={notices.openDismiss}
         />
+        <div className={styles.navFooter}>
+          <NavLink to="/settings">
+            <Icon icon={navSettingsIcon} size="1.15em" />
+            <span>{t("系统设置")}</span>
+            {updateMode === "auto" && availableVersion && (
+              <span className={styles.menuIndicatorDot} data-update-indicator aria-hidden="true" />
+            )}
+          </NavLink>
+        </div>
       </nav>
     </Card>
     {notices.activeCard && (

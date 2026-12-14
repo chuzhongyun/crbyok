@@ -10,6 +10,7 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     cursor::conversation::{finish_cancelled, finish_failed, finish_success},
     cursor::{protocol::proto::agent::v1 as pb, transport::TransportHandle},
+    storage::Store,
 };
 
 use super::generation::RunGeneration;
@@ -41,8 +42,9 @@ impl Drop for TransportActorGuard {
     }
 }
 
-pub(super) fn finish_pending(
+pub(super) async fn finish_pending(
     handle: &TransportHandle,
+    store: &Store,
     current: &Option<RunGeneration>,
     pending: Option<(u64, TransportFinish)>,
 ) {
@@ -53,15 +55,16 @@ pub(super) fn finish_pending(
         .as_ref()
         .is_some_and(|current| current.id == generation)
     {
-        finish_transport(handle, finish);
+        finish_transport(handle, store, finish).await;
     }
 }
 
-fn finish_transport(handle: &TransportHandle, finish: TransportFinish) {
+async fn finish_transport(handle: &TransportHandle, store: &Store, finish: TransportFinish) {
     match finish {
         TransportFinish::Success => finish_success(handle),
         TransportFinish::Failed(error) => {
-            let _ = finish_failed(handle, &error);
+            let settings = store.cursor_error_settings().await.unwrap_or_default();
+            let _ = finish_failed(handle, &error, settings);
         }
         TransportFinish::Cancelled => {
             let _ = finish_cancelled(handle);

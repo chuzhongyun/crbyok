@@ -348,21 +348,50 @@ fn record_background_completions(
         {
             continue;
         }
-        let Some(tool_call_id) = completion
+        let completion_agent_id = completion
+            .subagent_id
+            .as_deref()
+            .filter(|id| !id.is_empty())
+            .or((!completion.task_id.is_empty()).then_some(completion.task_id.as_str()));
+        let state = if let Some(tool_call_id) = completion
             .tool_call_id
             .as_deref()
             .filter(|id| !id.is_empty())
-        else {
-            continue;
-        };
-        let Some(state) = states.get_mut(tool_call_id) else {
-            continue;
-        };
-        if terminal_subagent_status(state.status)
-            || state.subagent_id.as_deref() != completion.subagent_id.as_deref()
         {
-            continue;
-        }
+            let Some(state) = states.get_mut(tool_call_id) else {
+                continue;
+            };
+            if terminal_subagent_status(state.status)
+                || state.subagent_id.as_deref() != completion_agent_id
+            {
+                continue;
+            }
+            state
+        } else {
+            let Some(agent_id) = completion_agent_id else {
+                continue;
+            };
+            let mut matched_key = None;
+            let mut multiple = false;
+            for (key, candidate) in states.iter() {
+                if !terminal_subagent_status(candidate.status)
+                    && candidate.subagent_id.as_deref() == Some(agent_id)
+                {
+                    if matched_key.is_some() {
+                        multiple = true;
+                        break;
+                    }
+                    matched_key = Some(key.clone());
+                }
+            }
+            if multiple {
+                continue;
+            }
+            let Some(key) = matched_key else {
+                continue;
+            };
+            states.get_mut(&key).expect("matched key exists")
+        };
         let status = match pb::BackgroundTaskStatus::try_from(completion.status) {
             Ok(pb::BackgroundTaskStatus::Success) => pb::SubagentRunStatus::Success,
             Ok(pb::BackgroundTaskStatus::Error) => pb::SubagentRunStatus::Error,
@@ -519,6 +548,57 @@ mod background_completion_tests {
         record_background_completions(&mut states, &action, 1234);
         assert_eq!(
             states["tool-call-1"].status,
+            pb::SubagentRunStatus::Backgrounded as i32
+        );
+    }
+
+    #[test]
+    fn missing_subagent_id_falls_back_to_task_id_and_optional_tool_call_id() {
+        for (subagent_id, tool_call_id) in [
+            (None, Some("tool-call-1")),
+            (Some(""), Some("tool-call-1")),
+            (None, None),
+        ] {
+            let mut states =
+                std::collections::HashMap::from([("tool-call-1".to_string(), background_state())]);
+            let mut action = completion(
+                pb::BackgroundTaskStatus::Success,
+                pb::BackgroundTaskCompletionReason::TaskFinished,
+            );
+            action.completions[0].task_id = "agent-1".into();
+            action.completions[0].subagent_id = subagent_id.map(str::to_owned);
+            action.completions[0].tool_call_id = tool_call_id.map(str::to_owned);
+            record_background_completions(&mut states, &action, 1234);
+            assert_eq!(
+                states["tool-call-1"].status,
+                pb::SubagentRunStatus::Success as i32
+            );
+            assert_eq!(states["tool-call-1"].completed_timestamp_ms, Some(1234));
+        }
+    }
+
+    #[test]
+    fn missing_tool_call_id_skips_ambiguous_subagent_matches() {
+        let mut second = background_state();
+        second.parent_tool_call_id = "tool-call-2".into();
+        let mut states = std::collections::HashMap::from([
+            ("tool-call-1".to_string(), background_state()),
+            ("tool-call-2".to_string(), second),
+        ]);
+        let mut action = completion(
+            pb::BackgroundTaskStatus::Success,
+            pb::BackgroundTaskCompletionReason::TaskFinished,
+        );
+        action.completions[0].task_id = "agent-1".into();
+        action.completions[0].subagent_id = None;
+        action.completions[0].tool_call_id = None;
+        record_background_completions(&mut states, &action, 1234);
+        assert_eq!(
+            states["tool-call-1"].status,
+            pb::SubagentRunStatus::Backgrounded as i32
+        );
+        assert_eq!(
+            states["tool-call-2"].status,
             pb::SubagentRunStatus::Backgrounded as i32
         );
     }

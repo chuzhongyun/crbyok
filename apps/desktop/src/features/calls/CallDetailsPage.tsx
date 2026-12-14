@@ -6,7 +6,7 @@ import { usePlugins } from "../../api/plugins";
 import { Button } from "../../ui/Button";
 import { SourceBadge } from "../../ui/SourceBadge";
 import { CallDetails } from "./CallDetails";
-import { resolveCallSource } from "./callSource";
+import { resolveCallClient, resolveCallSource } from "./callSource";
 import { TitledCard } from "../../ui/TitledCard";
 import styles from "./CallDetailsPage.module.scss";
 import { ScrollableContent } from "../../ui/ScrollableContent";
@@ -23,6 +23,10 @@ export function CallDetailsPage() {
   const error = summary.error ?? request.error ?? response.error ?? trace.error;
   const chunks = response.data?.pages.flatMap((page) => page.chunks) ?? [];
   const totalChunks = response.data?.pages.at(-1)?.total_chunks ?? chunks.length;
+  const clientInfo = useMemo(
+    () => (summary.data ? resolveCallClient(summary.data) : null),
+    [summary.data],
+  );
   const sourceLabel = useMemo(
     () => (summary.data ? resolveCallSource(summary.data, catalog?.items ?? [], plugins) : null),
     [catalog?.items, plugins, summary.data],
@@ -51,6 +55,9 @@ export function CallDetailsPage() {
         <header className={styles.pageHeader}>
           <Button size="small" onClick={() => navigate("/calls")}>{t("返回列表")}</Button>
           <h1>{summary.data?.display_name ?? t("调用详情")}</h1>
+          {clientInfo && (
+            <SourceBadge label={clientInfo.label} title={t("客户端")} />
+          )}
           {sourceLabel && (
             <SourceBadge label={sourceLabel} title={t("来源")} />
           )}

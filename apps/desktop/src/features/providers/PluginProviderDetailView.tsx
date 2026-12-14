@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { controlApi } from "../../api/client";
 import type {
+  HarnessClient,
   PluginDescriptor,
   PluginModelDescriptor,
   PluginProviderDescriptor,
@@ -18,11 +19,12 @@ import { Card } from "../../ui/Card";
 import { FormField, TextInput } from "../../ui/FormControls";
 import { Select } from "../../ui/Select";
 import { useMessage } from "../../ui/message";
-import type { CursorModelTestState } from "../models/CursorModelTestResult";
+import { ClientTargetPicker, normalizeHarnessClients } from "./ClientTargetPicker";
+import type { ModelTestState } from "./ModelTestResult";
 import { AccountPoolSection } from "./accounts/AccountPoolSection";
 import { ResourceActionModal } from "./accounts/ResourceActionModal";
 import { ModelChipSelector } from "./models/ModelChipSelector";
-import styles from "../models/CursorSettings.module.scss";
+import styles from "./ProvidersPage.module.scss";
 
 const LOGIN_BROWSER_NONE = "none";
 const LOGIN_BROWSER_CUSTOM = "__custom__";
@@ -37,7 +39,7 @@ export function PluginProviderDetailView({
 }: {
   fallbackPlugin: PluginDescriptor;
   testingIds: Set<string>;
-  testResults: Map<string, CursorModelTestState>;
+  testResults: Map<string, ModelTestState>;
   onTestModel: (model: { id: string; display_name: string }) => Promise<unknown>;
   onTestModelsBatch: (models: Array<{ id: string; display_name: string }>) => Promise<void>;
   onCancelModelsBatch: (modelIds: string[]) => Promise<void>;
@@ -104,6 +106,17 @@ export function PluginProviderDetailView({
       async () => {
         await controlApi.pluginsUpdateSettings(plugin.id, { customName: trimmed });
         message(trimmed ? t("插件供应商名称已更新") : t("已恢复默认供应商名称"));
+      },
+      { includeCatalog: true },
+    );
+  };
+
+  const saveEnabledClients = (enabledClients: HarnessClient[]) => {
+    void run(
+      "plugin-clients",
+      async () => {
+        await controlApi.pluginsUpdateSettings(plugin.id, { enabledClients });
+        message(t("插件分发客户端已更新"));
       },
       { includeCatalog: true },
     );
@@ -243,7 +256,7 @@ export function PluginProviderDetailView({
         <div className={styles.panelBody}>
           <FormField
             label={t("供应商名称")}
-            hint={t("留空则使用插件默认名称「{name}」，用于列表展示、Cursor 分组与调用来源显示。", {
+            hint={t("留空则使用插件默认名称「{name}」，用于列表展示、各客户端模型分组与调用来源显示。", {
               name: defaultPluginName,
             })}
           >
@@ -279,6 +292,17 @@ export function PluginProviderDetailView({
                 </Button>
               )}
             </div>
+          </FormField>
+
+          <FormField
+            label={t("开放给客户端")}
+            hint={t("控制该插件已启用模型向哪些客户端分发；变更后会自动同步已接管客户端的模型列表。")}
+          >
+            <ClientTargetPicker
+              value={normalizeHarnessClients(plugin.enabledClients)}
+              disabled={busyKey !== null}
+              onChange={saveEnabledClients}
+            />
           </FormField>
 
           <FormField

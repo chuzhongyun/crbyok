@@ -526,6 +526,58 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn config_migration_0008_adds_enabled_to_provider_models_and_preserves_rows() {
+        let pool = memory_pool().await;
+        sqlx::query("PRAGMA foreign_keys = ON;")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let before_enabled = Migrator {
+            migrations: std::borrow::Cow::Owned(
+                CONFIG_MIGRATIONS.iter().take(7).cloned().collect(),
+            ),
+            ignore_missing: true,
+            ..Migrator::DEFAULT
+        };
+        before_enabled.run(&pool).await.unwrap();
+        sqlx::query(
+            r#"INSERT INTO providers(
+                id, sort_order, name, model_type, base_url, secret_ref, has_secret,
+                created_at_ms, updated_at_ms, enabled, icon
+            ) VALUES (
+                'p-1', 0, 'OpenAI', 'openai', 'https://api.openai.com', 's-1', 1,
+                1000, 2000, 1, 'brand:openai'
+            )"#,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            r#"INSERT INTO provider_models(
+                id, provider_id, sort_order, model_id, display_name, created_at_ms, updated_at_ms
+            ) VALUES ('pm-1', 'p-1', 0, 'gpt-5', 'GPT-5', 1000, 2000)"#,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        run(DatabaseKind::Config, &pool, None).await.unwrap();
+
+        let (enabled, display_name): (i64, String) =
+            sqlx::query_as("SELECT enabled, display_name FROM provider_models WHERE id = 'pm-1'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(enabled, 1);
+        assert_eq!(display_name, "GPT-5");
+
+        sqlx::query("UPDATE provider_models SET enabled = 2 WHERE id = 'pm-1'")
+            .execute(&pool)
+            .await
+            .expect_err("CHECK(enabled IN (0, 1)) must reject out-of-range values");
+    }
+
+    #[tokio::test]
     async fn a_table_from_the_other_schema_is_rejected() {
         let runtime = memory_pool().await;
         run(DatabaseKind::Runtime, &runtime, None).await.unwrap();

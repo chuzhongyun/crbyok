@@ -5,6 +5,8 @@ import { controlApi } from "./client";
 import type {
   CommitSettings,
   CommitSettingsView,
+  CursorErrorSettings,
+  CursorErrorSettingsInput,
   DefaultHeadersPresetsResponse,
   DefaultHeadersSettings,
   DesktopSettings,
@@ -270,6 +272,25 @@ export function useSetSilentStart() {
     mutationFn: (silent_start: boolean) => controlApi.settingsDesktopUpdate({ silent_start }),
     onSuccess: (data) => {
       client.setQueryData(apiKeys.settings(scope, "desktop"), data);
+    },
+  });
+}
+
+export function useCursorErrorSettings() {
+  const scope = useApiScope();
+  return useQuery<CursorErrorSettings>({
+    queryKey: apiKeys.settings(scope, "cursor-errors"),
+    queryFn: () => controlApi.settingsCursorErrorsGet(),
+  });
+}
+
+export function useUpdateCursorErrorSettings() {
+  const scope = useApiScope();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CursorErrorSettingsInput) => controlApi.settingsCursorErrorsUpdate(input),
+    onSuccess: (data) => {
+      client.setQueryData(apiKeys.settings(scope, "cursor-errors"), data);
     },
   });
 }

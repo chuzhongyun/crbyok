@@ -2,8 +2,8 @@
 use schemars::schema::RootSchema;
 
 use crate::{
-    calls, harness, meta, models, overview, plugins, promotions, providers, settings, storage,
-    topics::ChangeTopic,
+    about, calls, harness, meta, models, overview, plugins, promotions, providers, settings,
+    storage, topics::ChangeTopic,
 };
 
 /// One generated DTO.
@@ -221,6 +221,42 @@ pub fn schemas() -> Vec<Dto> {
             name: "LinuxCaTrustStatus",
             schema: dto::<harness::LinuxCaTrustStatus>,
         },
+        Dto {
+            name: "ClientRuntimeKind",
+            schema: dto::<harness::ClientRuntimeKind>,
+        },
+        Dto {
+            name: "ClientRuntimePresence",
+            schema: dto::<harness::ClientRuntimePresence>,
+        },
+        Dto {
+            name: "HarnessConfigState",
+            schema: dto::<harness::HarnessConfigState>,
+        },
+        Dto {
+            name: "SetHarnessEnabledRequest",
+            schema: dto::<harness::SetHarnessEnabledRequest>,
+        },
+        Dto {
+            name: "CodexHarnessConfig",
+            schema: dto::<harness::CodexHarnessConfig>,
+        },
+        Dto {
+            name: "CodexHarnessStatus",
+            schema: dto::<harness::CodexHarnessStatus>,
+        },
+        Dto {
+            name: "ClaudeCodeHarnessConfig",
+            schema: dto::<harness::ClaudeCodeHarnessConfig>,
+        },
+        Dto {
+            name: "ClaudeCodeHarnessStatus",
+            schema: dto::<harness::ClaudeCodeHarnessStatus>,
+        },
+        Dto {
+            name: "HarnessConnectivityResult",
+            schema: dto::<harness::HarnessConnectivityResult>,
+        },
         // Plugins
         Dto {
             name: "PluginRuntimeState",
@@ -257,6 +293,10 @@ pub fn schemas() -> Vec<Dto> {
         Dto {
             name: "PluginInstallProgress",
             schema: dto::<plugins::PluginInstallProgress>,
+        },
+        Dto {
+            name: "PluginInstallStatusList",
+            schema: dto::<plugins::PluginInstallStatusList>,
         },
         Dto {
             name: "PluginFormFieldOption",
@@ -422,6 +462,18 @@ pub fn schemas() -> Vec<Dto> {
         Dto {
             name: "DesktopSettingsInput",
             schema: dto::<settings::DesktopSettingsInput>,
+        },
+        Dto {
+            name: "InterfaceLocale",
+            schema: dto::<settings::InterfaceLocale>,
+        },
+        Dto {
+            name: "CursorErrorSettings",
+            schema: dto::<settings::CursorErrorSettings>,
+        },
+        Dto {
+            name: "CursorErrorSettingsInput",
+            schema: dto::<settings::CursorErrorSettingsInput>,
         },
         Dto {
             name: "CommitPromptLocale",
@@ -648,6 +700,11 @@ pub fn schemas() -> Vec<Dto> {
         Dto {
             name: "AdDismissalInput",
             schema: dto::<promotions::AdDismissalInput>,
+        },
+        // About
+        Dto {
+            name: "AboutConfigResponse",
+            schema: dto::<about::AboutConfigResponse>,
         },
     ]
 }
@@ -1162,6 +1219,110 @@ pub fn operations() -> &'static [Operation] {
             nullable_response: false,
             if_match: false,
         },
+        Operation {
+            name: "harnessCodexStatus",
+            method: Method::Get,
+            path: "/harness/codex/status",
+            summary: "Read Codex CLI / Desktop takeover status and detected runtimes.",
+            topic: ChangeTopic::Harness,
+            path_params: &[],
+            query: None,
+            body: None,
+            response: Some("CodexHarnessStatus"),
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+            name: "harnessCodexUpdateConfig",
+            method: Method::Put,
+            path: "/harness/codex/config",
+            summary: "Update Codex harness model and reasoning effort bindings.",
+            topic: ChangeTopic::Harness,
+            path_params: &[],
+            query: None,
+            body: Some("CodexHarnessConfig"),
+            response: Some("CodexHarnessStatus"),
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+            name: "harnessCodexSetEnabled",
+            method: Method::Put,
+            path: "/harness/codex/enabled",
+            summary: "Enable or disable reversible Codex config takeover.",
+            topic: ChangeTopic::Harness,
+            path_params: &[],
+            query: None,
+            body: Some("SetHarnessEnabledRequest"),
+            response: Some("CodexHarnessStatus"),
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+            name: "harnessCodexTest",
+            method: Method::Post,
+            path: "/harness/codex/test",
+            summary: "Run a live connectivity check against the local Codex harness gateway.",
+            topic: ChangeTopic::Harness,
+            path_params: &[],
+            query: None,
+            body: None,
+            response: Some("HarnessConnectivityResult"),
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+            name: "harnessClaudeCodeStatus",
+            method: Method::Get,
+            path: "/harness/claude-code/status",
+            summary: "Read Claude Code CLI / IDE extension takeover status and detected runtimes.",
+            topic: ChangeTopic::Harness,
+            path_params: &[],
+            query: None,
+            body: None,
+            response: Some("ClaudeCodeHarnessStatus"),
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+            name: "harnessClaudeCodeUpdateConfig",
+            method: Method::Put,
+            path: "/harness/claude-code/config",
+            summary: "Update Claude Code harness model slot bindings and onboarding settings.",
+            topic: ChangeTopic::Harness,
+            path_params: &[],
+            query: None,
+            body: Some("ClaudeCodeHarnessConfig"),
+            response: Some("ClaudeCodeHarnessStatus"),
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+            name: "harnessClaudeCodeSetEnabled",
+            method: Method::Put,
+            path: "/harness/claude-code/enabled",
+            summary: "Enable or disable reversible Claude Code settings takeover.",
+            topic: ChangeTopic::Harness,
+            path_params: &[],
+            query: None,
+            body: Some("SetHarnessEnabledRequest"),
+            response: Some("ClaudeCodeHarnessStatus"),
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+            name: "harnessClaudeCodeTest",
+            method: Method::Post,
+            path: "/harness/claude-code/test",
+            summary: "Run a live connectivity check against the local Claude Code harness gateway.",
+            topic: ChangeTopic::Harness,
+            path_params: &[],
+            query: None,
+            body: None,
+            response: Some("HarnessConnectivityResult"),
+            nullable_response: false,
+            if_match: false,
+        },
         // Plugins
         Operation {
             name: "pluginsList",
@@ -1245,13 +1406,13 @@ pub fn operations() -> &'static [Operation] {
             name: "pluginsRegistryInstallStatus",
             method: Method::Get,
             path: "/plugins/registry/install/status",
-            summary: "Read live progress for an active or recently finished plugin installation.",
+            summary: "Read live progress for active and recently finished plugin installations.",
             topic: ChangeTopic::Plugins,
             path_params: &[],
             query: None,
             body: None,
-            response: Some("PluginInstallProgress"),
-            nullable_response: true,
+            response: Some("PluginInstallStatusList"),
+            nullable_response: false,
             if_match: false,
         },
         Operation {
@@ -1790,6 +1951,32 @@ pub fn operations() -> &'static [Operation] {
             if_match: false,
         },
         Operation {
+            name: "settingsCursorErrorsGet",
+            method: Method::Get,
+            path: "/settings/cursor-errors",
+            summary: "Read Cursor error localization settings and persisted interface locale.",
+            topic: ChangeTopic::Settings,
+            path_params: &[],
+            query: None,
+            body: None,
+            response: Some("CursorErrorSettings"),
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+            name: "settingsCursorErrorsUpdate",
+            method: Method::Put,
+            path: "/settings/cursor-errors",
+            summary: "Update Cursor error localization toggle or persisted interface locale.",
+            topic: ChangeTopic::Settings,
+            path_params: &[],
+            query: None,
+            body: Some("CursorErrorSettingsInput"),
+            response: Some("CursorErrorSettings"),
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
             name: "settingsCommitGet",
             method: Method::Get,
             path: "/settings/commit",
@@ -2128,6 +2315,20 @@ pub fn operations() -> &'static [Operation] {
             body: Some("AdDismissalInput"),
             response: None,
             nullable_response: false,
+            if_match: false,
+        },
+        // About
+        Operation {
+            name: "aboutGet",
+            method: Method::Get,
+            path: "/about",
+            summary: "Read remote or cached About page configuration.",
+            topic: ChangeTopic::Meta,
+            path_params: &[],
+            query: None,
+            body: None,
+            response: Some("AboutConfigResponse"),
+            nullable_response: true,
             if_match: false,
         },
     ]

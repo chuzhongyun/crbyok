@@ -4,6 +4,10 @@ import {
   CONTROL_PROTOCOL_VERSION,
   CONTROL_SCHEMA_HASH,
   type CallSummary,
+  type ClaudeCodeHarnessConfig,
+  type ClaudeCodeHarnessStatus,
+  type CodexHarnessConfig,
+  type CodexHarnessStatus,
   type CursorHarnessStatus,
   type CursorSelfTestInput,
   type CursorSelfTestReport,
@@ -88,6 +92,8 @@ let harnessStatus: CursorHarnessStatus = {
   platform: "macos",
   cursor_version: cursorCompatibility.max_version,
   compatibility: "in_range",
+  compatibility_min_version: cursorCompatibility.min_version,
+  compatibility_max_version: cursorCompatibility.max_version,
   ca: "ready",
   configured_models: models.length,
   enabled_models: models.length,
@@ -97,6 +103,48 @@ let harnessStatus: CursorHarnessStatus = {
   proxy_url: "http://127.0.0.1:54321",
   ca_install_command: null,
   public_tab_outage_count: 0,
+};
+
+let codexHarnessStatus: CodexHarnessStatus = {
+  enabled: false,
+  config_state: "not_taken_over",
+  config_path: "~/.codex/config.toml",
+  base_url: "http://127.0.0.1:52690/harness/codex/v1",
+  has_token: false,
+  resolved_model_public_id: "api.openai.com/gpt-5.2",
+  conflict_detail: null,
+  runtimes: [
+    { kind: "cli", label: "Codex CLI", installed: true, version: "codex-cli 0.28.0", path: "/opt/homebrew/bin/codex", note: null },
+    { kind: "desktop", label: "Codex App", installed: true, version: null, path: "/Applications/Codex.app", note: "desktop_shared_config" },
+    { kind: "extension", label: "Codex IDE Extension", installed: false, version: null, path: null, note: null },
+  ],
+  config: {
+    default_model_id: "mock-gpt",
+    reasoning_effort: "high",
+  },
+};
+
+let claudeCodeHarnessStatus: ClaudeCodeHarnessStatus = {
+  enabled: false,
+  config_state: "not_taken_over",
+  config_path: "~/.claude/settings.json",
+  onboarding_path: "~/.claude.json",
+  base_url: "http://127.0.0.1:52690/harness/claude-code",
+  has_token: false,
+  resolved_default_model_public_id: "api.anthropic.com/claude-sonnet-4-20250514",
+  conflict_detail: null,
+  runtimes: [
+    { kind: "cli", label: "Claude Code CLI", installed: true, version: "2.1.0 (Claude Code)", path: "/opt/homebrew/bin/claude", note: null },
+    { kind: "desktop", label: "Claude Desktop", installed: false, version: null, path: null, note: "claude_desktop_isolation_hint" },
+    { kind: "extension", label: "Claude Code IDE Extension", installed: true, version: "2.1.0", path: "~/.vscode/extensions/anthropic.claude-code-2.1.0", note: null },
+  ],
+  config: {
+    default_model_id: "mock-claude-sonnet",
+    opus_model_id: "mock-claude-opus",
+    sonnet_model_id: "mock-claude-sonnet",
+    haiku_model_id: null,
+    skip_onboarding: true,
+  },
 };
 
 let runMode: RunModeSettings = { run_mode: "standard", active_run_mode: "standard", restart_required: false };
@@ -136,6 +184,10 @@ let demoRedactionLocalModel = {
   loaded: false,
   error: null as string | null,
 };
+let demoCursorErrorSettings = {
+  localize_enabled: true,
+  interface_locale: "en-US" as "zh-CN" | "en-US" | "pt-BR",
+};
 let storage: StatisticsStorage = { call_count: calls.length, trace_count: calls.length };
 let quota: QuotaStatus = {
   enabled: true,
@@ -173,6 +225,7 @@ export function installDemoApi() {
       });
     }
     if (path === "/promotions") return json({ announcements: [], promotions: [] });
+    if (path === "/about") return json(null);
     if (path === "/providers" && (method === "GET" || method === "POST")) {
       return json({
         revision: DEMO_REVISION,
@@ -299,6 +352,60 @@ export function installDemoApi() {
       });
     }
     if (path === "/harness/cursor/ca/user-trust") return json({ supported: false, argv_path: null, authority_configured: false, nss_available: false, nss_trusted: false, nss_note: null, system_trusted: false });
+    if (path === "/harness/codex/status") return json(codexHarnessStatus);
+    if (path === "/harness/codex/config" && body) {
+      codexHarnessStatus = {
+        ...codexHarnessStatus,
+        config: { ...codexHarnessStatus.config, ...(body as CodexHarnessConfig) },
+      };
+      return json(codexHarnessStatus);
+    }
+    if (path === "/harness/codex/enabled") {
+      const enabled = Boolean((body as { enabled?: unknown } | null)?.enabled);
+      codexHarnessStatus = {
+        ...codexHarnessStatus,
+        enabled,
+        has_token: enabled || codexHarnessStatus.has_token,
+        config_state: enabled ? "applied" : "not_taken_over",
+      };
+      return json(codexHarnessStatus);
+    }
+    if (path === "/harness/codex/test") {
+      return json({
+        passed: true,
+        model_id: codexHarnessStatus.resolved_model_public_id,
+        http_status: 200,
+        duration_ms: 215,
+        message: "Codex 本地网关连通正常",
+      });
+    }
+    if (path === "/harness/claude-code/status") return json(claudeCodeHarnessStatus);
+    if (path === "/harness/claude-code/config" && body) {
+      claudeCodeHarnessStatus = {
+        ...claudeCodeHarnessStatus,
+        config: { ...claudeCodeHarnessStatus.config, ...(body as ClaudeCodeHarnessConfig) },
+      };
+      return json(claudeCodeHarnessStatus);
+    }
+    if (path === "/harness/claude-code/enabled") {
+      const enabled = Boolean((body as { enabled?: unknown } | null)?.enabled);
+      claudeCodeHarnessStatus = {
+        ...claudeCodeHarnessStatus,
+        enabled,
+        has_token: enabled || claudeCodeHarnessStatus.has_token,
+        config_state: enabled ? "applied" : "not_taken_over",
+      };
+      return json(claudeCodeHarnessStatus);
+    }
+    if (path === "/harness/claude-code/test") {
+      return json({
+        passed: true,
+        model_id: claudeCodeHarnessStatus.resolved_default_model_public_id,
+        http_status: 200,
+        duration_ms: 240,
+        message: "Claude Code 本地网关连通正常",
+      });
+    }
     if (path === "/plugins") return json({ items: [] });
     if (path === "/plugins/browsers") return json({ items: [] });
     if (/^\/plugins\/[^/]+\/settings$/.test(path) && method === "PUT") return new Response(null, { status: 204 });
@@ -306,7 +413,7 @@ export function installDemoApi() {
     if (/^\/plugins\/[^/]+$/.test(path) && method === "GET") return json({ error: "not found" }, 404);
     if (path === "/plugins/registry") return json({ items: [], errors: [] });
     if (path === "/plugins/registry/install") return json({ pluginId: "demo", name: "Demo", version: "1.0.0", kind: "native", source: "custom" });
-    if (path === "/plugins/registry/install/status") return json(null);
+    if (path === "/plugins/registry/install/status") return json({ items: [] });
     if (/^\/plugins\/[^/]+\/resources\/[^/]+\/add\/[^/]+\/submit$/.test(path)) {
       return json({ added: 1, updated: 0, warnings: [], modelSyncError: null });
     }
@@ -457,6 +564,21 @@ export function installDemoApi() {
       if (method === "PUT") return json({ silent_start: Boolean((body as { silent_start?: boolean })?.silent_start), dock_icon_mode: "always" });
       return json({ silent_start: false, dock_icon_mode: "always" });
     }
+    if (path === "/settings/cursor-errors") {
+      if (method === "PUT") {
+        const next = (body ?? {}) as {
+          localize_enabled?: boolean;
+          interface_locale?: "zh-CN" | "en-US" | "pt-BR";
+        };
+        if (typeof next.localize_enabled === "boolean") {
+          demoCursorErrorSettings = { ...demoCursorErrorSettings, localize_enabled: next.localize_enabled };
+        }
+        if (next.interface_locale === "zh-CN" || next.interface_locale === "en-US" || next.interface_locale === "pt-BR") {
+          demoCursorErrorSettings = { ...demoCursorErrorSettings, interface_locale: next.interface_locale };
+        }
+      }
+      return json(demoCursorErrorSettings);
+    }
     if (path === "/settings/commit") {
       return json({ model_id: "", prompt: "", prompt_locale: "zh-CN", default_prompt: "Generate a concise commit message." });
     }
@@ -571,7 +693,7 @@ function createModel({ hash, order, name, type, url, modelId, endpoint = "/v1/re
     sort_order: order,
     display_name: name,
     group_name: null,
-    hidden: false,
+    visible_clients: ["cursor", "codex", "claude_code"],
     type,
     base_url: url,
     use_full_url: false,

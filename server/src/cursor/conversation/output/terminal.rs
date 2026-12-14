@@ -8,7 +8,12 @@
 use base64::{engine::general_purpose::STANDARD_NO_PAD, Engine};
 use prost::Message;
 
-use crate::{cursor::transport::TransportHandle, run::RunFailure, Error, Result};
+use crate::{
+    cursor::transport::TransportHandle, run::RunFailure, storage::CursorErrorSettings, Error,
+    Result,
+};
+
+use super::error_localization::localize_provider_error;
 
 pub(super) fn cursor_error(failure: RunFailure) -> Error {
     match failure {
@@ -24,7 +29,11 @@ pub(crate) fn finish_success(handle: &TransportHandle) {
     handle.close_output();
 }
 
-pub(crate) fn finish_failed(handle: &TransportHandle, error: &Error) -> Result<()> {
+pub(crate) fn finish_failed(
+    handle: &TransportHandle,
+    error: &Error,
+    settings: CursorErrorSettings,
+) -> Result<()> {
     use crate::cursor::protocol::connect::{
         encode_end_stream, encode_error_end_stream, ConnectCode, ConnectErrorDetail,
         ConnectStreamError,
@@ -38,11 +47,12 @@ pub(crate) fn finish_failed(handle: &TransportHandle, error: &Error) -> Result<(
     };
     let stream_error = match error {
         Error::Provider(_) | Error::Http(_) => {
+            let localized = localize_provider_error(error, settings);
             let detail = ai::ErrorDetails {
                 error: ai::error_details::Error::ProviderError as i32,
                 details: Some(ai::CustomErrorDetails {
-                    title: "Provider Error".into(),
-                    detail: error.to_string(),
+                    title: localized.title,
+                    detail: localized.detail.clone(),
                     allow_command_links_potentially_unsafe_please_only_use_for_handwritten_trusted_markdown: Some(true),
                     is_retryable: Some(true),
                     show_request_id: Some(true),
@@ -52,7 +62,7 @@ pub(crate) fn finish_failed(handle: &TransportHandle, error: &Error) -> Result<(
             };
             ConnectStreamError {
                 code: ConnectCode::Unavailable,
-                message: error.to_string(),
+                message: localized.detail,
                 details: vec![ConnectErrorDetail {
                     type_name: "aiserver.v1.ErrorDetails".into(),
                     value: STANDARD_NO_PAD.encode(detail.encode_to_vec()),

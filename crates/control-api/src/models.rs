@@ -5,6 +5,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::harness::HarnessClient;
+
 /// Provider family a model speaks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -40,7 +42,8 @@ pub struct Model {
     pub group_name: Option<String>,
     #[serde(default)]
     pub provider_icon: String,
-    pub hidden: bool,
+    #[serde(default = "HarnessClient::all")]
+    pub visible_clients: Vec<HarnessClient>,
     #[serde(rename = "type")]
     pub model_type: ModelType,
     pub base_url: String,
@@ -75,8 +78,8 @@ pub struct ModelInput {
     pub display_name: String,
     #[serde(default)]
     pub group_name: Option<String>,
-    #[serde(default)]
-    pub hidden: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visible_clients: Option<Vec<HarnessClient>>,
     #[serde(rename = "type")]
     pub model_type: ModelType,
     pub base_url: String,

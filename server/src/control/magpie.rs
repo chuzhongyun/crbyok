@@ -43,21 +43,17 @@ pub(super) async fn discover() -> Result<LocalMagpie> {
             .await
             .map_err(|error| Error::Provider(format!("无法读取本机 Magpie 模型目录：{error}")))?
             .error_for_status()
-            .map_err(|error| {
-                Error::Provider(format!("读取本机 Magpie 模型目录失败：{error}"))
-            })?;
-        let body = response.json::<Value>().await.map_err(|error| {
-            Error::Provider(format!("本机 Magpie 返回了无效模型目录：{error}"))
-        })?;
+            .map_err(|error| Error::Provider(format!("读取本机 Magpie 模型目录失败：{error}")))?;
+        let body = response
+            .json::<Value>()
+            .await
+            .map_err(|error| Error::Provider(format!("本机 Magpie 返回了无效模型目录：{error}")))?;
         let items = body
             .get("data")
             .or_else(|| body.get("models"))
             .and_then(Value::as_array)
             .ok_or_else(|| Error::Provider("本机 Magpie 模型目录缺少模型列表".into()))?;
-        let models = items
-            .iter()
-            .filter_map(provider_model)
-            .collect::<Vec<_>>();
+        let models = items.iter().filter_map(provider_model).collect::<Vec<_>>();
         if models.is_empty() {
             return Err(Error::Provider(
                 "本机 Magpie 当前没有可导入的聊天模型".into(),
@@ -123,7 +119,7 @@ fn provider_model(value: &Value) -> Option<ProviderModelInput> {
         model_id: model_id.to_owned(),
         display_name: Some(display_name.to_owned()),
         tooltip_data: String::new(),
-        hidden: false,
+        visible_clients: None,
         reasoning_effort: None,
         supported_reasoning_levels: reasoning_levels(value),
         context_window_tokens,
@@ -135,10 +131,7 @@ fn provider_model(value: &Value) -> Option<ProviderModelInput> {
 }
 
 fn reasoning_levels(value: &Value) -> Vec<String> {
-    if let Some(levels) = value
-        .get("reasoning_levels")
-        .and_then(Value::as_array)
-    {
+    if let Some(levels) = value.get("reasoning_levels").and_then(Value::as_array) {
         return levels
             .iter()
             .filter_map(Value::as_str)

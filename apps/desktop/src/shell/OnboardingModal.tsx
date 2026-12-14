@@ -128,7 +128,7 @@ export function OnboardingModal({ onOpenChange }: { onOpenChange?: (open: boolea
           </small>
           <small>
             {harnessQuery.data?.ca === "ready"
-              ? t("本地 CA 状态：已就绪，可直接在 Cursor 页面添加模型并开启接管。")
+              ? t("本地 CA 状态：已就绪，可直接在「供应商与模型」添加模型，并在 Cursor 页面开启接管。")
               : t("本地 CA 状态：尚未就绪，可在 Cursor 页面按引导完成初始化。")}
           </small>
         </div>

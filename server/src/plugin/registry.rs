@@ -1,8 +1,13 @@
 //! Thin facade orchestrating plugin catalog, state, worker pool, OAuth sessions, and invocation.
-use std::{path::Path, sync::Arc};
+use std::{
+    collections::{BTreeMap, HashMap},
+    path::Path,
+    sync::{Arc, Mutex as StdMutex, Weak},
+    time::{Duration, Instant},
+};
 
 use serde::Serialize;
-use tokio::sync::RwLock;
+use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard, OwnedSemaphorePermit, RwLock, Semaphore};
 use tokio_util::sync::CancellationToken;
 
 use super::{
@@ -15,7 +20,7 @@ use super::{
         ResourceActionResult, ResourceDefinition, ResourcePresentation, FORM_ADD_METHOD,
     },
     invoke::{self, PluginInvocationPlan},
-    marketplace::PluginInstallProgress,
+    marketplace::{PluginInstallPhase, PluginInstallProgress},
     oauth_callback::CallbackRequest,
     oauth_session::{
         self, OAuth2Poll, OAuthBeginResponse, OAuthPollResponse, OAuthPollWork, OAuthSessionStore,
@@ -37,6 +42,23 @@ use crate::{
 };
 
 const MAX_IMPORT_DRAFTS: usize = 256;
+const MAX_CONCURRENT_INSTALLS: usize = 4;
+const TERMINAL_PROGRESS_TTL: Duration = Duration::from_secs(15);
+
+#[derive(Clone, Debug)]
+struct TrackedInstallProgress {
+    progress: PluginInstallProgress,
+    updated_at: Instant,
+}
+
+impl TrackedInstallProgress {
+    fn is_expired(&self, now: Instant) -> bool {
+        matches!(
+            self.progress.phase,
+            PluginInstallPhase::Completed | PluginInstallPhase::Failed
+        ) && now.saturating_duration_since(self.updated_at) >= TERMINAL_PROGRESS_TTL
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PluginModelReadiness {
@@ -59,8 +81,32 @@ struct RegistryInner {
     entries: RwLock<Option<Vec<PluginEntry>>>,
     workers: WorkerPool,
     oauth: OAuthSessionStore,
-    install_progress: RwLock<Option<PluginInstallProgress>>,
+    install_tasks: RwLock<BTreeMap<String, TrackedInstallProgress>>,
+    install_semaphore: Arc<Semaphore>,
+    plugin_op_locks: PluginOpLocks,
     slots: Arc<ResourceSlotTracker>,
+}
+
+#[derive(Default)]
+struct PluginOpLocks {
+    locks: StdMutex<HashMap<String, Weak<AsyncMutex<()>>>>,
+}
+
+impl PluginOpLocks {
+    async fn lock(&self, plugin_id: &str) -> OwnedMutexGuard<()> {
+        let lock = {
+            let mut map = self.locks.lock().expect("plugin op locks poisoned");
+            map.retain(|_, weak| weak.strong_count() > 0);
+            map.get(plugin_id)
+                .and_then(Weak::upgrade)
+                .unwrap_or_else(|| {
+                    let fresh = Arc::new(AsyncMutex::new(()));
+                    map.insert(plugin_id.to_owned(), Arc::downgrade(&fresh));
+                    fresh
+                })
+        };
+        lock.lock_owned().await
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -84,7 +130,9 @@ impl PluginRegistry {
                 entries: RwLock::new(None),
                 workers: WorkerPool::new(),
                 oauth: OAuthSessionStore::new(),
-                install_progress: RwLock::new(None),
+                install_tasks: RwLock::new(BTreeMap::new()),
+                install_semaphore: Arc::new(Semaphore::new(MAX_CONCURRENT_INSTALLS)),
+                plugin_op_locks: PluginOpLocks::default(),
                 slots: Arc::new(ResourceSlotTracker::new()),
             }),
         })
@@ -198,12 +246,37 @@ impl PluginRegistry {
         self.inner.catalog.manifests()
     }
 
-    pub async fn install_progress(&self) -> Option<PluginInstallProgress> {
-        self.inner.install_progress.read().await.clone()
+    pub async fn install_progress_list(&self) -> Vec<PluginInstallProgress> {
+        let now = Instant::now();
+        let mut tasks = self.inner.install_tasks.write().await;
+        tasks.retain(|_, entry| !entry.is_expired(now));
+        tasks.values().map(|entry| entry.progress.clone()).collect()
     }
 
-    pub(crate) async fn set_install_progress(&self, progress: Option<PluginInstallProgress>) {
-        *self.inner.install_progress.write().await = progress;
+    pub(crate) async fn set_install_progress(&self, progress: PluginInstallProgress) {
+        let now = Instant::now();
+        let mut tasks = self.inner.install_tasks.write().await;
+        tasks.retain(|_, entry| !entry.is_expired(now));
+        tasks.insert(
+            progress.task_id.clone(),
+            TrackedInstallProgress {
+                progress,
+                updated_at: now,
+            },
+        );
+    }
+
+    pub(crate) async fn acquire_install_permit(&self) -> OwnedSemaphorePermit {
+        Arc::clone(&self.inner.install_semaphore)
+            .acquire_owned()
+            .await
+            .expect("plugin install semaphore is never closed")
+    }
+
+    /// Per-plugin exclusive lock serializing install commit/reload and uninstall for the
+    /// same `plugin_id` while allowing different plugins to proceed concurrently.
+    pub(crate) async fn lock_plugin_op(&self, plugin_id: &str) -> OwnedMutexGuard<()> {
+        self.inner.plugin_op_locks.lock(plugin_id).await
     }
 
     /// 停止受影响插件的 Worker 并清理目录缓存，使安装/更新/卸载立即生效。
@@ -215,8 +288,9 @@ impl PluginRegistry {
         *self.inner.entries.write().await = None;
     }
 
-    /// 卸载非内置插件：停止 Worker、清除本地持久化状态、删除插件目录并刷新缓存。
+    /// 卸载非内置插件：按插件加互斥锁、停止 Worker、清除本地持久化状态、后台线程删除目录并刷新缓存。
     pub async fn uninstall_plugin(&self, plugin_id: &str) -> Result<()> {
+        let _op_guard = self.lock_plugin_op(plugin_id).await;
         let target = self
             .inner
             .catalog
@@ -238,7 +312,9 @@ impl PluginRegistry {
         }
         self.inner.workers.stop_one(plugin_id).await;
         self.inner.state.clear(plugin_id).await?;
-        std::fs::remove_dir_all(&directory)?;
+        tokio::task::spawn_blocking(move || std::fs::remove_dir_all(&directory))
+            .await
+            .map_err(|error| Error::Store(format!("plugin uninstall task failed: {error}")))??;
         *self.inner.entries.write().await = None;
         Ok(())
     }
@@ -277,6 +353,7 @@ impl PluginRegistry {
                         &entry.icon,
                         provider,
                         model,
+                        settings.enabled_clients.clone(),
                     )
                 }));
             }
@@ -310,6 +387,7 @@ impl PluginRegistry {
             &entry.icon,
             provider,
             &stored,
+            settings.enabled_clients.clone(),
         ))
     }
 
@@ -1018,7 +1096,9 @@ impl PluginRegistry {
             .await
             .unwrap_or_default();
         let effective_name = settings.effective_name(&entry.manifest.name);
-        let providers = self.provider_descriptors(entry, effective_name).await;
+        let providers = self
+            .provider_descriptors(entry, effective_name, &settings.enabled_clients)
+            .await;
         let mut resources = Vec::with_capacity(entry.definition.resources.len());
         for definition in &entry.definition.resources {
             let records = self
@@ -1054,7 +1134,9 @@ impl PluginRegistry {
             .await
             .unwrap_or_default();
         let effective_name = settings.effective_name(&entry.manifest.name);
-        let providers = self.provider_descriptors(entry, effective_name).await;
+        let providers = self
+            .provider_descriptors(entry, effective_name, &settings.enabled_clients)
+            .await;
         let mut resources = Vec::with_capacity(entry.definition.resources.len());
         for definition in &entry.definition.resources {
             let records = self
@@ -1075,6 +1157,7 @@ impl PluginRegistry {
         &self,
         entry: &PluginEntry,
         effective_name: &str,
+        enabled_clients: &[control_api::HarnessClient],
     ) -> Vec<PluginProviderDescriptor> {
         let plugin_id = &entry.manifest.id;
         let mut providers = Vec::with_capacity(entry.definition.providers.len());
@@ -1104,6 +1187,7 @@ impl PluginRegistry {
                             &entry.icon,
                             provider,
                             model,
+                            enabled_clients.to_vec(),
                         )
                     })
                     .collect(),
@@ -1302,6 +1386,7 @@ fn static_descriptor(info: StaticPluginInfo, settings: PluginSettings) -> Plugin
         default_name: info.manifest.name,
         custom_name: settings.custom_name,
         enabled: settings.enabled,
+        enabled_clients: settings.enabled_clients,
         login_browser: settings.login_browser,
         version: info.manifest.version,
         author: info.manifest.author,
@@ -1345,6 +1430,7 @@ fn build_plugin_descriptor(
         default_name: entry.manifest.name.clone(),
         custom_name: settings.custom_name,
         enabled: settings.enabled,
+        enabled_clients: settings.enabled_clients,
         login_browser: settings.login_browser,
         version: entry.manifest.version.clone(),
         author: entry.manifest.author.clone(),
@@ -1364,4 +1450,39 @@ struct ImportParseResult {
     resources: Vec<ResourceDraft>,
     #[serde(default)]
     warnings: Vec<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn per_plugin_lock_allows_parallel_distinct_ids_and_serializes_same_id() {
+        let locks = Arc::new(PluginOpLocks::default());
+
+        let guard_a = locks.lock("plugin.a").await;
+        // Distinct plugin ID acquires immediately without blocking.
+        let guard_b = tokio::time::timeout(Duration::from_millis(200), locks.lock("plugin.b"))
+            .await
+            .expect("distinct plugin lock must not block");
+
+        // Same plugin ID waits until guard_a is released.
+        let locks_for_waiter = Arc::clone(&locks);
+        let waiter = tokio::spawn(async move {
+            let _guard = locks_for_waiter.lock("plugin.a").await;
+        });
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        assert!(!waiter.is_finished(), "same-id lock must wait");
+
+        drop(guard_a);
+        tokio::time::timeout(Duration::from_millis(200), waiter)
+            .await
+            .expect("waiter acquires lock once released")
+            .unwrap();
+        drop(guard_b);
+
+        // Weak entries are pruned on next acquisition once all guards drop.
+        let _guard_c = locks.lock("plugin.c").await;
+        assert_eq!(locks.locks.lock().unwrap().len(), 1);
+    }
 }

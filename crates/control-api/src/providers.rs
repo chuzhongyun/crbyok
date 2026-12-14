@@ -5,7 +5,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::models::{CredentialMutation, ModelType};
+use crate::{
+    harness::HarnessClient,
+    models::{CredentialMutation, ModelType},
+};
 
 /// Read shape of one enabled model under a provider.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -16,7 +19,8 @@ pub struct ProviderModel {
     pub model_id: String,
     pub display_name: String,
     pub tooltip_data: String,
-    pub hidden: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visible_clients: Option<Vec<HarnessClient>>,
     pub reasoning_effort: Option<String>,
     pub supported_reasoning_levels: Vec<String>,
     pub context_window_tokens: Option<u64>,
@@ -36,8 +40,8 @@ pub struct ProviderModelInput {
     pub display_name: Option<String>,
     #[serde(default)]
     pub tooltip_data: String,
-    #[serde(default)]
-    pub hidden: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visible_clients: Option<Vec<HarnessClient>>,
     #[serde(default)]
     pub reasoning_effort: Option<String>,
     #[serde(default)]
@@ -60,10 +64,12 @@ pub struct ProviderModelUpdateInput {
     pub display_name: String,
     #[serde(default)]
     pub tooltip_data: String,
-    #[serde(default)]
-    pub hidden: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visible_clients: Option<Vec<HarnessClient>>,
     #[serde(default)]
     pub reasoning_effort: Option<String>,
+    #[serde(default)]
+    pub supported_reasoning_levels: Vec<String>,
     #[serde(default)]
     pub context_window_tokens: Option<u64>,
     #[serde(default)]
@@ -84,6 +90,8 @@ pub struct Provider {
     pub name: String,
     pub icon: String,
     pub enabled: bool,
+    #[serde(default = "HarnessClient::all")]
+    pub enabled_clients: Vec<HarnessClient>,
     #[serde(rename = "type")]
     pub model_type: ModelType,
     pub base_url: String,
@@ -113,6 +121,8 @@ pub struct ProviderInput {
     pub icon: String,
     #[serde(default = "default_true")]
     pub enabled: bool,
+    #[serde(default = "HarnessClient::all")]
+    pub enabled_clients: Vec<HarnessClient>,
     #[serde(rename = "type")]
     pub model_type: ModelType,
     pub base_url: String,

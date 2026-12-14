@@ -12,6 +12,7 @@ use crate::{
         prompting::{PromptAssets, PromptCompiler},
         transport::TransportRegistry,
     },
+    harness::ClientHarnessManager,
     local_app::{CursorHarness, ServerProcessLock},
     plugin::{PluginRegistry, PluginRuntime},
     provider::ProviderRouter,
@@ -27,6 +28,7 @@ pub struct App {
     control_auth: control::ControlAuth,
     registry: TransportRegistry,
     harness: CursorHarness,
+    client_harnesses: ClientHarnessManager,
     store: Store,
     tasks: TaskGroup,
     _process_lock: ServerProcessLock,
@@ -136,6 +138,7 @@ impl App {
         )?
         .with_redaction(redaction);
         let harness = control.cursor_harness().clone();
+        let client_harnesses = control.client_harnesses().clone();
         let mut auth = control::ControlAuth::new(config.control_token.clone(), config.listen_addr)?;
         if config.accept_desktop_webview_origins {
             auth = auth.with_desktop_webview_origins();
@@ -164,6 +167,7 @@ impl App {
             control_auth: auth,
             registry,
             harness,
+            client_harnesses,
             store,
             tasks,
             config,
@@ -239,6 +243,7 @@ impl App {
         self.registry.web_cache().set_service_addr(address);
         self.harness.cleanup_stale_settings().await?;
         self.harness.set_backend_addr(address);
+        self.client_harnesses.reconcile_on_startup(address).await;
         if let Err(error) = self.harness.resume_enabled().await {
             tracing::warn!(%error, "Cursor takeover could not resume; management remains available");
         }

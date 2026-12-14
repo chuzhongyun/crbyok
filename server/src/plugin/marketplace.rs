@@ -45,6 +45,7 @@ pub enum RemotePluginInstallStatus {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PluginInstallPhase {
+    Queued,
     Resolving,
     Downloading,
     Verifying,
@@ -58,6 +59,7 @@ pub enum PluginInstallPhase {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginInstallProgress {
+    pub task_id: String,
     pub target_id: String,
     pub name: String,
     pub phase: PluginInstallPhase,
@@ -100,6 +102,8 @@ pub struct RemotePluginCatalog {
 #[serde(rename_all = "camelCase")]
 pub struct InstallRemotePluginInput {
     pub source: PluginSourceKind,
+    #[serde(default)]
+    pub task_id: Option<String>,
     #[serde(default)]
     pub id: Option<String>,
     #[serde(default)]
@@ -428,6 +432,20 @@ async fn fetch_community_registry(
     Ok(items)
 }
 
+#[derive(Clone, Copy)]
+struct ProgressSink<'a> {
+    registry: &'a PluginRegistry,
+    task_id: &'a str,
+    target_id: &'a str,
+    name: &'a str,
+}
+
+struct StagedPlugin {
+    staging_dir: PathBuf,
+    plugin_root: PathBuf,
+    result: InstallRemotePluginResult,
+}
+
 pub async fn install_or_update(
     store: &Store,
     registry: &PluginRegistry,
@@ -439,6 +457,12 @@ pub async fn install_or_update(
         .filter(|value| !value.trim().is_empty())
         .or_else(|| input.package_name.as_deref().map(community_plugin_id))
         .unwrap_or_else(|| "plugin".to_owned());
+    let task_id = input
+        .task_id
+        .clone()
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| format!("{target_id}-{}", uuid::Uuid::new_v4()));
     let display_name = input
         .name
         .clone()
@@ -446,37 +470,24 @@ pub async fn install_or_update(
         .or_else(|| input.package_name.clone())
         .unwrap_or_else(|| target_id.clone());
 
-    let report = |phase: PluginInstallPhase,
-                  downloaded_bytes: u64,
-                  total_bytes: Option<u64>,
-                  error: Option<String>| {
-        let registry = registry.clone();
-        let target_id = target_id.clone();
-        let display_name = display_name.clone();
-        async move {
-            registry
-                .set_install_progress(Some(PluginInstallProgress {
-                    target_id,
-                    name: display_name,
-                    phase,
-                    downloaded_bytes,
-                    total_bytes,
-                    error,
-                }))
-                .await;
-        }
+    let sink = ProgressSink {
+        registry,
+        task_id: &task_id,
+        target_id: &target_id,
+        name: &display_name,
     };
 
-    report(PluginInstallPhase::Resolving, 0, None, None).await;
+    emit_progress(Some(sink), PluginInstallPhase::Queued, 0, None, None).await;
+    let _permit = registry.acquire_install_permit().await;
+    emit_progress(Some(sink), PluginInstallPhase::Resolving, 0, None, None).await;
 
     let outcome: Result<InstallRemotePluginResult> = async {
         let client = crate::network::client_builder(store)
             .await?
             .timeout(DOWNLOAD_TIMEOUT)
             .build()?;
-        let installed_root = registry.installed_root();
-        let app_version = registry.app_version();
-        let existing = registry.installed_manifests();
+        let installed_root = registry.installed_root().to_path_buf();
+        let app_version = registry.app_version().to_owned();
 
         let direct_spec = input
             .download_url
@@ -487,49 +498,39 @@ pub async fn install_or_update(
             .map(str::to_owned);
 
         let result = if let Some(spec) = direct_spec.as_deref().filter(|s| is_local_path_spec(s)) {
-            install_from_local_path(
-                installed_root,
-                app_version,
-                &existing,
-                spec,
-                input,
-                Some((registry, &target_id, &display_name)),
-            )
-            .await?
+            let staged =
+                stage_from_local_path(&installed_root, &app_version, spec, input, Some(sink))
+                    .await?;
+            commit_and_reload(registry, &installed_root, staged, Some(sink)).await?
         } else if let Some(gh) = direct_spec.as_deref().and_then(parse_github_spec) {
-            install_from_github(
+            let staged = stage_from_github(
                 &client,
-                installed_root,
-                app_version,
-                &existing,
+                &installed_root,
+                &app_version,
                 gh,
                 input,
-                Some((registry, &target_id, &display_name)),
+                Some(sink),
             )
-            .await?
+            .await?;
+            commit_and_reload(registry, &installed_root, staged, Some(sink)).await?
         } else {
             match input.source {
                 PluginSourceKind::Custom => {
-                    install_custom_zip(
-                        &client,
-                        installed_root,
-                        app_version,
-                        &existing,
-                        input,
-                        Some((registry, &target_id, &display_name)),
-                    )
-                    .await?
+                    let staged =
+                        stage_custom_zip(&client, &installed_root, &app_version, input, Some(sink))
+                            .await?;
+                    commit_and_reload(registry, &installed_root, staged, Some(sink)).await?
                 }
                 PluginSourceKind::Community => {
-                    install_community_opencode(
+                    let staged = stage_community_opencode(
                         &client,
-                        installed_root,
-                        &existing,
+                        &installed_root,
                         input,
                         &DEFAULT_NPM_REGISTRIES,
-                        Some((registry, &target_id, &display_name)),
+                        Some(sink),
                     )
-                    .await?
+                    .await?;
+                    commit_and_reload(registry, &installed_root, staged, Some(sink)).await?
                 }
                 PluginSourceKind::Builtin => {
                     let plugin_id = input
@@ -537,57 +538,99 @@ pub async fn install_or_update(
                         .as_deref()
                         .map(str::trim)
                         .filter(|value| !value.is_empty())
-                        .ok_or_else(|| {
-                            Error::Config("built-in plugin install requires id".into())
-                        })?;
-                    report(PluginInstallPhase::Extracting, 0, None, None).await;
-                    super::builtin::install_one(installed_root, plugin_id)?
+                        .ok_or_else(|| Error::Config("built-in plugin install requires id".into()))?
+                        .to_owned();
+                    emit_progress(Some(sink), PluginInstallPhase::Extracting, 0, None, None).await;
+                    let _op_guard = registry.lock_plugin_op(&plugin_id).await;
+                    let root = installed_root.clone();
+                    let target_plugin_id = plugin_id.clone();
+                    let installed = tokio::task::spawn_blocking(move || {
+                        super::builtin::install_one(&root, &target_plugin_id)
+                    })
+                    .await
+                    .map_err(|error| {
+                        Error::Store(format!("built-in plugin install task failed: {error}"))
+                    })??;
+                    emit_progress(Some(sink), PluginInstallPhase::Reloading, 0, None, None).await;
+                    registry.reload(Some(&installed.plugin_id)).await;
+                    installed
                 }
             }
         };
-        report(PluginInstallPhase::Reloading, 0, None, None).await;
-        registry.reload(Some(&result.plugin_id)).await;
         Ok(result)
     }
     .await;
 
     match &outcome {
-        Ok(_) => report(PluginInstallPhase::Completed, 0, None, None).await,
+        Ok(_) => emit_progress(Some(sink), PluginInstallPhase::Completed, 0, None, None).await,
         Err(error) => {
-            report(PluginInstallPhase::Failed, 0, None, Some(error.to_string())).await;
+            emit_progress(
+                Some(sink),
+                PluginInstallPhase::Failed,
+                0,
+                None,
+                Some(error.to_string()),
+            )
+            .await;
         }
     }
     outcome
 }
 
+async fn commit_and_reload(
+    registry: &PluginRegistry,
+    installed_root: &Path,
+    staged: StagedPlugin,
+    sink: Option<ProgressSink<'_>>,
+) -> Result<InstallRemotePluginResult> {
+    let plugin_id = staged.result.plugin_id.clone();
+    let _op_guard = registry.lock_plugin_op(&plugin_id).await;
+    let existing = registry.installed_manifests();
+    let root = installed_root.to_path_buf();
+    let staging_dir = staged.staging_dir;
+    let plugin_root = staged.plugin_root;
+    let commit_id = plugin_id.clone();
+    tokio::task::spawn_blocking(move || {
+        let outcome = commit_staged_plugin(&root, &plugin_root, &commit_id, &existing);
+        let _ = fs::remove_dir_all(&staging_dir);
+        outcome
+    })
+    .await
+    .map_err(|error| Error::Store(format!("plugin commit task failed: {error}")))??;
+    emit_progress(sink, PluginInstallPhase::Reloading, 0, None, None).await;
+    registry.reload(Some(&plugin_id)).await;
+    Ok(staged.result)
+}
+
 async fn emit_progress(
-    sink: Option<(&PluginRegistry, &str, &str)>,
+    sink: Option<ProgressSink<'_>>,
     phase: PluginInstallPhase,
     downloaded_bytes: u64,
     total_bytes: Option<u64>,
+    error: Option<String>,
 ) {
-    if let Some((registry, target_id, name)) = sink {
-        registry
-            .set_install_progress(Some(PluginInstallProgress {
-                target_id: target_id.to_owned(),
-                name: name.to_owned(),
+    if let Some(sink) = sink {
+        sink.registry
+            .set_install_progress(PluginInstallProgress {
+                task_id: sink.task_id.to_owned(),
+                target_id: sink.target_id.to_owned(),
+                name: sink.name.to_owned(),
                 phase,
                 downloaded_bytes,
                 total_bytes,
-                error: None,
-            }))
+                error,
+            })
             .await;
     }
 }
 
-async fn install_custom_zip(
+async fn stage_custom_zip(
     client: &reqwest::Client,
     installed_root: &Path,
     app_version: &str,
-    existing: &[super::catalog::StaticPluginInfo],
     input: InstallRemotePluginInput,
-    progress: Option<(&PluginRegistry, &str, &str)>,
-) -> Result<InstallRemotePluginResult> {
+    progress: Option<ProgressSink<'_>>,
+) -> Result<StagedPlugin> {
     let download_url = input
         .download_url
         .as_deref()
@@ -597,78 +640,92 @@ async fn install_custom_zip(
     validate_download_url(download_url)?;
 
     let bytes = download_limited(client, download_url, progress).await?;
+    let total_len = bytes.len() as u64;
     emit_progress(
         progress,
         PluginInstallPhase::Verifying,
-        bytes.len() as u64,
-        Some(bytes.len() as u64),
+        total_len,
+        Some(total_len),
+        None,
     )
     .await;
-    if let Some(expected_sha) = input
+    let expected_sha = input
         .sha256
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty())
-    {
-        let actual = hex::encode(Sha256::digest(&bytes));
-        if !actual.eq_ignore_ascii_case(expected_sha) {
-            return Err(Error::Config(format!(
-                "plugin archive SHA-256 mismatch: expected {expected_sha}, got {actual}"
-            )));
-        }
-    }
-
+        .map(str::to_owned);
     emit_progress(
         progress,
         PluginInstallPhase::Extracting,
-        bytes.len() as u64,
-        Some(bytes.len() as u64),
+        total_len,
+        Some(total_len),
+        None,
     )
     .await;
-    let staging = create_staging_dir(installed_root)?;
-    let install_result = (|| -> Result<InstallRemotePluginResult> {
-        extract_zip_safely(&bytes, &staging)?;
-        let plugin_root = locate_manifest_root(&staging, "plugin.json")?;
-        let manifest: PluginManifest =
-            serde_json::from_slice(&fs::read(plugin_root.join("plugin.json"))?)?;
-        manifest.validate(&plugin_root)?;
-        if let Some(expected_id) = input.id.as_deref().filter(|id| !id.trim().is_empty()) {
-            if manifest.id != expected_id {
-                return Err(Error::Config(format!(
-                    "plugin archive id '{}' does not match requested id '{expected_id}'",
-                    manifest.id
-                )));
-            }
-        }
-        if let Some(minimum) = &manifest.min_app_version {
-            if !version_at_least(app_version, minimum) {
-                return Err(Error::Config(format!(
-                    "plugin '{}' requires app version {minimum} or newer (current {app_version})",
-                    manifest.id
-                )));
-            }
-        }
-        let meta = PluginSourceMeta {
-            source: PluginSourceKind::Custom,
-            kind: PluginKind::Native,
-            package_name: None,
-            display_name: Some(manifest.name.clone()),
-            registry_url: input.registry_url.clone(),
-            icon_url: input.icon_url.clone(),
-        };
-        meta.write(&plugin_root)?;
-        commit_staged_plugin(installed_root, &plugin_root, &manifest.id, existing)?;
-        Ok(InstallRemotePluginResult {
-            plugin_id: manifest.id,
-            name: manifest.name,
-            version: manifest.version,
-            kind: PluginKind::Native,
-            source: PluginSourceKind::Custom,
-        })
-    })();
 
-    let _ = fs::remove_dir_all(&staging);
-    install_result
+    let root = installed_root.to_path_buf();
+    let app_version = app_version.to_owned();
+    tokio::task::spawn_blocking(move || -> Result<StagedPlugin> {
+        if let Some(expected_sha) = expected_sha {
+            let actual = hex::encode(Sha256::digest(&bytes));
+            if !actual.eq_ignore_ascii_case(&expected_sha) {
+                return Err(Error::Config(format!(
+                    "plugin archive SHA-256 mismatch: expected {expected_sha}, got {actual}"
+                )));
+            }
+        }
+        let staging = create_staging_dir(&root)?;
+        let staged = (|| -> Result<StagedPlugin> {
+            extract_zip_safely(&bytes, &staging)?;
+            let plugin_root = locate_manifest_root(&staging, "plugin.json")?;
+            let manifest: PluginManifest =
+                serde_json::from_slice(&fs::read(plugin_root.join("plugin.json"))?)?;
+            manifest.validate(&plugin_root)?;
+            if let Some(expected_id) = input.id.as_deref().filter(|id| !id.trim().is_empty()) {
+                if manifest.id != expected_id {
+                    return Err(Error::Config(format!(
+                        "plugin archive id '{}' does not match requested id '{expected_id}'",
+                        manifest.id
+                    )));
+                }
+            }
+            if let Some(minimum) = &manifest.min_app_version {
+                if !version_at_least(&app_version, minimum) {
+                    return Err(Error::Config(format!(
+                        "plugin '{}' requires app version {minimum} or newer (current {app_version})",
+                        manifest.id
+                    )));
+                }
+            }
+            let meta = PluginSourceMeta {
+                source: PluginSourceKind::Custom,
+                kind: PluginKind::Native,
+                package_name: None,
+                display_name: Some(manifest.name.clone()),
+                registry_url: input.registry_url.clone(),
+                icon_url: input.icon_url.clone(),
+            };
+            meta.write(&plugin_root)?;
+            Ok(StagedPlugin {
+                staging_dir: staging.clone(),
+                plugin_root,
+                result: InstallRemotePluginResult {
+                    plugin_id: manifest.id,
+                    name: manifest.name,
+                    version: manifest.version,
+                    kind: PluginKind::Native,
+                    source: PluginSourceKind::Custom,
+                },
+            })
+        })();
+        if staged.is_err() {
+            let _ = fs::remove_dir_all(&staging);
+        }
+        staged
+    })
+    .await
+    .map_err(|error| Error::Store(format!("plugin zip stage task failed: {error}")))?
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -784,52 +841,55 @@ fn is_safe_github_segment(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
 }
 
-async fn install_from_github(
+async fn stage_from_github(
     client: &reqwest::Client,
     installed_root: &Path,
     app_version: &str,
-    existing: &[super::catalog::StaticPluginInfo],
     spec: GithubSpec,
     input: InstallRemotePluginInput,
-    progress: Option<(&PluginRegistry, &str, &str)>,
-) -> Result<InstallRemotePluginResult> {
+    progress: Option<ProgressSink<'_>>,
+) -> Result<StagedPlugin> {
     let tarball_url = format!(
         "https://codeload.github.com/{}/{}/tar.gz/{}",
         spec.owner, spec.repo, spec.git_ref
     );
     validate_download_url(&tarball_url)?;
     let bytes = download_limited(client, &tarball_url, progress).await?;
+    let total_len = bytes.len() as u64;
     emit_progress(
         progress,
         PluginInstallPhase::Extracting,
-        bytes.len() as u64,
-        Some(bytes.len() as u64),
+        total_len,
+        Some(total_len),
+        None,
     )
     .await;
-    let staging = create_staging_dir(installed_root)?;
-    let install_result = (|| -> Result<InstallRemotePluginResult> {
-        extract_tgz_safely(&bytes, &staging)?;
-        let search_root = resolve_github_staging_root(&staging, spec.subpath.as_deref())?;
-        let mut origin = format!("github:{}/{}", spec.owner, spec.repo);
-        if spec.git_ref != "HEAD" {
-            origin.push('#');
-            origin.push_str(&spec.git_ref);
+
+    let root = installed_root.to_path_buf();
+    let app_version = app_version.to_owned();
+    tokio::task::spawn_blocking(move || -> Result<StagedPlugin> {
+        let staging = create_staging_dir(&root)?;
+        let staged = (|| -> Result<StagedPlugin> {
+            extract_tgz_safely(&bytes, &staging)?;
+            let search_root = resolve_github_staging_root(&staging, spec.subpath.as_deref())?;
+            let mut origin = format!("github:{}/{}", spec.owner, spec.repo);
+            if spec.git_ref != "HEAD" {
+                origin.push('#');
+                origin.push_str(&spec.git_ref);
+            }
+            if let Some(sub) = &spec.subpath {
+                origin.push('/');
+                origin.push_str(sub);
+            }
+            stage_auto_detected_plugin(&staging, &search_root, &app_version, &input, Some(origin))
+        })();
+        if staged.is_err() {
+            let _ = fs::remove_dir_all(&staging);
         }
-        if let Some(sub) = &spec.subpath {
-            origin.push('/');
-            origin.push_str(sub);
-        }
-        commit_auto_detected_plugin(
-            installed_root,
-            &search_root,
-            app_version,
-            existing,
-            &input,
-            Some(origin),
-        )
-    })();
-    let _ = fs::remove_dir_all(&staging);
-    install_result
+        staged
+    })
+    .await
+    .map_err(|error| Error::Store(format!("github plugin stage task failed: {error}")))?
 }
 
 fn resolve_github_staging_root(staging: &Path, subpath: Option<&str>) -> Result<PathBuf> {
@@ -856,14 +916,13 @@ fn resolve_github_staging_root(staging: &Path, subpath: Option<&str>) -> Result<
     }
 }
 
-async fn install_from_local_path(
+async fn stage_from_local_path(
     installed_root: &Path,
     app_version: &str,
-    existing: &[super::catalog::StaticPluginInfo],
     raw_path: &str,
     input: InstallRemotePluginInput,
-    progress: Option<(&PluginRegistry, &str, &str)>,
-) -> Result<InstallRemotePluginResult> {
+    progress: Option<ProgressSink<'_>>,
+) -> Result<StagedPlugin> {
     let source_path = expand_local_path(raw_path)?;
     if !source_path.exists() {
         return Err(Error::Config(format!(
@@ -871,39 +930,46 @@ async fn install_from_local_path(
             source_path.display()
         )));
     }
-    emit_progress(progress, PluginInstallPhase::Extracting, 0, None).await;
-    let staging = create_staging_dir(installed_root)?;
-    let install_result = (|| -> Result<InstallRemotePluginResult> {
-        if source_path.is_dir() {
-            let mut count = 0usize;
-            let mut total_bytes = 0u64;
-            copy_local_dir_safely(&source_path, &staging, &mut count, &mut total_bytes)?;
-        } else {
-            let bytes = fs::read(&source_path)?;
-            if bytes.len() > MAX_ARCHIVE_BYTES {
-                return Err(Error::Config(format!(
-                    "plugin archive exceeds {} MiB limit",
-                    MAX_ARCHIVE_BYTES / (1024 * 1024)
-                )));
-            }
-            let lower = source_path.to_string_lossy().to_ascii_lowercase();
-            if lower.ends_with(".tgz") || lower.ends_with(".tar.gz") {
-                extract_tgz_safely(&bytes, &staging)?;
+    emit_progress(progress, PluginInstallPhase::Extracting, 0, None, None).await;
+    let root = installed_root.to_path_buf();
+    let app_version = app_version.to_owned();
+    tokio::task::spawn_blocking(move || -> Result<StagedPlugin> {
+        let staging = create_staging_dir(&root)?;
+        let staged = (|| -> Result<StagedPlugin> {
+            if source_path.is_dir() {
+                let mut count = 0usize;
+                let mut total_bytes = 0u64;
+                copy_local_dir_safely(&source_path, &staging, &mut count, &mut total_bytes)?;
             } else {
-                extract_zip_safely(&bytes, &staging)?;
+                let bytes = fs::read(&source_path)?;
+                if bytes.len() > MAX_ARCHIVE_BYTES {
+                    return Err(Error::Config(format!(
+                        "plugin archive exceeds {} MiB limit",
+                        MAX_ARCHIVE_BYTES / (1024 * 1024)
+                    )));
+                }
+                let lower = source_path.to_string_lossy().to_ascii_lowercase();
+                if lower.ends_with(".tgz") || lower.ends_with(".tar.gz") {
+                    extract_tgz_safely(&bytes, &staging)?;
+                } else {
+                    extract_zip_safely(&bytes, &staging)?;
+                }
             }
+            stage_auto_detected_plugin(
+                &staging,
+                &staging,
+                &app_version,
+                &input,
+                Some(source_path.display().to_string()),
+            )
+        })();
+        if staged.is_err() {
+            let _ = fs::remove_dir_all(&staging);
         }
-        commit_auto_detected_plugin(
-            installed_root,
-            &staging,
-            app_version,
-            existing,
-            &input,
-            Some(source_path.display().to_string()),
-        )
-    })();
-    let _ = fs::remove_dir_all(&staging);
-    install_result
+        staged
+    })
+    .await
+    .map_err(|error| Error::Store(format!("local plugin stage task failed: {error}")))?
 }
 
 fn expand_local_path(raw: &str) -> Result<PathBuf> {
@@ -966,14 +1032,13 @@ fn copy_local_dir_safely(
     Ok(())
 }
 
-fn commit_auto_detected_plugin(
-    installed_root: &Path,
+fn stage_auto_detected_plugin(
+    staging_dir: &Path,
     search_root: &Path,
     app_version: &str,
-    existing: &[super::catalog::StaticPluginInfo],
     input: &InstallRemotePluginInput,
     origin_label: Option<String>,
-) -> Result<InstallRemotePluginResult> {
+) -> Result<StagedPlugin> {
     if let Ok(plugin_root) = locate_manifest_root(search_root, "plugin.json") {
         let manifest: PluginManifest =
             serde_json::from_slice(&fs::read(plugin_root.join("plugin.json"))?)?;
@@ -995,13 +1060,16 @@ fn commit_auto_detected_plugin(
             icon_url: input.icon_url.clone(),
         };
         meta.write(&plugin_root)?;
-        commit_staged_plugin(installed_root, &plugin_root, &manifest.id, existing)?;
-        return Ok(InstallRemotePluginResult {
-            plugin_id: manifest.id,
-            name: manifest.name,
-            version: manifest.version,
-            kind: PluginKind::Native,
-            source: PluginSourceKind::Custom,
+        return Ok(StagedPlugin {
+            staging_dir: staging_dir.to_path_buf(),
+            plugin_root,
+            result: InstallRemotePluginResult {
+                plugin_id: manifest.id,
+                name: manifest.name,
+                version: manifest.version,
+                kind: PluginKind::Native,
+                source: PluginSourceKind::Custom,
+            },
         });
     }
 
@@ -1016,13 +1084,16 @@ fn commit_auto_detected_plugin(
         };
         let manifest = load_opencode_manifest(&plugin_root, Some(&source_meta))?;
         source_meta.write(&plugin_root)?;
-        commit_staged_plugin(installed_root, &plugin_root, &manifest.id, existing)?;
-        return Ok(InstallRemotePluginResult {
-            plugin_id: manifest.id,
-            name: manifest.name,
-            version: manifest.version,
-            kind: PluginKind::Opencode,
-            source: PluginSourceKind::Community,
+        return Ok(StagedPlugin {
+            staging_dir: staging_dir.to_path_buf(),
+            plugin_root,
+            result: InstallRemotePluginResult {
+                plugin_id: manifest.id,
+                name: manifest.name,
+                version: manifest.version,
+                kind: PluginKind::Opencode,
+                source: PluginSourceKind::Community,
+            },
         });
     }
 
@@ -1031,28 +1102,28 @@ fn commit_auto_detected_plugin(
     ))
 }
 
-async fn install_community_opencode(
+async fn stage_community_opencode(
     client: &reqwest::Client,
     installed_root: &Path,
-    existing: &[super::catalog::StaticPluginInfo],
     input: InstallRemotePluginInput,
     npm_registries: &[&str],
-    progress: Option<(&PluginRegistry, &str, &str)>,
-) -> Result<InstallRemotePluginResult> {
+    progress: Option<ProgressSink<'_>>,
+) -> Result<StagedPlugin> {
     let package_name = input
         .package_name
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty())
-        .ok_or_else(|| Error::Config("community plugin install requires packageName".into()))?;
-    validate_npm_package_name(package_name)?;
+        .ok_or_else(|| Error::Config("community plugin install requires packageName".into()))?
+        .to_owned();
+    validate_npm_package_name(&package_name)?;
 
-    emit_progress(progress, PluginInstallPhase::Resolving, 0, None).await;
-    let meta = match fetch_npm_latest(client, package_name, npm_registries).await {
+    emit_progress(progress, PluginInstallPhase::Resolving, 0, None, None).await;
+    let meta = match fetch_npm_latest(client, &package_name, npm_registries).await {
         Ok(meta) => meta,
         Err(npm_err) => {
             if let Some(dist_base) = community_dist_base(input.registry_url.as_deref()) {
-                match fetch_community_dist_latest(client, &dist_base, package_name).await {
+                match fetch_community_dist_latest(client, &dist_base, &package_name).await {
                     Ok(meta) => meta,
                     Err(_) => return Err(npm_err),
                 }
@@ -1063,48 +1134,60 @@ async fn install_community_opencode(
     };
     validate_download_url(&meta.dist.tarball)?;
     let bytes = download_limited(client, &meta.dist.tarball, progress).await?;
+    let total_len = bytes.len() as u64;
     emit_progress(
         progress,
         PluginInstallPhase::Verifying,
-        bytes.len() as u64,
-        Some(bytes.len() as u64),
+        total_len,
+        Some(total_len),
+        None,
     )
     .await;
-    verify_npm_integrity(&bytes, &meta.dist)?;
-
     emit_progress(
         progress,
         PluginInstallPhase::Extracting,
-        bytes.len() as u64,
-        Some(bytes.len() as u64),
+        total_len,
+        Some(total_len),
+        None,
     )
     .await;
-    let staging = create_staging_dir(installed_root)?;
-    let install_result = (|| -> Result<InstallRemotePluginResult> {
-        extract_tgz_safely(&bytes, &staging)?;
-        let plugin_root = locate_manifest_root(&staging, "package.json")?;
-        let source_meta = PluginSourceMeta {
-            source: PluginSourceKind::Community,
-            kind: PluginKind::Opencode,
-            package_name: Some(package_name.to_owned()),
-            display_name: input.name.clone(),
-            registry_url: input.registry_url.clone(),
-            icon_url: input.icon_url.clone(),
-        };
-        let manifest = load_opencode_manifest(&plugin_root, Some(&source_meta))?;
-        source_meta.write(&plugin_root)?;
-        commit_staged_plugin(installed_root, &plugin_root, &manifest.id, existing)?;
-        Ok(InstallRemotePluginResult {
-            plugin_id: manifest.id,
-            name: manifest.name,
-            version: manifest.version,
-            kind: PluginKind::Opencode,
-            source: PluginSourceKind::Community,
-        })
-    })();
 
-    let _ = fs::remove_dir_all(&staging);
-    install_result
+    let root = installed_root.to_path_buf();
+    tokio::task::spawn_blocking(move || -> Result<StagedPlugin> {
+        verify_npm_integrity(&bytes, &meta.dist)?;
+        let staging = create_staging_dir(&root)?;
+        let staged = (|| -> Result<StagedPlugin> {
+            extract_tgz_safely(&bytes, &staging)?;
+            let plugin_root = locate_manifest_root(&staging, "package.json")?;
+            let source_meta = PluginSourceMeta {
+                source: PluginSourceKind::Community,
+                kind: PluginKind::Opencode,
+                package_name: Some(package_name),
+                display_name: input.name.clone(),
+                registry_url: input.registry_url.clone(),
+                icon_url: input.icon_url.clone(),
+            };
+            let manifest = load_opencode_manifest(&plugin_root, Some(&source_meta))?;
+            source_meta.write(&plugin_root)?;
+            Ok(StagedPlugin {
+                staging_dir: staging.clone(),
+                plugin_root,
+                result: InstallRemotePluginResult {
+                    plugin_id: manifest.id,
+                    name: manifest.name,
+                    version: manifest.version,
+                    kind: PluginKind::Opencode,
+                    source: PluginSourceKind::Community,
+                },
+            })
+        })();
+        if staged.is_err() {
+            let _ = fs::remove_dir_all(&staging);
+        }
+        staged
+    })
+    .await
+    .map_err(|error| Error::Store(format!("community plugin stage task failed: {error}")))?
 }
 async fn fetch_npm_latest(
     client: &reqwest::Client,
@@ -1417,7 +1500,7 @@ fn validate_download_url(raw: &str) -> Result<()> {
 async fn download_limited(
     client: &reqwest::Client,
     url: &str,
-    progress: Option<(&PluginRegistry, &str, &str)>,
+    progress: Option<ProgressSink<'_>>,
 ) -> Result<Vec<u8>> {
     let mut response = client
         .get(url)
@@ -1439,7 +1522,7 @@ async fn download_limited(
             )));
         }
     }
-    emit_progress(progress, PluginInstallPhase::Downloading, 0, total).await;
+    emit_progress(progress, PluginInstallPhase::Downloading, 0, total, None).await;
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await? {
         if bytes.len().saturating_add(chunk.len()) > MAX_ARCHIVE_BYTES {
@@ -1454,6 +1537,7 @@ async fn download_limited(
             PluginInstallPhase::Downloading,
             bytes.len() as u64,
             total,
+            None,
         )
         .await;
     }
@@ -1850,13 +1934,13 @@ mod tests {
         let client = reqwest::Client::new();
 
         // Wrong SHA-256 must fail.
-        let bad = install_custom_zip(
+        let bad = stage_custom_zip(
             &client,
             &installed_root,
             "2.0.0",
-            &[],
             InstallRemotePluginInput {
                 source: PluginSourceKind::Custom,
+                task_id: None,
                 id: Some("demo.custom".into()),
                 name: Some("Demo Custom".into()),
                 package_name: None,
@@ -1871,13 +1955,13 @@ mod tests {
         assert!(bad.is_err());
 
         // Valid SHA-256 installs cleanly.
-        let installed_custom = install_custom_zip(
+        let staged_custom = stage_custom_zip(
             &client,
             &installed_root,
             "2.0.0",
-            &[],
             InstallRemotePluginInput {
                 source: PluginSourceKind::Custom,
+                task_id: None,
                 id: Some("demo.custom".into()),
                 name: Some("Demo Custom".into()),
                 package_name: None,
@@ -1890,6 +1974,15 @@ mod tests {
         )
         .await
         .unwrap();
+        commit_staged_plugin(
+            &installed_root,
+            &staged_custom.plugin_root,
+            &staged_custom.result.plugin_id,
+            &[],
+        )
+        .unwrap();
+        let _ = fs::remove_dir_all(&staged_custom.staging_dir);
+        let installed_custom = staged_custom.result;
         assert_eq!(installed_custom.plugin_id, "demo.custom");
         assert!(installed_root.join("demo.custom/plugin.json").is_file());
         assert!(installed_root
@@ -1898,12 +1991,12 @@ mod tests {
 
         // Community npm .tgz installs cleanly with shasum verification.
         let npm_base = format!("http://{addr}");
-        let installed_community = install_community_opencode(
+        let staged_community = stage_community_opencode(
             &client,
             &installed_root,
-            &[],
             InstallRemotePluginInput {
                 source: PluginSourceKind::Community,
+                task_id: None,
                 id: None,
                 name: Some("Demo Community".into()),
                 package_name: Some("@magpie-community/opencode-demo-auth".into()),
@@ -1917,6 +2010,15 @@ mod tests {
         )
         .await
         .unwrap();
+        commit_staged_plugin(
+            &installed_root,
+            &staged_community.plugin_root,
+            &staged_community.result.plugin_id,
+            &[],
+        )
+        .unwrap();
+        let _ = fs::remove_dir_all(&staged_community.staging_dir);
+        let installed_community = staged_community.result;
         assert_eq!(
             installed_community.plugin_id,
             "community.opencode-demo-auth"
@@ -1976,13 +2078,13 @@ mod tests {
 
         let installed_root = temp.path().join("installed");
         fs::create_dir_all(&installed_root).unwrap();
-        let result = install_from_local_path(
+        let staged = stage_from_local_path(
             &installed_root,
             "2.0.0",
-            &[],
             src_dir.to_str().unwrap(),
             InstallRemotePluginInput {
                 source: PluginSourceKind::Community,
+                task_id: None,
                 id: None,
                 name: None,
                 package_name: None,
@@ -1995,6 +2097,15 @@ mod tests {
         )
         .await
         .unwrap();
+        commit_staged_plugin(
+            &installed_root,
+            &staged.plugin_root,
+            &staged.result.plugin_id,
+            &[],
+        )
+        .unwrap();
+        let _ = fs::remove_dir_all(&staged.staging_dir);
+        let result = staged.result;
         assert_eq!(result.plugin_id, "community.local-demo-plugin");
         assert_eq!(result.version, "0.2.0");
         assert!(installed_root
@@ -2115,6 +2226,114 @@ mod tests {
             RemotePluginInstallStatus::UpdateAvailable
         );
 
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn stages_multiple_plugins_concurrently_without_interfering() {
+        let zip_a = build_test_zip(&[
+            (
+                "plugin-a/plugin.json",
+                br#"{"apiVersion":1,"id":"demo.alpha","name":"Alpha","version":"1.0.0","icon":"icon.svg","entry":"main.ts"}"#,
+            ),
+            ("plugin-a/icon.svg", b"<svg/>"),
+            ("plugin-a/main.ts", b"export default {};"),
+        ]);
+        let zip_b = build_test_zip(&[
+            (
+                "plugin-b/plugin.json",
+                br#"{"apiVersion":1,"id":"demo.beta","name":"Beta","version":"1.0.0","icon":"icon.svg","entry":"main.ts"}"#,
+            ),
+            ("plugin-b/icon.svg", b"<svg/>"),
+            ("plugin-b/main.ts", b"export default {};"),
+        ]);
+        let barrier = std::sync::Arc::new(tokio::sync::Barrier::new(2));
+        let barrier_a = barrier.clone();
+        let barrier_b = barrier.clone();
+        let app = Router::new()
+            .route(
+                "/alpha.zip",
+                get(move || {
+                    let bytes = zip_a.clone();
+                    let barrier = barrier_a.clone();
+                    async move {
+                        // Both downloads must arrive concurrently to pass the barrier.
+                        barrier.wait().await;
+                        bytes
+                    }
+                }),
+            )
+            .route(
+                "/beta.zip",
+                get(move || {
+                    let bytes = zip_b.clone();
+                    let barrier = barrier_b.clone();
+                    async move {
+                        barrier.wait().await;
+                        bytes
+                    }
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let temp = tempfile::tempdir().unwrap();
+        let installed_root = temp.path().join("installed");
+        fs::create_dir_all(&installed_root).unwrap();
+        let client = reqwest::Client::new();
+
+        let (res_a, res_b) = tokio::time::timeout(Duration::from_secs(5), async {
+            tokio::join!(
+                stage_custom_zip(
+                    &client,
+                    &installed_root,
+                    "2.0.0",
+                    InstallRemotePluginInput {
+                        source: PluginSourceKind::Custom,
+                        task_id: Some("task-a".into()),
+                        id: Some("demo.alpha".into()),
+                        name: Some("Alpha".into()),
+                        package_name: None,
+                        download_url: Some(format!("http://{addr}/alpha.zip")),
+                        sha256: None,
+                        icon_url: None,
+                        registry_url: None,
+                    },
+                    None,
+                ),
+                stage_custom_zip(
+                    &client,
+                    &installed_root,
+                    "2.0.0",
+                    InstallRemotePluginInput {
+                        source: PluginSourceKind::Custom,
+                        task_id: Some("task-b".into()),
+                        id: Some("demo.beta".into()),
+                        name: Some("Beta".into()),
+                        package_name: None,
+                        download_url: Some(format!("http://{addr}/beta.zip")),
+                        sha256: None,
+                        icon_url: None,
+                        registry_url: None,
+                    },
+                    None,
+                ),
+            )
+        })
+        .await
+        .expect("both downloads must proceed concurrently past the barrier");
+
+        let staged_a = res_a.unwrap();
+        let staged_b = res_b.unwrap();
+        assert_eq!(staged_a.result.plugin_id, "demo.alpha");
+        assert_eq!(staged_b.result.plugin_id, "demo.beta");
+        commit_staged_plugin(&installed_root, &staged_a.plugin_root, "demo.alpha", &[]).unwrap();
+        commit_staged_plugin(&installed_root, &staged_b.plugin_root, "demo.beta", &[]).unwrap();
+        let _ = fs::remove_dir_all(&staged_a.staging_dir);
+        let _ = fs::remove_dir_all(&staged_b.staging_dir);
+        assert!(installed_root.join("demo.alpha/plugin.json").is_file());
+        assert!(installed_root.join("demo.beta/plugin.json").is_file());
         server.abort();
     }
 }

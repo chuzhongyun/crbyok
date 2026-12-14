@@ -61,9 +61,9 @@ pub(super) fn project(
             // client batches them together with the real finish notification.
             continue;
         }
-        if completion.task_id.is_empty() || completion.title.is_empty() {
+        if completion.task_id.is_empty() {
             return Err(Error::Protocol(
-                "background task completion requires task_id and title".into(),
+                "background task completion requires task_id".into(),
             ));
         }
         let agent_id = match kind {
@@ -78,11 +78,7 @@ pub(super) fn project(
                         .subagent_id
                         .as_deref()
                         .filter(|id| !id.is_empty())
-                        .ok_or_else(|| {
-                            Error::Protocol(
-                                "background subagent completion has no subagent_id".into(),
-                            )
-                        })?,
+                        .unwrap_or(&completion.task_id),
                 )
             }
             pb::BackgroundTaskKind::Unspecified => unreachable!(),
@@ -90,12 +86,12 @@ pub(super) fn project(
         let tool_call_id = completion
             .tool_call_id
             .as_deref()
-            .filter(|id| !id.is_empty())
-            .ok_or_else(|| {
-                Error::Protocol("background task completion has no tool_call_id".into())
-            })?;
+            .filter(|id| !id.is_empty());
         let task_identity = agent_id.unwrap_or(&completion.task_id);
-        let identity = format!("{}:{task_identity}:{tool_call_id}", kind.as_str_name());
+        let identity = match tool_call_id {
+            Some(tool_call_id) => format!("{}:{task_identity}:{tool_call_id}", kind.as_str_name()),
+            None => format!("{}:{task_identity}", kind.as_str_name()),
+        };
         let context = completion_context(completion, kind, agent_id)?;
         if completions
             .insert(identity.clone(), (completion, context))
@@ -132,7 +128,7 @@ pub(super) fn project(
             is_simulated_msg: Some(true),
             simulated_msg_reason: Some(pb::SimulatedMsgReason::BackgroundTaskCompletion as i32),
             simulated_message_metadata: Some(pb::user_message::SimulatedMessageMetadata {
-                title: Some(first.title.clone()),
+                title: Some(effective_title(first).to_owned()),
                 task_id: Some(first.task_id.clone()),
                 ..Default::default()
             }),
@@ -173,7 +169,7 @@ fn completion_context(
         ),
         format!("status: {}", status_name(status)),
         format!("task_id: {}", completion.task_id),
-        format!("title: {}", completion.title),
+        format!("title: {}", effective_title(completion)),
     ];
     optional_field(
         &mut fields,
@@ -200,11 +196,115 @@ fn optional_field(fields: &mut Vec<String>, name: &str, value: Option<&str>) {
     }
 }
 
+fn effective_title(completion: &pb::BackgroundTaskCompletion) -> &str {
+    if completion.title.is_empty() {
+        &completion.task_id
+    } else {
+        &completion.title
+    }
+}
+
 fn status_name(status: pb::BackgroundTaskStatus) -> &'static str {
     match status {
         pb::BackgroundTaskStatus::Success => "success",
         pb::BackgroundTaskStatus::Error => "error",
         pb::BackgroundTaskStatus::Aborted => "aborted",
         pb::BackgroundTaskStatus::Unspecified => unreachable!(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn subagent_completion(
+        task_id: &str,
+        subagent_id: Option<&str>,
+        tool_call_id: Option<&str>,
+        title: &str,
+    ) -> pb::BackgroundTaskCompletionAction {
+        pb::BackgroundTaskCompletionAction {
+            completions: vec![pb::BackgroundTaskCompletion {
+                task_id: task_id.into(),
+                kind: pb::BackgroundTaskKind::Subagent as i32,
+                status: pb::BackgroundTaskStatus::Success as i32,
+                title: title.into(),
+                detail: Some("done".into()),
+                reason: pb::BackgroundTaskCompletionReason::TaskFinished as i32,
+                subagent_id: subagent_id.map(str::to_owned),
+                tool_call_id: tool_call_id.map(str::to_owned),
+                ..Default::default()
+            }],
+        }
+    }
+
+    #[test]
+    fn subagent_with_explicit_ids_preserves_exact_identity_and_context() {
+        let projection = project(
+            &subagent_completion("task-1", Some("agent-1"), Some("tool-1"), "Inspect repo"),
+            pb::AgentMode::Agent as i32,
+        )
+        .unwrap();
+        assert_eq!(
+            projection.turn_user.message_id,
+            "background-completed:BACKGROUND_TASK_KIND_SUBAGENT:agent-1:tool-1"
+        );
+        assert_eq!(
+            projection.context,
+            concat!(
+                "<system_notification>\n",
+                "The following task has finished. If you were already aware, ignore this notification and do not restate prior responses.\n\n",
+                "<task>\n",
+                "kind: subagent\n",
+                "status: success\n",
+                "task_id: task-1\n",
+                "title: Inspect repo\n",
+                "tool_call_id: tool-1\n",
+                "agent_id: agent-1\n",
+                "detail: done\n",
+                "</task>\n",
+                "</system_notification>"
+            )
+        );
+    }
+
+    #[test]
+    fn subagent_missing_or_empty_subagent_id_falls_back_to_task_id() {
+        for subagent_id in [None, Some("")] {
+            let projection = project(
+                &subagent_completion("agent-fallback", subagent_id, Some("tool-1"), "Subtask"),
+                pb::AgentMode::Agent as i32,
+            )
+            .unwrap();
+            assert_eq!(
+                projection.turn_user.message_id,
+                "background-completed:BACKGROUND_TASK_KIND_SUBAGENT:agent-fallback:tool-1"
+            );
+            assert!(projection.context.contains("agent_id: agent-fallback\n"));
+        }
+    }
+
+    #[test]
+    fn subagent_without_tool_call_id_or_title_still_projects_cleanly() {
+        let projection = project(
+            &subagent_completion("task-only", None, None, ""),
+            pb::AgentMode::Agent as i32,
+        )
+        .unwrap();
+        assert_eq!(
+            projection.turn_user.message_id,
+            "background-completed:BACKGROUND_TASK_KIND_SUBAGENT:task-only"
+        );
+        assert!(projection.context.contains("title: task-only\n"));
+        assert!(projection.context.contains("agent_id: task-only\n"));
+        assert!(!projection.context.contains("tool_call_id:"));
+        assert_eq!(
+            projection
+                .turn_user
+                .simulated_message_metadata
+                .as_ref()
+                .and_then(|meta| meta.title.as_deref()),
+            Some("task-only")
+        );
     }
 }

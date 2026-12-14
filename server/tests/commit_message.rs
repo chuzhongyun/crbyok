@@ -44,7 +44,7 @@ fn model_input(model_id: &str) -> ModelConfigInput {
         sort_order: 1,
         display_name: "Qwen Flash".into(),
         group_name: None,
-        hidden: false,
+        visible_clients: None,
         model_type: ModelType::OpenAi,
         base_url: "https://example.com/v1".into(),
         use_full_url: false,

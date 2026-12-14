@@ -5,6 +5,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::harness::HarnessClient;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PluginRuntimeState {
@@ -271,6 +273,8 @@ pub struct PluginDescriptor {
     pub custom_name: Option<String>,
     #[serde(default = "default_true")]
     pub enabled: bool,
+    #[serde(default = "HarnessClient::all")]
+    pub enabled_clients: Vec<HarnessClient>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub login_browser: Option<String>,
     pub version: String,
@@ -288,6 +292,7 @@ pub struct PluginDescriptor {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PluginInstallPhase {
+    Queued,
     Resolving,
     Downloading,
     Verifying,
@@ -301,6 +306,7 @@ pub enum PluginInstallPhase {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginInstallProgress {
+    pub task_id: String,
     pub target_id: String,
     pub name: String,
     pub phase: PluginInstallPhase,
@@ -308,6 +314,12 @@ pub struct PluginInstallProgress {
     pub total_bytes: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginInstallStatusList {
+    pub items: Vec<PluginInstallProgress>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -343,6 +355,8 @@ pub struct RemotePluginCatalog {
 #[serde(rename_all = "camelCase")]
 pub struct InstallRemotePluginRequest {
     pub source: PluginSourceKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -480,6 +494,8 @@ fn default_true() -> bool {
 pub struct PluginSettingsRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled_clients: Option<Vec<HarnessClient>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

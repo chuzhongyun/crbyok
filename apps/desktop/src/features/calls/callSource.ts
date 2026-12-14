@@ -1,5 +1,44 @@
+import type { IconifyIcon } from "@iconify/react/offline";
+import cursorIconUrl from "../../design/assets/icons/cursor.svg";
 import type { CallSummary, Model, PluginDescriptor } from "../../api/generated";
+import { formatCursorDisplayName, preferences } from "../../app/preferences";
 import { modelProviderName, providerDomain } from "../../shared/utils/modelProvider";
+import { claudeIcon, openAiIcon } from "../../ui/icons";
+
+export type CallClientKind = "cursor" | "claude_code" | "codex" | "external_api" | "model_test";
+
+export type CallClientInfo = {
+  kind: CallClientKind;
+  label: string;
+  icon?: IconifyIcon | string;
+};
+
+/**
+ * Resolves which client/caller originated a recorded call from its `call_id` prefix
+ * and route metadata (`Cursor / Grok Build`, `Claude Code`, `Codex`, `外部 API`, `模型测试`).
+ */
+export function resolveCallClient(
+  call: Pick<CallSummary, "call_id" | "call_kind" | "route">,
+): CallClientInfo {
+  const id = call.call_id?.trim() ?? "";
+  if (id.startsWith("harness:codex:")) {
+    return { kind: "codex", label: "Codex", icon: openAiIcon };
+  }
+  if (id.startsWith("harness:claude-code:")) {
+    return { kind: "claude_code", label: "Claude Code", icon: claudeIcon };
+  }
+  if (id.startsWith("external-api:")) {
+    return { kind: "external_api", label: t("外部 API") };
+  }
+  if (id.startsWith("model-test-")) {
+    return { kind: "model_test", label: t("模型测试") };
+  }
+  return {
+    kind: "cursor",
+    label: formatCursorDisplayName(preferences.getSnapshot().cursorDisplayNameMode),
+    icon: cursorIconUrl,
+  };
+}
 
 function parsePluginId(call: Pick<CallSummary, "model_hash" | "provider_url">): string | null {
   const hash = call.model_hash?.trim() ?? "";

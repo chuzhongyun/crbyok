@@ -5,6 +5,7 @@ import { JsonEditor } from "../../ui/JsonEditor";
 import { SourceBadge } from "../../ui/SourceBadge";
 import { Tabs, type TabItem } from "../../ui/Tabs";
 import { callRouteLabel } from "./CallTable";
+import { resolveCallClient } from "./callSource";
 import styles from "./CallDetails.module.scss";
 
 const show = (value: string | number | null | undefined) => value ?? "-";
@@ -76,8 +77,10 @@ export function CallDetails({
   const loadedBytes = chunks.reduce((total, chunk) => total + chunk.byte_count, 0);
   const totalCount = totalChunks ?? chunks.length;
 
+  const clientInfo = resolveCallClient(call);
   const fields: Array<[string, ReactNode]> = [
     ["Call ID", <code>{call.call_id}</code>],
+    [t("客户端"), <SourceBadge key="client" label={clientInfo.label} />],
     [t("调用类型"), <code>{call.call_kind === "cursor_official" ? t("Cursor 官方") : "LLM"}</code>],
     [t("路由"), <code>{callRouteLabel(call)}</code>],
     ...(sourceLabel ? [[t("来源"), <SourceBadge key="source" label={sourceLabel} />] as [string, ReactNode]] : []),

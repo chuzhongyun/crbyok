@@ -1,0 +1,59 @@
+@use "../../../styles/typography" as type;
+
+.selfTest {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+
+  p {
+    margin: 0;
+  }
+}
+
+.note {
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+  line-height: 1.55;
+}
+
+.error {
+  color: var(--oa-status-danger);
+}
+
+.passed {
+  color: var(--oa-status-success);
+}
+
+.checks {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: type.$font-size-xs;
+  line-height: 1.5;
+
+  small {
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-xs;
+  }
+}
+
+.checkHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+
+  strong {
+    font-size: type.$font-size-base;
+  }
+}

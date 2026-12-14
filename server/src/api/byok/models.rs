@@ -1,19 +1,41 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
+use control_api::HarnessClient;
 use serde_json::{json, Value};
 
 use crate::{plugin::PluginRegistry, storage::Store, Result};
 
 #[derive(Clone)]
-pub(super) struct ListedModel {
-    pub public_id: String,
-    pub internal_id: String,
-    pub display_name: String,
+pub(crate) struct ListedModel {
+    pub(crate) public_id: String,
+    pub(crate) internal_id: String,
+    pub(crate) raw_model_id: String,
+    pub(crate) display_name: String,
+    pub(crate) group_label: String,
+    pub(crate) visible_clients: Vec<HarnessClient>,
+    pub(crate) context_window_tokens: Option<u64>,
+    pub(crate) reasoning_levels: Vec<String>,
+    pub(crate) images: bool,
 }
 
-pub(super) async fn list(store: &Store, plugins: &PluginRegistry) -> Result<Vec<ListedModel>> {
+impl ListedModel {
+    pub(crate) fn visible_for(&self, client: HarnessClient) -> bool {
+        self.visible_clients.contains(&client)
+    }
+}
+
+pub(crate) async fn list(store: &Store, plugins: &PluginRegistry) -> Result<Vec<ListedModel>> {
     let mut models = Vec::new();
     let mut ids = HashSet::new();
+    let provider_levels: HashMap<String, Vec<String>> = store
+        .providers()
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .flat_map(|provider| provider.models)
+        .filter(|model| !model.supported_reasoning_levels.is_empty())
+        .map(|model| (model.id, model.supported_reasoning_levels))
+        .collect();
     let mut configured = store.models().await?;
     configured.sort_by(|left, right| {
         left.sort_order
@@ -35,10 +57,43 @@ pub(super) async fn list(store: &Store, plugins: &PluginRegistry) -> Result<Vec<
             });
         let public_id = format!("{group}/{}", model.model_id);
         if ids.insert(public_id.clone()) {
+            let mut reasoning_levels = provider_levels.get(&model.id).cloned().unwrap_or_default();
+            let configured_effort = model
+                .reasoning_effort
+                .as_deref()
+                .or(model.anthropic_thinking_effort.as_deref())
+                .map(str::trim)
+                .filter(|value| !value.is_empty());
+            if reasoning_levels.is_empty() {
+                if let Some(effort) = configured_effort {
+                    for level in ["low", "medium", "high", "xhigh", "max"] {
+                        reasoning_levels.push(level.to_owned());
+                    }
+                    if !reasoning_levels
+                        .iter()
+                        .any(|item| item.eq_ignore_ascii_case(effort))
+                    {
+                        reasoning_levels.push(effort.to_owned());
+                    }
+                }
+            } else if let Some(effort) = configured_effort {
+                if !reasoning_levels
+                    .iter()
+                    .any(|item| item.eq_ignore_ascii_case(effort))
+                {
+                    reasoning_levels.push(effort.to_owned());
+                }
+            }
             models.push(ListedModel {
                 public_id,
                 internal_id: model.id,
+                raw_model_id: model.model_id,
                 display_name: model.display_name,
+                group_label: group,
+                visible_clients: model.visible_clients,
+                context_window_tokens: model.context_window_tokens,
+                reasoning_levels,
+                images: true,
             });
         }
     }
@@ -51,7 +106,13 @@ pub(super) async fn list(store: &Store, plugins: &PluginRegistry) -> Result<Vec<
             models.push(ListedModel {
                 public_id,
                 internal_id: model.id,
+                raw_model_id: model.model_id,
                 display_name: model.display_name,
+                group_label: model.plugin_name,
+                visible_clients: model.visible_clients,
+                context_window_tokens: None,
+                reasoning_levels: Vec::new(),
+                images: model.images,
             });
         }
     }

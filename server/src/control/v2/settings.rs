@@ -325,6 +325,48 @@ pub(super) async fn update_desktop(
     }))
 }
 
+fn api_interface_locale(locale: crate::storage::InterfaceLocale) -> api::InterfaceLocale {
+    match locale {
+        crate::storage::InterfaceLocale::ZhCn => api::InterfaceLocale::ZhCn,
+        crate::storage::InterfaceLocale::EnUs => api::InterfaceLocale::EnUs,
+        crate::storage::InterfaceLocale::PtBr => api::InterfaceLocale::PtBr,
+    }
+}
+
+fn storage_interface_locale(locale: api::InterfaceLocale) -> crate::storage::InterfaceLocale {
+    match locale {
+        api::InterfaceLocale::ZhCn => crate::storage::InterfaceLocale::ZhCn,
+        api::InterfaceLocale::EnUs => crate::storage::InterfaceLocale::EnUs,
+        api::InterfaceLocale::PtBr => crate::storage::InterfaceLocale::PtBr,
+    }
+}
+
+pub(super) async fn get_cursor_errors(
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::CursorErrorSettings>> {
+    let settings = service.cursor_error_settings().await?;
+    Ok(Json(api::CursorErrorSettings {
+        localize_enabled: settings.localize_enabled,
+        interface_locale: api_interface_locale(settings.interface_locale),
+    }))
+}
+
+pub(super) async fn update_cursor_errors(
+    State(service): State<ControlService>,
+    ApiJson(body): ApiJson<api::CursorErrorSettingsInput>,
+) -> ApiResult<Json<api::CursorErrorSettings>> {
+    let saved = service
+        .update_cursor_error_settings(crate::storage::CursorErrorSettingsInput {
+            localize_enabled: body.localize_enabled,
+            interface_locale: body.interface_locale.map(storage_interface_locale),
+        })
+        .await?;
+    Ok(Json(api::CursorErrorSettings {
+        localize_enabled: saved.localize_enabled,
+        interface_locale: api_interface_locale(saved.interface_locale),
+    }))
+}
+
 pub(super) async fn get_commit(
     State(service): State<ControlService>,
     headers: HeaderMap,

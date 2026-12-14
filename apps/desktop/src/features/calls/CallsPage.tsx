@@ -6,9 +6,10 @@ import { useModels } from "../../api/models";
 import { useOverview } from "../../api/overview";
 import { usePlugins } from "../../api/plugins";
 import { useI18n } from "../../i18n/store";
+import { useCursorDisplayName } from "../../app/preferences";
 import { buildModelSelectOptions } from "../../shared/utils/modelOptions";
 import { CallTable } from "./CallTable";
-import { resolveCallSource } from "./callSource";
+import { resolveCallClient, resolveCallSource, type CallClientKind } from "./callSource";
 import { PageContent } from "../../shell/layout/PageContent";
 import { PageActions } from "../../shell/PageActions";
 import { Button } from "../../ui/Button";
@@ -18,7 +19,9 @@ import styles from "./CallsPage.module.scss";
 
 export function CallsPage() {
   const { locale } = useI18n();
+  const cursorDisplayName = useCursorDisplayName();
   const [statusFilter, setStatusFilter] = useState("");
+  const [clientFilter, setClientFilter] = useState<"" | CallClientKind>("");
   const [modelFilter, setModelFilter] = useState("");
   const { data: catalog } = useModels();
   const { data: plugins = [] } = usePlugins();
@@ -28,7 +31,11 @@ export function CallsPage() {
     model_hash: modelFilter || null,
   });
   const navigate = useNavigate();
-  const calls = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? [], [query.data]);
+  const rawCalls = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? [], [query.data]);
+  const calls = useMemo(
+    () => (clientFilter ? rawCalls.filter((call) => resolveCallClient(call).kind === clientFilter) : rawCalls),
+    [clientFilter, rawCalls],
+  );
   const observedModels = useMemo(() => {
     const byHash = new Map<string, OverviewObservedModel>();
     for (const item of allTimeOverview?.observed_models ?? []) {
@@ -77,7 +84,7 @@ export function CallsPage() {
       ) : calls.length === 0 && !query.isLoading ? (
         <div className={styles.stateBox}>
           <strong>{t("暂无调用记录")}</strong>
-          <span>{t("开启 Cursor 接管或调用外部 API 后，记录会实时显示在这里。")}</span>
+          <span>{t("开启任意客户端接管或调用外部 API 后，记录会实时显示在这里。")}</span>
         </div>
       ) : (
         <>
@@ -108,6 +115,20 @@ export function CallsPage() {
     <>
       <PageActions position="left">
         <div className={styles.filters}>
+          <Select
+            variant="toolbar"
+            ariaLabel={t("按客户端筛选")}
+            value={clientFilter}
+            options={[
+              { value: "", label: t("全部客户端") },
+              { value: "cursor", label: cursorDisplayName },
+              { value: "claude_code", label: "Claude Code" },
+              { value: "codex", label: "Codex" },
+              { value: "external_api", label: t("外部 API") },
+              { value: "model_test", label: t("模型测试") },
+            ]}
+            onChange={(value) => setClientFilter(value as "" | CallClientKind)}
+          />
           <Select
             variant="toolbar"
             ariaLabel={t("按状态筛选")}

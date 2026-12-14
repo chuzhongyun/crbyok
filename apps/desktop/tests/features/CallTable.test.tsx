@@ -53,7 +53,7 @@ const sampleCall: CallSummary = {
 };
 
 describe("CallTable", () => {
-  it("renders 9 core columns in simple mode and full columns in expert mode", () => {
+  it("renders 10 core columns in simple mode and full columns in expert mode", () => {
     preferences.setMode("simple");
     const { rerender } = render(
       <TooltipProvider>
@@ -62,7 +62,8 @@ describe("CallTable", () => {
     );
 
     const simpleHeaders = screen.getAllByRole("columnheader").map((el) => el.textContent);
-    expect(simpleHeaders).toHaveLength(9);
+    expect(simpleHeaders).toHaveLength(10);
+    expect(simpleHeaders).toContain("客户端");
     expect(simpleHeaders).not.toContain("TTFB");
     expect(simpleHeaders).not.toContain("Call ID");
 
@@ -98,18 +99,27 @@ describe("CallTable", () => {
     expect(screen.getByText("Cursor 官方")).toBeInTheDocument();
   });
 
-  it("renders inline source badges when sourceForCall is provided", () => {
+  it("renders inline source badges and client labels across harnesses", () => {
     preferences.setMode("simple");
     render(
       <TooltipProvider>
         <CallTable
-          calls={[sampleCall]}
+          calls={[
+            sampleCall,
+            { ...sampleCall, call_id: "harness:codex:123" },
+            { ...sampleCall, call_id: "harness:claude-code:456" },
+            { ...sampleCall, call_id: "external-api:789" },
+          ]}
           sourceForCall={() => "商汤小浣熊"}
           onDetails={vi.fn()}
         />
       </TooltipProvider>,
     );
-    expect(screen.getByText("Primary")).toBeInTheDocument();
-    expect(screen.getByText("商汤小浣熊")).toBeInTheDocument();
+    expect(screen.getAllByText("Primary").length).toBe(4);
+    expect(screen.getAllByText("商汤小浣熊").length).toBe(4);
+    expect(screen.getByText("Cursor")).toBeInTheDocument();
+    expect(screen.getByText("Codex")).toBeInTheDocument();
+    expect(screen.getByText("Claude Code")).toBeInTheDocument();
+    expect(screen.getByText("外部 API")).toBeInTheDocument();
   });
 });

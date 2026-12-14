@@ -11,12 +11,24 @@ import { applyTheme, isThemeId, watchSystemTheme, type ThemeId } from "../design
 export type InterfaceMode = "simple" | "expert";
 export type UpdateMode = "auto" | "manual" | "off";
 export type AccountDisplayMode = "partial" | "full" | "blur";
+export type CursorDisplayNameMode = "cursor" | "grok_build" | "both";
+
+export function formatCursorDisplayName(mode: CursorDisplayNameMode): string {
+  if (mode === "grok_build") return "Grok Build";
+  if (mode === "both") return "Cursor / Grok Build";
+  return "Cursor";
+}
+
+export function formatCursorShortDisplayName(mode: CursorDisplayNameMode): string {
+  return mode === "grok_build" ? "Grok Build" : "Cursor";
+}
 
 type Preferences = {
   theme: ThemeId;
   mode: InterfaceMode;
   updateMode: UpdateMode;
   accountDisplayMode: AccountDisplayMode;
+  cursorDisplayNameMode: CursorDisplayNameMode;
   developerMode: boolean;
 };
 
@@ -24,6 +36,7 @@ const THEME_KEY = "crbyok.theme";
 const MODE_KEY = "crbyok.interface-mode";
 const UPDATE_MODE_KEY = "crbyok.update-mode";
 const ACCOUNT_DISPLAY_MODE_KEY = "crbyok.account-display-mode";
+const CURSOR_DISPLAY_NAME_KEY = "crbyok.cursor-display-name";
 const DEVELOPER_MODE_KEY = "crbyok.developer-mode";
 
 function savedTheme(): ThemeId {
@@ -61,6 +74,15 @@ function savedAccountDisplayMode(): AccountDisplayMode {
   }
 }
 
+function savedCursorDisplayNameMode(): CursorDisplayNameMode {
+  try {
+    const saved = localStorage.getItem(CURSOR_DISPLAY_NAME_KEY);
+    return saved === "grok_build" || saved === "both" ? saved : "cursor";
+  } catch {
+    return "cursor";
+  }
+}
+
 function savedDeveloperMode(): boolean {
   try {
     return localStorage.getItem(DEVELOPER_MODE_KEY) === "true";
@@ -74,6 +96,7 @@ let snapshot: Preferences = {
   mode: savedMode(),
   updateMode: savedUpdateMode(),
   accountDisplayMode: savedAccountDisplayMode(),
+  cursorDisplayNameMode: savedCursorDisplayNameMode(),
   developerMode: savedDeveloperMode(),
 };
 const listeners = new Set<() => void>();
@@ -141,6 +164,14 @@ export const preferences = {
     }
     update({ accountDisplayMode });
   },
+  setCursorDisplayNameMode(cursorDisplayNameMode: CursorDisplayNameMode) {
+    try {
+      localStorage.setItem(CURSOR_DISPLAY_NAME_KEY, cursorDisplayNameMode);
+    } catch {
+      // Same as above.
+    }
+    update({ cursorDisplayNameMode });
+  },
   setDeveloperMode(developerMode: boolean) {
     try {
       localStorage.setItem(DEVELOPER_MODE_KEY, String(developerMode));
@@ -165,4 +196,12 @@ export function useUpdateMode(): UpdateMode {
 
 export function useAccountDisplayMode(): AccountDisplayMode {
   return usePreferences().accountDisplayMode;
+}
+
+export function useCursorDisplayNameMode(): CursorDisplayNameMode {
+  return usePreferences().cursorDisplayNameMode;
+}
+
+export function useCursorDisplayName(): string {
+  return formatCursorDisplayName(useCursorDisplayNameMode());
 }

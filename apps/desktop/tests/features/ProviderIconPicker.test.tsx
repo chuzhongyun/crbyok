@@ -1,6 +1,6 @@
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ProviderIconCard } from "../../src/features/models/ProviderIconPicker";
+import { ProviderIconCard } from "../../src/features/providers/ProviderIconPicker";
 
 const mocks = vi.hoisted(() => ({
   providersFetchFavicon: vi.fn(),

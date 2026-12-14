@@ -1,6 +1,7 @@
 //! Defines model and provider configuration.
 use std::{fmt, str::FromStr};
 
+use control_api::HarnessClient;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -100,7 +101,7 @@ pub struct ModelConfigInput {
     #[serde(default)]
     pub group_name: Option<String>,
     #[serde(default)]
-    pub hidden: bool,
+    pub visible_clients: Option<Vec<HarnessClient>>,
     #[serde(rename = "type")]
     pub model_type: ModelType,
     pub base_url: String,
@@ -165,7 +166,7 @@ pub struct ModelConfig {
     pub display_name: String,
     pub group_name: Option<String>,
     pub provider_icon: String,
-    pub hidden: bool,
+    pub visible_clients: Vec<HarnessClient>,
     #[serde(rename = "type")]
     pub model_type: ModelType,
     pub base_url: String,
@@ -193,6 +194,10 @@ pub struct ModelConfig {
 }
 
 impl ModelConfig {
+    pub fn visible_for(&self, client: HarnessClient) -> bool {
+        self.visible_clients.contains(&client)
+    }
+
     pub fn provider_type(&self) -> ProviderType {
         match self.model_type {
             ModelType::Anthropic => ProviderType::Anthropic,
@@ -294,7 +299,10 @@ pub fn normalize_model_input(input: &ModelConfigInput) -> Result<ModelConfigInpu
         sort_order: input.sort_order.max(0),
         display_name,
         group_name,
-        hidden: input.hidden,
+        visible_clients: input
+            .visible_clients
+            .as_deref()
+            .map(HarnessClient::normalize),
         model_type: input.model_type,
         base_url,
         use_full_url: input.use_full_url,
@@ -350,6 +358,7 @@ pub struct ProviderConfig {
     pub name: String,
     pub icon: String,
     pub enabled: bool,
+    pub enabled_clients: Vec<HarnessClient>,
     #[serde(rename = "type")]
     pub model_type: ModelType,
     pub base_url: String,
@@ -379,6 +388,8 @@ pub struct ProviderConfigInput {
     pub icon: String,
     #[serde(default = "default_true")]
     pub enabled: bool,
+    #[serde(default = "HarnessClient::all")]
+    pub enabled_clients: Vec<HarnessClient>,
     #[serde(rename = "type")]
     pub model_type: ModelType,
     pub base_url: String,
@@ -431,7 +442,7 @@ pub struct ProviderModelConfig {
     pub model_id: String,
     pub display_name: String,
     pub tooltip_data: String,
-    pub hidden: bool,
+    pub visible_clients: Option<Vec<HarnessClient>>,
     pub reasoning_effort: Option<String>,
     pub supported_reasoning_levels: Vec<String>,
     pub context_window_tokens: Option<u64>,
@@ -452,7 +463,7 @@ pub struct ProviderModelInput {
     #[serde(default)]
     pub tooltip_data: String,
     #[serde(default)]
-    pub hidden: bool,
+    pub visible_clients: Option<Vec<HarnessClient>>,
     #[serde(default)]
     pub reasoning_effort: Option<String>,
     #[serde(default)]
@@ -476,9 +487,11 @@ pub struct ProviderModelUpdateInput {
     #[serde(default)]
     pub tooltip_data: String,
     #[serde(default)]
-    pub hidden: bool,
+    pub visible_clients: Option<Vec<HarnessClient>>,
     #[serde(default)]
     pub reasoning_effort: Option<String>,
+    #[serde(default)]
+    pub supported_reasoning_levels: Vec<String>,
     #[serde(default)]
     pub context_window_tokens: Option<u64>,
     #[serde(default)]
@@ -531,6 +544,7 @@ pub fn normalize_provider_input(input: &ProviderConfigInput) -> Result<ProviderC
         name,
         icon,
         enabled: input.enabled,
+        enabled_clients: HarnessClient::normalize(&input.enabled_clients),
         model_type: input.model_type,
         base_url,
         use_full_url: input.use_full_url,
@@ -597,11 +611,12 @@ pub fn normalize_provider_model_input(
         model_id,
         display_name: Some(display_name),
         tooltip_data: input.tooltip_data.trim().to_owned(),
-        hidden: input.hidden,
+        visible_clients: input
+            .visible_clients
+            .as_deref()
+            .map(HarnessClient::normalize),
         reasoning_effort,
-        supported_reasoning_levels: normalize_reasoning_levels(
-            &input.supported_reasoning_levels,
-        ),
+        supported_reasoning_levels: normalize_reasoning_levels(&input.supported_reasoning_levels),
         context_window_tokens: positive(input.context_window_tokens, "context window")?,
         max_completion_tokens: positive(input.max_completion_tokens, "max completion tokens")?,
         anthropic_max_tokens: positive(input.anthropic_max_tokens, "Anthropic max tokens")?,
@@ -634,8 +649,12 @@ pub fn normalize_provider_model_update(
     Ok(ProviderModelUpdateInput {
         display_name,
         tooltip_data: input.tooltip_data.trim().to_owned(),
-        hidden: input.hidden,
+        visible_clients: input
+            .visible_clients
+            .as_deref()
+            .map(HarnessClient::normalize),
         reasoning_effort,
+        supported_reasoning_levels: normalize_reasoning_levels(&input.supported_reasoning_levels),
         context_window_tokens: positive(input.context_window_tokens, "context window")?,
         max_completion_tokens: positive(input.max_completion_tokens, "max completion tokens")?,
         anthropic_max_tokens: positive(input.anthropic_max_tokens, "Anthropic max tokens")?,
@@ -929,7 +948,7 @@ mod tests {
             sort_order: 0,
             display_name: "Test Model".into(),
             group_name: Some("  Custom Provider  ".into()),
-            hidden: false,
+            visible_clients: None,
             model_type: ModelType::OpenAi,
             base_url: "https://api.example.com".into(),
             use_full_url: false,

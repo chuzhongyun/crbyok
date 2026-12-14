@@ -118,6 +118,101 @@ pub(super) async fn install_linux_ca(
     )))
 }
 
+fn wants_no_cache(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::CACHE_CONTROL)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| {
+            value
+                .split(',')
+                .any(|directive| directive.trim().eq_ignore_ascii_case("no-cache"))
+        })
+}
+
+pub(super) async fn codex_status(
+    headers: HeaderMap,
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::CodexHarnessStatus>> {
+    Ok(Json(
+        service
+            .client_harnesses()
+            .codex_status(wants_no_cache(&headers))
+            .await?,
+    ))
+}
+
+pub(super) async fn codex_update_config(
+    State(service): State<ControlService>,
+    ApiJson(input): ApiJson<api::CodexHarnessConfig>,
+) -> ApiResult<Json<api::CodexHarnessStatus>> {
+    Ok(Json(
+        service
+            .client_harnesses()
+            .update_codex_config(input)
+            .await?,
+    ))
+}
+
+pub(super) async fn codex_set_enabled(
+    State(service): State<ControlService>,
+    ApiJson(input): ApiJson<api::SetHarnessEnabledRequest>,
+) -> ApiResult<Json<api::CodexHarnessStatus>> {
+    Ok(Json(
+        service
+            .client_harnesses()
+            .set_codex_enabled(input.enabled)
+            .await?,
+    ))
+}
+
+pub(super) async fn codex_test(
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::HarnessConnectivityResult>> {
+    Ok(Json(service.client_harnesses().test_codex().await?))
+}
+
+pub(super) async fn claude_code_status(
+    headers: HeaderMap,
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::ClaudeCodeHarnessStatus>> {
+    Ok(Json(
+        service
+            .client_harnesses()
+            .claude_code_status(wants_no_cache(&headers))
+            .await?,
+    ))
+}
+
+pub(super) async fn claude_code_update_config(
+    State(service): State<ControlService>,
+    ApiJson(input): ApiJson<api::ClaudeCodeHarnessConfig>,
+) -> ApiResult<Json<api::ClaudeCodeHarnessStatus>> {
+    Ok(Json(
+        service
+            .client_harnesses()
+            .update_claude_code_config(input)
+            .await?,
+    ))
+}
+
+pub(super) async fn claude_code_set_enabled(
+    State(service): State<ControlService>,
+    ApiJson(input): ApiJson<api::SetHarnessEnabledRequest>,
+) -> ApiResult<Json<api::ClaudeCodeHarnessStatus>> {
+    Ok(Json(
+        service
+            .client_harnesses()
+            .set_claude_code_enabled(input.enabled)
+            .await?,
+    ))
+}
+
+pub(super) async fn claude_code_test(
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::HarnessConnectivityResult>> {
+    Ok(Json(service.client_harnesses().test_claude_code().await?))
+}
+
 pub(super) async fn remove_linux_ca(
     State(service): State<ControlService>,
 ) -> ApiResult<Json<api::LinuxCaTrustStatus>> {

@@ -1,0 +1,282 @@
+@use "../../styles/typography" as type;
+
+.page {
+  display: grid;
+  gap: 16px;
+}
+
+.takeoverActions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.takeoverStatus {
+  min-width: 39px;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+  text-align: right;
+  white-space: nowrap;
+
+  &[data-taken] {
+    color: var(--oa-status-success);
+    font-weight: 500;
+  }
+}
+
+.cardBody {
+  display: grid;
+  padding: 0 var(--oa-space-card);
+}
+
+.cardActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.statusSuccess {
+  color: var(--oa-status-success);
+  font-size: type.$font-size-xs;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.statusWarning {
+  color: var(--oa-status-warning);
+  font-size: type.$font-size-xs;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.statusDanger {
+  color: var(--oa-status-danger);
+  font-size: type.$font-size-xs;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.errorAlert {
+  margin: 0;
+  padding: 0 0 12px;
+  color: var(--oa-status-danger);
+  font-size: type.$font-size-xs;
+  line-height: 1.5;
+}
+
+.codePath {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+  color: var(--vscode-descriptionForeground);
+  font-family: var(--oa-code-font);
+  font-size: type.$font-size-xs;
+  line-height: 1.45;
+}
+
+.row {
+  min-width: 0;
+  min-height: 46px;
+  padding: 12px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+
+  + .row {
+    border-top: 1px solid var(--vscode-sideBar-border);
+  }
+}
+
+.rowLabel {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+
+  strong {
+    font-size: type.$font-size-base;
+    font-weight: 500;
+    color: var(--vscode-foreground);
+    white-space: nowrap;
+  }
+
+  small {
+    font-size: type.$font-size-xs;
+    color: var(--vscode-descriptionForeground);
+    line-height: 1.4;
+  }
+}
+
+.rowControl {
+  flex: 0 0 auto;
+  width: min(320px, 52%);
+  min-width: 0;
+}
+
+.rowValue {
+  min-width: 0;
+  max-width: 66%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  font-size: type.$font-size-base;
+  color: var(--vscode-foreground);
+
+  code {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--oa-code-font);
+    font-size: type.$font-size-xs;
+    color: var(--vscode-descriptionForeground);
+  }
+}
+
+.mutedValue {
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+  white-space: nowrap;
+}
+
+.textButton {
+  flex: 0 0 auto;
+  padding: 2px 4px;
+  color: var(--vscode-textLink-foreground);
+  background: transparent;
+  border: 0;
+  font-size: type.$font-size-xs;
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:hover {
+    color: var(--vscode-textLink-activeForeground);
+    text-decoration: underline;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    text-decoration: none;
+  }
+}
+
+.runtimePills {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.runtimePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--vscode-sideBar-border);
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+  white-space: nowrap;
+
+  &[data-installed] {
+    color: var(--vscode-foreground);
+    border-color: var(--oa-status-success-border);
+    background: var(--oa-status-success-bg);
+  }
+}
+
+.runtimeDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--vscode-descriptionForeground) 50%, transparent);
+
+  .runtimePill[data-installed] & {
+    background: var(--oa-status-success);
+  }
+}
+
+.noticeStrip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 40%, transparent);
+  background: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 9%, transparent);
+  font-size: type.$font-size-xs;
+  line-height: 1.45;
+}
+
+.testStrip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--vscode-sideBar-border);
+  font-size: type.$font-size-xs;
+
+  &[data-passed="true"] {
+    color: var(--oa-status-success);
+    background: var(--oa-status-success-bg);
+    border-color: var(--oa-status-success-border);
+  }
+
+  &[data-passed="false"] {
+    color: var(--vscode-errorForeground);
+    background: color-mix(in srgb, var(--vscode-errorForeground) 9%, transparent);
+    border-color: color-mix(in srgb, var(--vscode-errorForeground) 35%, transparent);
+  }
+}
+
+.dialogBody {
+  display: grid;
+  gap: 10px;
+
+  p {
+    margin: 0;
+    font-size: type.$font-size-xs;
+    color: var(--vscode-descriptionForeground);
+    line-height: 1.5;
+  }
+}
+
+.commandBox {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--vscode-textCodeBlock-background);
+  font-family: var(--oa-code-font);
+  font-size: type.$font-size-xs;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+@media (max-width: 680px) {
+  .row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .rowControl,
+  .rowValue {
+    width: 100%;
+    max-width: 100%;
+    justify-content: flex-start;
+  }
+
+  .runtimePills {
+    flex: none;
+    justify-content: flex-start;
+  }
+}

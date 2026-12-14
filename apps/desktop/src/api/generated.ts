@@ -6,7 +6,7 @@ export const CONTROL_PROTOCOL_VERSION = 2 as const;
 export const DEFAULT_PAGE_SIZE = 50 as const;
 export const MAX_PAGE_SIZE = 200 as const;
 
-export const CONTROL_SCHEMA_HASH = "311c1c26ec5471fa305406802fbf14160fd5052b21c8affd31a4acfdeafd9042" as const;
+export const CONTROL_SCHEMA_HASH = "c975ba048baa589664d823e9076882a9c149e33cce601a6edae6930307335c5a" as const;
 
 export type ChangeTopic = "meta" | "models" | "calls" | "settings" | "storage" | "plugins" | "harness";
 
@@ -45,6 +45,14 @@ export const CONTROL_OPERATION_TOPICS = {
   harnessLinuxCaStatus: "harness",
   harnessLinuxCaInstall: "harness",
   harnessLinuxCaRemove: "harness",
+  harnessCodexStatus: "harness",
+  harnessCodexUpdateConfig: "harness",
+  harnessCodexSetEnabled: "harness",
+  harnessCodexTest: "harness",
+  harnessClaudeCodeStatus: "harness",
+  harnessClaudeCodeUpdateConfig: "harness",
+  harnessClaudeCodeSetEnabled: "harness",
+  harnessClaudeCodeTest: "harness",
   pluginsList: "plugins",
   pluginsGet: "plugins",
   pluginsRemove: "plugins",
@@ -93,6 +101,8 @@ export const CONTROL_OPERATION_TOPICS = {
   settingsRedactionLocalModelDelete: "settings",
   settingsDesktopGet: "settings",
   settingsDesktopUpdate: "settings",
+  settingsCursorErrorsGet: "settings",
+  settingsCursorErrorsUpdate: "settings",
   settingsCommitGet: "settings",
   settingsCommitUpdate: "settings",
   settingsPricingGet: "settings",
@@ -119,12 +129,50 @@ export const CONTROL_OPERATION_TOPICS = {
   storageResetRuntime: "storage",
   promotionsList: "meta",
   promotionsDismiss: "meta",
+  aboutGet: "meta",
 } as const satisfies Record<string, ChangeTopic>;
 
 export type ControlOperation = keyof typeof CONTROL_OPERATION_TOPICS;
 
 export function topicOf(operation: ControlOperation): ChangeTopic {
   return CONTROL_OPERATION_TOPICS[operation];
+}
+
+export interface AboutConfigResponse {
+  content: AboutRemoteContent;
+  source: AboutConfigSource;
+}
+
+export type AboutConfigSource = "remote" | "cache";
+
+export interface AboutHighlight {
+  label: string;
+  value: string;
+}
+
+export interface AboutLicenseInfo {
+  attribution?: string;
+  disclaimer?: string;
+  name?: string;
+  summary?: string;
+}
+
+export interface AboutLink {
+  actionLabel: string;
+  description?: string;
+  id: string;
+  title: string;
+  url: string;
+}
+
+export interface AboutRemoteContent {
+  headline?: string;
+  highlights?: AboutHighlight[];
+  license?: AboutLicenseInfo | null;
+  links?: AboutLink[];
+  schemaVersion: number;
+  tagline?: string;
+  updatedAt?: string | null;
 }
 
 export interface AdAction {
@@ -293,8 +341,57 @@ export interface CallSummary {
   ttft_ms?: number | null;
 }
 
+export interface ClaudeCodeHarnessConfig {
+  default_model_id?: string | null;
+  haiku_model_id?: string | null;
+  opus_model_id?: string | null;
+  skip_onboarding?: boolean;
+  sonnet_model_id?: string | null;
+}
+
+export interface ClaudeCodeHarnessStatus {
+  base_url: string;
+  config: ClaudeCodeHarnessConfig;
+  config_path: string;
+  config_state: HarnessConfigState;
+  conflict_detail?: string | null;
+  enabled: boolean;
+  has_token: boolean;
+  onboarding_path: string;
+  resolved_default_model_public_id?: string | null;
+  runtimes: ClientRuntimePresence[];
+}
+
 export interface ClearStatisticsStorageInput {
   scope?: StatisticsStorageScope;
+}
+
+export type ClientRuntimeKind = "cli" | "desktop" | "extension";
+
+export interface ClientRuntimePresence {
+  installed: boolean;
+  kind: ClientRuntimeKind;
+  label: string;
+  note?: string | null;
+  path?: string | null;
+  version?: string | null;
+}
+
+export interface CodexHarnessConfig {
+  default_model_id?: string | null;
+  reasoning_effort?: string | null;
+}
+
+export interface CodexHarnessStatus {
+  base_url: string;
+  config: CodexHarnessConfig;
+  config_path: string;
+  config_state: HarnessConfigState;
+  conflict_detail?: string | null;
+  enabled: boolean;
+  has_token: boolean;
+  resolved_model_public_id?: string | null;
+  runtimes: ClientRuntimePresence[];
 }
 
 export type CommitPromptLocale = "zh-CN" | "en-US";
@@ -340,11 +437,23 @@ export type CredentialMutation = {
 
 export type CursorCompatibility = "in_range" | "older" | "newer" | "unknown";
 
+export interface CursorErrorSettings {
+  interface_locale?: InterfaceLocale;
+  localize_enabled?: boolean;
+}
+
+export interface CursorErrorSettingsInput {
+  interface_locale?: InterfaceLocale | null;
+  localize_enabled?: boolean | null;
+}
+
 export interface CursorHarnessStatus {
   auto_update_enabled: boolean;
   ca: CaState;
   ca_install_command?: string | null;
   compatibility: CursorCompatibility;
+  compatibility_max_version?: string | null;
+  compatibility_min_version?: string | null;
   configured_models: number;
   cursor_running?: boolean | null;
   cursor_version?: string | null;
@@ -465,6 +574,18 @@ export interface FetchFaviconResponse {
   icon: string;
 }
 
+export type HarnessClient = "cursor" | "codex" | "claude_code";
+
+export type HarnessConfigState = "not_taken_over" | "applied" | "conflict" | "port_mismatch";
+
+export interface HarnessConnectivityResult {
+  duration_ms: number;
+  http_status?: number | null;
+  message: string;
+  model_id?: string | null;
+  passed: boolean;
+}
+
 export interface InstallRemotePluginRequest {
   downloadUrl?: string | null;
   iconUrl?: string | null;
@@ -474,6 +595,7 @@ export interface InstallRemotePluginRequest {
   registryUrl?: string | null;
   sha256?: string | null;
   source: PluginSourceKind;
+  taskId?: string | null;
 }
 
 export interface InstallRemotePluginResult {
@@ -485,6 +607,8 @@ export interface InstallRemotePluginResult {
 }
 
 export type IntegrationState = "disabled" | "enabling" | "enabled" | "disabling" | "degraded";
+
+export type InterfaceLocale = "zh-CN" | "en-US" | "pt-BR";
 
 export interface LinuxCaTrustStatus {
   argv_path?: string | null;
@@ -517,7 +641,6 @@ export interface Model {
   display_name: string;
   group_name?: string | null;
   has_secret: boolean;
-  hidden: boolean;
   id: string;
   max_completion_tokens?: number | null;
   model_id: string;
@@ -532,6 +655,7 @@ export interface Model {
   type: ModelType;
   updated_at_ms: number;
   use_full_url: boolean;
+  visible_clients?: HarnessClient[];
 }
 
 export interface ModelConnectivityResult {
@@ -563,7 +687,6 @@ export interface ModelInput {
   custom_headers_enabled?: boolean;
   display_name: string;
   group_name?: string | null;
-  hidden?: boolean;
   max_completion_tokens?: number | null;
   model_id: string;
   openai_endpoint?: string;
@@ -576,6 +699,7 @@ export interface ModelInput {
   tooltip_data?: string;
   type: ModelType;
   use_full_url?: boolean;
+  visible_clients?: HarnessClient[] | null;
 }
 
 export interface ModelList {
@@ -669,6 +793,7 @@ export interface PluginDescriptor {
   customName?: string | null;
   defaultName?: string;
   enabled?: boolean;
+  enabledClients?: HarnessClient[];
   icon: string;
   id: string;
   kind: PluginKind;
@@ -724,7 +849,7 @@ export interface PluginImportResult {
   warnings: string[];
 }
 
-export type PluginInstallPhase = "resolving" | "downloading" | "verifying" | "extracting" | "validating" | "reloading" | "completed" | "failed";
+export type PluginInstallPhase = "queued" | "resolving" | "downloading" | "verifying" | "extracting" | "validating" | "reloading" | "completed" | "failed";
 
 export interface PluginInstallProgress {
   downloadedBytes: number;
@@ -732,7 +857,12 @@ export interface PluginInstallProgress {
   name: string;
   phase: PluginInstallPhase;
   targetId: string;
+  taskId: string;
   totalBytes?: number | null;
+}
+
+export interface PluginInstallStatusList {
+  items: PluginInstallProgress[];
 }
 
 export type PluginKind = "native" | "opencode";
@@ -927,6 +1057,7 @@ export interface PluginRuntimeStatus {
 export interface PluginSettingsRequest {
   customName?: string | null;
   enabled?: boolean | null;
+  enabledClients?: HarnessClient[] | null;
   loginBrowser?: string | null;
 }
 
@@ -949,6 +1080,7 @@ export interface Provider {
   discovered_at_ms?: number | null;
   discovered_models: string[];
   enabled: boolean;
+  enabled_clients?: HarnessClient[];
   has_secret: boolean;
   icon: string;
   id: string;
@@ -972,6 +1104,7 @@ export interface ProviderInput {
   custom_headers_enabled?: boolean;
   discovered_models?: string[];
   enabled?: boolean;
+  enabled_clients?: HarnessClient[];
   icon?: string;
   models?: ProviderModelInput[];
   name: string;
@@ -994,7 +1127,6 @@ export interface ProviderModel {
   context_window_tokens?: number | null;
   created_at_ms: number;
   display_name: string;
-  hidden: boolean;
   id: string;
   max_completion_tokens?: number | null;
   model_id: string;
@@ -1005,6 +1137,7 @@ export interface ProviderModel {
   thinking_budget_tokens?: number | null;
   tooltip_data: string;
   updated_at_ms: number;
+  visible_clients?: HarnessClient[] | null;
 }
 
 export interface ProviderModelInput {
@@ -1012,13 +1145,13 @@ export interface ProviderModelInput {
   anthropic_thinking_effort?: string | null;
   context_window_tokens?: number | null;
   display_name?: string | null;
-  hidden?: boolean;
   max_completion_tokens?: number | null;
   model_id: string;
   reasoning_effort?: string | null;
   supported_reasoning_levels?: string[];
   thinking_budget_tokens?: number | null;
   tooltip_data?: string;
+  visible_clients?: HarnessClient[] | null;
 }
 
 export interface ProviderModelUpdateInput {
@@ -1026,11 +1159,12 @@ export interface ProviderModelUpdateInput {
   anthropic_thinking_effort?: string | null;
   context_window_tokens?: number | null;
   display_name: string;
-  hidden?: boolean;
   max_completion_tokens?: number | null;
   reasoning_effort?: string | null;
+  supported_reasoning_levels?: string[];
   thinking_budget_tokens?: number | null;
   tooltip_data?: string;
+  visible_clients?: HarnessClient[] | null;
 }
 
 export type ProxyMode = "default" | "custom";
@@ -1194,6 +1328,10 @@ export interface RuntimeResetResult {
 export type SelfTestCheckStatus = "passed" | "failed" | "skipped";
 
 export interface SetCursorEnabledRequest {
+  enabled: boolean;
+}
+
+export interface SetHarnessEnabledRequest {
   enabled: boolean;
 }
 
@@ -1442,13 +1580,21 @@ export function createControlApi(transport: ControlTransport) {
     harnessLinuxCaStatus: (options?: ControlRequestOptions) => transport.request<LinuxCaTrustStatus>("GET", `/harness/cursor/ca/user-trust`, options),
     harnessLinuxCaInstall: (options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("POST", `/harness/cursor/ca/user-trust`, options),
     harnessLinuxCaRemove: (options?: ControlRequestOptions) => transport.request<LinuxCaTrustStatus>("DELETE", `/harness/cursor/ca/user-trust`, options),
+    harnessCodexStatus: (options?: ControlRequestOptions) => transport.request<CodexHarnessStatus>("GET", `/harness/codex/status`, options),
+    harnessCodexUpdateConfig: (body: CodexHarnessConfig, options?: ControlRequestOptions) => transport.request<CodexHarnessStatus>("PUT", `/harness/codex/config`, { ...options, body }),
+    harnessCodexSetEnabled: (body: SetHarnessEnabledRequest, options?: ControlRequestOptions) => transport.request<CodexHarnessStatus>("PUT", `/harness/codex/enabled`, { ...options, body }),
+    harnessCodexTest: (options?: ControlRequestOptions) => transport.request<HarnessConnectivityResult>("POST", `/harness/codex/test`, options),
+    harnessClaudeCodeStatus: (options?: ControlRequestOptions) => transport.request<ClaudeCodeHarnessStatus>("GET", `/harness/claude-code/status`, options),
+    harnessClaudeCodeUpdateConfig: (body: ClaudeCodeHarnessConfig, options?: ControlRequestOptions) => transport.request<ClaudeCodeHarnessStatus>("PUT", `/harness/claude-code/config`, { ...options, body }),
+    harnessClaudeCodeSetEnabled: (body: SetHarnessEnabledRequest, options?: ControlRequestOptions) => transport.request<ClaudeCodeHarnessStatus>("PUT", `/harness/claude-code/enabled`, { ...options, body }),
+    harnessClaudeCodeTest: (options?: ControlRequestOptions) => transport.request<HarnessConnectivityResult>("POST", `/harness/claude-code/test`, options),
     pluginsList: (options?: ControlRequestOptions) => transport.request<PluginList>("GET", `/plugins`, options),
     pluginsGet: (pluginId: string, options?: ControlRequestOptions) => transport.request<PluginDescriptor>("GET", `/plugins/${pathParam(pluginId)}`, options),
     pluginsRemove: (pluginId: string, options?: ControlRequestOptions) => transport.request<void>("DELETE", `/plugins/${pathParam(pluginId)}`, options),
     pluginsUninstall: (pluginId: string, options?: ControlRequestOptions) => transport.request<void>("DELETE", `/plugins/installed/${pathParam(pluginId)}`, options),
     pluginsRegistryList: (options?: ControlRequestOptions) => transport.request<RemotePluginCatalog>("GET", `/plugins/registry`, options),
     pluginsRegistryInstall: (body: InstallRemotePluginRequest, options?: ControlRequestOptions) => transport.request<InstallRemotePluginResult>("POST", `/plugins/registry/install`, { ...options, body }),
-    pluginsRegistryInstallStatus: (options?: ControlRequestOptions) => transport.request<PluginInstallProgress | null>("GET", `/plugins/registry/install/status`, options),
+    pluginsRegistryInstallStatus: (options?: ControlRequestOptions) => transport.request<PluginInstallStatusList>("GET", `/plugins/registry/install/status`, options),
     pluginsRuntimeStatus: (options?: ControlRequestOptions) => transport.request<PluginRuntimeStatus>("GET", `/plugins/runtime`, options),
     pluginsRuntimeInitialize: (options?: ControlRequestOptions) => transport.request<PluginRuntimeStatus>("POST", `/plugins/runtime`, options),
     pluginsRuntimeCancel: (options?: ControlRequestOptions) => transport.request<PluginRuntimeStatus>("DELETE", `/plugins/runtime`, options),
@@ -1490,6 +1636,8 @@ export function createControlApi(transport: ControlTransport) {
     settingsRedactionLocalModelDelete: (options?: ControlRequestOptions) => transport.request<RedactionLocalModelStatus>("DELETE", `/settings/redaction/local-model`, options),
     settingsDesktopGet: (options?: ControlRequestOptions) => transport.request<DesktopSettings>("GET", `/settings/desktop`, options),
     settingsDesktopUpdate: (body: DesktopSettingsInput, options?: ControlRequestOptions) => transport.request<DesktopSettings>("PUT", `/settings/desktop`, { ...options, body }),
+    settingsCursorErrorsGet: (options?: ControlRequestOptions) => transport.request<CursorErrorSettings>("GET", `/settings/cursor-errors`, options),
+    settingsCursorErrorsUpdate: (body: CursorErrorSettingsInput, options?: ControlRequestOptions) => transport.request<CursorErrorSettings>("PUT", `/settings/cursor-errors`, { ...options, body }),
     settingsCommitGet: (options?: ControlRequestOptions) => transport.request<CommitSettingsView>("GET", `/settings/commit`, options),
     settingsCommitUpdate: (body: CommitSettings, options?: ControlRequestOptions) => transport.request<CommitSettingsView>("PUT", `/settings/commit`, { ...options, body }),
     settingsPricingGet: (options?: ControlRequestOptions) => transport.request<TokenPricingSettings>("GET", `/settings/pricing`, options),
@@ -1516,6 +1664,7 @@ export function createControlApi(transport: ControlTransport) {
     storageResetRuntime: (options?: ControlRequestOptions) => transport.request<RuntimeResetResult>("POST", `/storage/reset-runtime`, options),
     promotionsList: (options?: ControlRequestOptions) => transport.request<AdRuntime>("GET", `/promotions`, options),
     promotionsDismiss: (adId: string, body: AdDismissalInput, options?: ControlRequestOptions) => transport.request<void>("POST", `/promotions/${pathParam(adId)}/dismissals`, { ...options, body }),
+    aboutGet: (options?: ControlRequestOptions) => transport.request<AboutConfigResponse | null>("GET", `/about`, options),
   };
 }
 

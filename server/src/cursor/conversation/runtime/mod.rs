@@ -143,7 +143,13 @@ impl ConversationRuntime {
                             command = receiver.recv() => match command {
                                 Some(command) => command,
                                 None => {
-                                    finish_pending(&handle, &current, pending_finish.take());
+                                    finish_pending(
+                                        &handle,
+                                        &dependencies.store,
+                                        &current,
+                                        pending_finish.take(),
+                                    )
+                                    .await;
                                     break;
                                 }
                             },
@@ -155,7 +161,13 @@ impl ConversationRuntime {
                             Ok(command) => command,
                             Err(mpsc::error::TryRecvError::Empty)
                             | Err(mpsc::error::TryRecvError::Disconnected) => {
-                                finish_pending(&handle, &current, pending_finish.take());
+                                finish_pending(
+                                    &handle,
+                                    &dependencies.store,
+                                    &current,
+                                    pending_finish.take(),
+                                )
+                                .await;
                                 break;
                             }
                         }
@@ -271,7 +283,12 @@ impl ConversationRuntime {
                             Ok(ready) => ready,
                             Err(error) => {
                                 let error = crate::Error::Protocol(error.to_string());
-                                let _ = super::finish_failed(&handle, &error);
+                                let settings = dependencies
+                                    .store
+                                    .cursor_error_settings()
+                                    .await
+                                    .unwrap_or_default();
+                                let _ = super::finish_failed(&handle, &error, settings);
                                 break;
                             }
                         };
@@ -306,7 +323,13 @@ impl ConversationRuntime {
                                                     %error,
                                                     "invalid Cursor conversation id"
                                                 );
-                                                let _ = super::finish_failed(&handle, &error);
+                                                let settings = dependencies
+                                                    .store
+                                                    .cursor_error_settings()
+                                                    .await
+                                                    .unwrap_or_default();
+                                                let _ =
+                                                    super::finish_failed(&handle, &error, settings);
                                                 return;
                                             }
                                         }

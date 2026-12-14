@@ -13,6 +13,7 @@ pub(crate) const EXTERNAL_API_SETTINGS_KEY: &str = "external_api";
 const TAB_SETTINGS_KEY: &str = "cursor_tab";
 const INSTALLATION_ID_KEY: &str = "installation_id";
 const DESKTOP_SETTINGS_KEY: &str = "desktop_lifecycle";
+const CURSOR_ERROR_SETTINGS_KEY: &str = "cursor_error_settings";
 const COMMIT_SETTINGS_KEY: &str = "commit_settings";
 const CURSOR_TAKEOVER_ENABLED_KEY: &str = "cursor_takeover_enabled";
 const PRICING_SETTINGS_KEY: &str = "token_pricing";
@@ -21,6 +22,8 @@ const STORAGE_QUOTA_KEY: &str = "storage_quota";
 const PLUGIN_REGISTRIES_KEY: &str = "plugin_registries";
 const DEFAULT_HEADERS_KEY: &str = "default_headers";
 const REDACTION_SETTINGS_KEY: &str = "redaction_settings";
+const HARNESS_CODEX_SETTINGS_KEY: &str = "harness_codex";
+const HARNESS_CLAUDE_CODE_SETTINGS_KEY: &str = "harness_claude_code";
 const DEFAULT_RETENTION_DAYS: u32 = 90;
 const RUN_MODE_KEY: &str = "run_mode";
 
@@ -43,6 +46,49 @@ pub const PUBLIC_TAB_SERVICE_URLS: [&str; 3] = [
     "https://tab.1i.ccwu.cc",
     "https://tab.caped-bulky-8o.workers.dev",
 ];
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+pub struct CodexHarnessSettings {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub default_model_id: Option<String>,
+    #[serde(default)]
+    pub reasoning_effort: Option<String>,
+}
+
+fn default_true_flag() -> bool {
+    true
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub struct ClaudeCodeHarnessSettings {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub default_model_id: Option<String>,
+    #[serde(default)]
+    pub opus_model_id: Option<String>,
+    #[serde(default)]
+    pub sonnet_model_id: Option<String>,
+    #[serde(default)]
+    pub haiku_model_id: Option<String>,
+    #[serde(default = "default_true_flag")]
+    pub skip_onboarding: bool,
+}
+
+impl Default for ClaudeCodeHarnessSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            default_model_id: None,
+            opus_model_id: None,
+            sonnet_model_id: None,
+            haiku_model_id: None,
+            skip_onboarding: true,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 pub struct PortSettings {
@@ -239,6 +285,40 @@ pub struct DesktopSettings {
     pub silent_start: bool,
     #[serde(default)]
     pub dock_icon_mode: DockIconMode,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+pub enum InterfaceLocale {
+    #[serde(rename = "zh-CN")]
+    ZhCn,
+    #[default]
+    #[serde(rename = "en-US")]
+    EnUs,
+    #[serde(rename = "pt-BR")]
+    PtBr,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub struct CursorErrorSettings {
+    #[serde(default = "default_true")]
+    pub localize_enabled: bool,
+    #[serde(default)]
+    pub interface_locale: InterfaceLocale,
+}
+
+impl Default for CursorErrorSettings {
+    fn default() -> Self {
+        Self {
+            localize_enabled: true,
+            interface_locale: InterfaceLocale::EnUs,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CursorErrorSettingsInput {
+    pub localize_enabled: Option<bool>,
+    pub interface_locale: Option<InterfaceLocale>,
 }
 
 fn default_true() -> bool {
@@ -863,6 +943,94 @@ impl Store {
         Ok(settings)
     }
 
+    pub async fn codex_harness_settings(&self) -> Result<CodexHarnessSettings> {
+        let value = sqlx::query_scalar::<_, String>(
+            "SELECT value_json FROM service_settings WHERE setting_key = ?",
+        )
+        .bind(HARNESS_CODEX_SETTINGS_KEY)
+        .fetch_optional(&self.configuration_pool)
+        .await?;
+        value
+            .map(|value| serde_json::from_str(&value).map_err(Into::into))
+            .unwrap_or_else(|| Ok(CodexHarnessSettings::default()))
+    }
+
+    pub async fn set_codex_harness_settings(
+        &self,
+        mut settings: CodexHarnessSettings,
+    ) -> Result<CodexHarnessSettings> {
+        settings.default_model_id = normalize_optional_string(settings.default_model_id);
+        settings.reasoning_effort = normalize_reasoning_effort(settings.reasoning_effort)?;
+        let value_json = serde_json::to_string(&settings)?;
+        let _write = self.writes.lock().await;
+        sqlx::query("INSERT INTO service_settings(setting_key, value_json, updated_at_ms) VALUES (?, ?, ?) ON CONFLICT(setting_key) DO UPDATE SET value_json = excluded.value_json, updated_at_ms = excluded.updated_at_ms")
+            .bind(HARNESS_CODEX_SETTINGS_KEY)
+            .bind(value_json)
+            .bind(now_ms())
+            .execute(&self.configuration_pool)
+            .await?;
+        Ok(settings)
+    }
+
+    pub async fn claude_code_harness_settings(&self) -> Result<ClaudeCodeHarnessSettings> {
+        let value = sqlx::query_scalar::<_, String>(
+            "SELECT value_json FROM service_settings WHERE setting_key = ?",
+        )
+        .bind(HARNESS_CLAUDE_CODE_SETTINGS_KEY)
+        .fetch_optional(&self.configuration_pool)
+        .await?;
+        value
+            .map(|value| serde_json::from_str(&value).map_err(Into::into))
+            .unwrap_or_else(|| Ok(ClaudeCodeHarnessSettings::default()))
+    }
+
+    pub async fn set_claude_code_harness_settings(
+        &self,
+        mut settings: ClaudeCodeHarnessSettings,
+    ) -> Result<ClaudeCodeHarnessSettings> {
+        settings.default_model_id = normalize_optional_string(settings.default_model_id);
+        settings.opus_model_id = normalize_optional_string(settings.opus_model_id);
+        settings.sonnet_model_id = normalize_optional_string(settings.sonnet_model_id);
+        settings.haiku_model_id = normalize_optional_string(settings.haiku_model_id);
+        let value_json = serde_json::to_string(&settings)?;
+        let _write = self.writes.lock().await;
+        sqlx::query("INSERT INTO service_settings(setting_key, value_json, updated_at_ms) VALUES (?, ?, ?) ON CONFLICT(setting_key) DO UPDATE SET value_json = excluded.value_json, updated_at_ms = excluded.updated_at_ms")
+            .bind(HARNESS_CLAUDE_CODE_SETTINGS_KEY)
+            .bind(value_json)
+            .bind(now_ms())
+            .execute(&self.configuration_pool)
+            .await?;
+        Ok(settings)
+    }
+
+    pub async fn harness_token(&self, harness_id: &str) -> Result<Option<String>> {
+        let token = crate::secrets::get_blocking(
+            self.secrets(),
+            crate::secrets::harness_token_account(harness_id),
+        )
+        .await?;
+        Ok(token.filter(|value| !value.trim().is_empty()))
+    }
+
+    pub async fn ensure_harness_token(&self, harness_id: &str) -> Result<String> {
+        if let Some(existing) = self.harness_token(harness_id).await? {
+            return Ok(existing);
+        }
+        let token = format!(
+            "crbyok-{}-{}{}",
+            harness_id,
+            uuid::Uuid::new_v4().simple(),
+            uuid::Uuid::new_v4().simple()
+        );
+        crate::secrets::set_blocking(
+            self.secrets(),
+            crate::secrets::harness_token_account(harness_id),
+            token.clone(),
+        )
+        .await?;
+        Ok(token)
+    }
+
     pub async fn plugin_registry_settings(&self) -> Result<PluginRegistrySettings> {
         let value = sqlx::query_scalar::<_, String>(
             "SELECT value_json FROM service_settings WHERE setting_key = ?",
@@ -1003,6 +1171,49 @@ impl Store {
             .await
     }
 
+    pub async fn cursor_error_settings(&self) -> Result<CursorErrorSettings> {
+        let value = sqlx::query_scalar::<_, String>(
+            "SELECT value_json FROM service_settings WHERE setting_key = ?",
+        )
+        .bind(CURSOR_ERROR_SETTINGS_KEY)
+        .fetch_optional(&self.configuration_pool)
+        .await?;
+        let Some(value) = value else {
+            return Ok(CursorErrorSettings::default());
+        };
+        match serde_json::from_str::<CursorErrorSettings>(&value) {
+            Ok(settings) => Ok(settings),
+            Err(error) => {
+                tracing::warn!(%error, "ignoring unreadable cursor error settings row");
+                Ok(CursorErrorSettings::default())
+            }
+        }
+    }
+
+    pub async fn update_cursor_error_settings(
+        &self,
+        input: CursorErrorSettingsInput,
+    ) -> Result<CursorErrorSettings> {
+        let _write = self.writes.lock().await;
+        let mut settings = self.cursor_error_settings().await?;
+        if let Some(localize_enabled) = input.localize_enabled {
+            settings.localize_enabled = localize_enabled;
+        }
+        if let Some(interface_locale) = input.interface_locale {
+            settings.interface_locale = interface_locale;
+        }
+        let value_json = serde_json::to_string(&settings)?;
+        sqlx::query(
+            "INSERT INTO service_settings(setting_key, value_json, updated_at_ms) VALUES (?, ?, ?) ON CONFLICT(setting_key) DO UPDATE SET value_json = excluded.value_json, updated_at_ms = excluded.updated_at_ms",
+        )
+        .bind(CURSOR_ERROR_SETTINGS_KEY)
+        .bind(value_json)
+        .bind(now_ms())
+        .execute(&self.configuration_pool)
+        .await?;
+        Ok(settings)
+    }
+
     pub async fn storage_retention(&self) -> Result<StorageRetention> {
         let value = sqlx::query_scalar::<_, String>(
             "SELECT value_json FROM service_settings WHERE setting_key = ?",
@@ -1011,7 +1222,9 @@ impl Store {
         .fetch_optional(&self.configuration_pool)
         .await?;
         let mut settings = value
-            .map(|value| serde_json::from_str::<StorageRetention>(&value).map_err(crate::Error::from))
+            .map(|value| {
+                serde_json::from_str::<StorageRetention>(&value).map_err(crate::Error::from)
+            })
             .unwrap_or_else(|| Ok(StorageRetention::default()))?;
         if !settings.explicitly_confirmed {
             settings.enabled = false;
@@ -1122,6 +1335,25 @@ impl Store {
         .execute(&self.configuration_pool)
         .await?;
         Ok(settings)
+    }
+}
+
+fn normalize_optional_string(value: Option<String>) -> Option<String> {
+    value
+        .map(|text| text.trim().to_owned())
+        .filter(|text| !text.is_empty())
+}
+
+fn normalize_reasoning_effort(value: Option<String>) -> Result<Option<String>> {
+    let Some(effort) = normalize_optional_string(value) else {
+        return Ok(None);
+    };
+    let lower = effort.to_ascii_lowercase();
+    match lower.as_str() {
+        "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" => Ok(Some(lower)),
+        _ => Err(crate::Error::Config(format!(
+            "unsupported Codex reasoning effort '{effort}'; expected none, minimal, low, medium, high, xhigh, or max"
+        ))),
     }
 }
 
@@ -1585,5 +1817,42 @@ mod tests {
         assert!(legacy.enabled);
         assert!(!legacy.explicitly_confirmed);
         assert_eq!(legacy.retention_days, 45);
+    }
+
+    #[tokio::test]
+    async fn cursor_error_settings_defaults_and_partial_updates_preserve_sibling_fields() {
+        use super::{CursorErrorSettings, CursorErrorSettingsInput, InterfaceLocale};
+
+        let directory = tempfile::tempdir().unwrap();
+        let url = format!("sqlite://{}", directory.path().join("test.db").display());
+        let store = Store::connect(&url).await.unwrap();
+
+        let fresh = store.cursor_error_settings().await.unwrap();
+        assert!(fresh.localize_enabled);
+        assert_eq!(fresh.interface_locale, InterfaceLocale::EnUs);
+
+        let after_locale = store
+            .update_cursor_error_settings(CursorErrorSettingsInput {
+                localize_enabled: None,
+                interface_locale: Some(InterfaceLocale::ZhCn),
+            })
+            .await
+            .unwrap();
+        assert!(after_locale.localize_enabled);
+        assert_eq!(after_locale.interface_locale, InterfaceLocale::ZhCn);
+
+        let after_toggle = store
+            .update_cursor_error_settings(CursorErrorSettingsInput {
+                localize_enabled: Some(false),
+                interface_locale: None,
+            })
+            .await
+            .unwrap();
+        assert!(!after_toggle.localize_enabled);
+        assert_eq!(after_toggle.interface_locale, InterfaceLocale::ZhCn);
+
+        let legacy: CursorErrorSettings = serde_json::from_str("{}").unwrap();
+        assert!(legacy.localize_enabled);
+        assert_eq!(legacy.interface_locale, InterfaceLocale::EnUs);
     }
 }

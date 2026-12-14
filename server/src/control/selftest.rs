@@ -719,7 +719,7 @@ mod tests {
             display_name: "test".into(),
             group_name: None,
             provider_icon: String::new(),
-            hidden: false,
+            visible_clients: control_api::HarnessClient::all(),
             model_type: crate::model::ModelType::OpenAi,
             base_url: url,
             use_full_url: true,

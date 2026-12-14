@@ -51,12 +51,13 @@ impl NativeForwarder {
     pub(super) async fn forward(
         &self,
         protocol: Protocol,
+        call_prefix: &str,
         incoming_headers: &HeaderMap,
         mut body: Value,
         model: &ModelConfig,
         api_key: &str,
     ) -> Result<Response> {
-        let call_id = format!("external-api:{}", uuid::Uuid::new_v4());
+        let call_id = format!("{call_prefix}:{}", uuid::Uuid::new_v4());
         let request_url = model.request_url()?;
         let new_call = NewLlmCall {
             call_id: call_id.clone(),
@@ -83,13 +84,21 @@ impl NativeForwarder {
                 .map_or(0, Vec::len),
             detailed: false,
         };
-        body["model"] = Value::String(model.model_id.clone());
+        let incoming_model = body
+            .get("model")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let requested_1m = has_1m_suffix(incoming_model) || has_1m_suffix(&model.model_id);
+        let upstream_model_id = strip_1m_suffix(&model.model_id).to_owned();
+        body["model"] = Value::String(upstream_model_id.clone());
         let mut upstream_headers = HeaderMap::new();
         for (name, value) in incoming_headers {
             if !matches!(
                 name.as_str(),
                 "authorization"
                     | "x-api-key"
+                    | "x-crbyok-harness-token"
+                    | "x-crbyok-harness-test"
                     | "host"
                     | "content-length"
                     | "content-type"
@@ -112,7 +121,7 @@ impl NativeForwarder {
             model.custom_headers_enabled,
             &model.custom_headers,
             &call_id,
-            Some(&model.model_id),
+            Some(&upstream_model_id),
         )?;
         for (name, value) in merged_custom {
             if let Some(name) = name {
@@ -129,6 +138,9 @@ impl NativeForwarder {
                 );
                 if !upstream_headers.contains_key("anthropic-version") {
                     upstream_headers.insert("anthropic-version", "2023-06-01".parse().unwrap());
+                }
+                if requested_1m && is_anthropic_1m_beta_model(&upstream_model_id) {
+                    ensure_anthropic_1m_beta_header(&mut upstream_headers);
                 }
             }
             Protocol::Chat | Protocol::Responses => {
@@ -364,6 +376,54 @@ impl NativeSummary {
         {
             self.finish = Some(FinishReason::ToolUse);
         }
+    }
+}
+
+const ANTHROPIC_1M_BETA_TOKEN: &str = "context-1m-2025-08-07";
+
+fn strip_1m_suffix(model: &str) -> &str {
+    let trimmed = model.trim();
+    if trimmed.len() >= 4 && trimmed[trimmed.len() - 4..].eq_ignore_ascii_case("[1m]") {
+        &trimmed[..trimmed.len() - 4]
+    } else {
+        trimmed
+    }
+}
+
+fn has_1m_suffix(model: &str) -> bool {
+    strip_1m_suffix(model).len() != model.trim().len()
+}
+
+fn is_anthropic_1m_beta_model(model_id: &str) -> bool {
+    let lower = model_id.trim().to_ascii_lowercase();
+    let tail = lower.rsplit('/').next().unwrap_or(&lower);
+    let dashed = tail.replace('.', "-");
+    dashed.starts_with("claude-")
+        && !dashed.contains("haiku")
+        && !dashed.starts_with("claude-3")
+        && !dashed.starts_with("claude-2")
+}
+
+fn ensure_anthropic_1m_beta_header(headers: &mut HeaderMap) {
+    let existing = headers
+        .get_all("anthropic-beta")
+        .iter()
+        .filter_map(|val| val.to_str().ok())
+        .collect::<Vec<_>>()
+        .join(",");
+    if existing
+        .split(',')
+        .any(|token| token.trim().starts_with("context-1m-"))
+    {
+        return;
+    }
+    let next = if existing.trim().is_empty() {
+        ANTHROPIC_1M_BETA_TOKEN.to_owned()
+    } else {
+        format!("{},{}", existing.trim(), ANTHROPIC_1M_BETA_TOKEN)
+    };
+    if let Ok(value) = next.parse() {
+        headers.insert("anthropic-beta", value);
     }
 }
 

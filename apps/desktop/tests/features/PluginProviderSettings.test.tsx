@@ -80,6 +80,7 @@ function samplePlugin(overrides: Partial<PluginDescriptor> = {}): PluginDescript
     defaultName: "Demo Plugin",
     customName: null,
     enabled: true,
+    enabledClients: ["cursor", "codex", "claude_code"],
     loginBrowser: null,
     version: "1.0.0",
     author: "tester",
@@ -157,6 +158,30 @@ describe("PluginProviderDetailView settings", () => {
     await waitFor(() => {
       expect(pluginsUpdateSettingsMock).toHaveBeenCalledWith("community.demo", {
         loginBrowser: "/custom/browser",
+      });
+    });
+  });
+
+  it("saves per-plugin enabledClients choices", async () => {
+    const plugin = samplePlugin();
+    usePluginMock.mockReturnValue({ data: plugin });
+
+    render(
+      <PluginProviderDetailView
+        fallbackPlugin={plugin}
+        testingIds={new Set()}
+        testResults={new Map()}
+        onTestModel={vi.fn()}
+        onTestModelsBatch={vi.fn()}
+        onCancelModelsBatch={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Codex" }));
+
+    await waitFor(() => {
+      expect(pluginsUpdateSettingsMock).toHaveBeenCalledWith("community.demo", {
+        enabledClients: ["cursor", "claude_code"],
       });
     });
   });

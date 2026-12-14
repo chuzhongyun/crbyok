@@ -43,6 +43,28 @@ pub enum Error {
     Io(#[from] std::io::Error),
 }
 
+impl Error {
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Config(_) => "config",
+            Self::Protocol(_) => "protocol",
+            Self::Provider(_) => "provider",
+            Self::Store(_) => "store",
+            Self::Cancelled => "cancelled",
+            Self::RunNotFound(_) => "run_not_found",
+            Self::Database(_) => "database",
+            Self::Migration(_) => "migration",
+            Self::MigrationTimeout { .. } => "migration_timeout",
+            Self::Http(_) => "http",
+            Self::Decode(_) => "decode",
+            Self::Encode(_) => "encode",
+            Self::Json(_) => "json",
+            Self::PayloadTooLarge(_) => "payload_too_large",
+            Self::Io(_) => "io",
+        }
+    }
+}
+
 impl From<cursor_wire::Error> for Error {
     fn from(error: cursor_wire::Error) -> Self {
         match error {
@@ -81,7 +103,12 @@ impl IntoResponse for Error {
             | Self::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
         // 所有回给 UI 的错误统一落日志,否则失败原因只出现在前端提示里。
-        tracing::warn!(%status, error = %self, "request failed");
+        tracing::warn!(
+            status = status.as_u16(),
+            kind = %self.kind(),
+            error = %self,
+            "request failed"
+        );
         let code = match status {
             StatusCode::BAD_REQUEST | StatusCode::PAYLOAD_TOO_LARGE => "invalid_argument",
             StatusCode::NOT_FOUND => "not_found",

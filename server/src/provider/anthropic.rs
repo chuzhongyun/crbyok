@@ -65,8 +65,22 @@ impl Provider for AnthropicProvider {
             };
             let max_tokens = request.model.max_output_tokens.or(config.max_output_tokens)
                 .unwrap_or(DEFAULT_MAX_OUTPUT_TOKENS);
+            let raw_model_id = request.model.model_id.trim();
+            let had_1m_suffix = raw_model_id.len() >= 4
+                && raw_model_id[raw_model_id.len() - 4..].eq_ignore_ascii_case("[1m]");
+            let upstream_model_id = if had_1m_suffix {
+                &raw_model_id[..raw_model_id.len() - 4]
+            } else {
+                raw_model_id
+            };
+            let enable_1m_beta = (had_1m_suffix
+                || request
+                    .model
+                    .context_window_tokens
+                    .is_some_and(|tokens| tokens >= 1_000_000))
+                && is_anthropic_1m_beta_model(upstream_model_id);
             let mut body = json!({
-                "model": request.model.model_id, "system": system, "messages": messages,
+                "model": upstream_model_id, "system": system, "messages": messages,
                 "max_tokens": max_tokens, "stream": true
             });
             if !request.prompt.tools.is_empty() {
@@ -83,8 +97,14 @@ impl Provider for AnthropicProvider {
             }
             apply_model(&mut body, &request.model)?;
             merge_extra_params(&mut body, &request.model.extra_params)?;
+            let mut custom_headers = config.custom_headers.clone();
+            if enable_1m_beta {
+                ensure_anthropic_1m_beta_header(&mut custom_headers);
+            }
+            let mut config_for_record = config.clone();
+            config_for_record.custom_headers = custom_headers.clone();
             let request_headers = recorded_headers(
-                &config,
+                &config_for_record,
                 &[("content-type", "application/json"), ("anthropic-version", "2023-06-01")],
             );
             let body = encode_body("Anthropic", &body)?;
@@ -95,7 +115,7 @@ impl Provider for AnthropicProvider {
                 "Anthropic",
                 move || json_request(client.post(&config.request_url)
                     .header("x-api-key", &config.api_key).header("anthropic-version", "2023-06-01")
-                    .headers(config.custom_headers.clone()), body),
+                    .headers(custom_headers), body),
                 &cancellation,
                 recorder.as_ref(),
             ).await?;
@@ -297,6 +317,41 @@ fn close_anthropic_block(
         }
         "tool_use" => vec![ModelEvent::ToolCallEnd { index }],
         _ => Vec::new(),
+    }
+}
+
+const ANTHROPIC_1M_BETA_TOKEN: &str = "context-1m-2025-08-07";
+
+fn is_anthropic_1m_beta_model(model_id: &str) -> bool {
+    let lower = model_id.trim().to_ascii_lowercase();
+    let tail = lower.rsplit('/').next().unwrap_or(&lower);
+    let dashed = tail.replace('.', "-");
+    dashed.starts_with("claude-")
+        && !dashed.contains("haiku")
+        && !dashed.starts_with("claude-3")
+        && !dashed.starts_with("claude-2")
+}
+
+fn ensure_anthropic_1m_beta_header(headers: &mut reqwest::header::HeaderMap) {
+    let existing = headers
+        .get_all("anthropic-beta")
+        .iter()
+        .filter_map(|val| val.to_str().ok())
+        .collect::<Vec<_>>()
+        .join(",");
+    if existing
+        .split(',')
+        .any(|token| token.trim().starts_with("context-1m-"))
+    {
+        return;
+    }
+    let next = if existing.trim().is_empty() {
+        ANTHROPIC_1M_BETA_TOKEN.to_owned()
+    } else {
+        format!("{},{}", existing.trim(), ANTHROPIC_1M_BETA_TOKEN)
+    };
+    if let Ok(value) = next.parse() {
+        headers.insert("anthropic-beta", value);
     }
 }
 

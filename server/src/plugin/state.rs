@@ -1,4 +1,5 @@
 //! Owns core-side persistence of plugin resources and model catalogs.
+use control_api::HarnessClient;
 use serde::{Deserialize, Serialize};
 
 use super::data::PluginDataStore;
@@ -56,6 +57,8 @@ pub const MAX_PLUGIN_LOGIN_BROWSER_CHARS: usize = 512;
 pub struct PluginSettings {
     #[serde(default = "default_plugin_enabled")]
     pub enabled: bool,
+    #[serde(default = "HarnessClient::all")]
+    pub enabled_clients: Vec<HarnessClient>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -65,6 +68,7 @@ pub struct PluginSettings {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PluginSettingsPatch {
     pub enabled: Option<bool>,
+    pub enabled_clients: Option<Vec<HarnessClient>>,
     pub custom_name: Option<String>,
     pub login_browser: Option<String>,
 }
@@ -77,6 +81,7 @@ impl Default for PluginSettings {
     fn default() -> Self {
         Self {
             enabled: true,
+            enabled_clients: HarnessClient::all(),
             custom_name: None,
             login_browser: None,
         }
@@ -494,6 +499,9 @@ impl PluginStateStore {
         let mut settings = self.plugin_settings(plugin_id).await?;
         if let Some(enabled) = patch.enabled {
             settings.enabled = enabled;
+        }
+        if let Some(clients) = patch.enabled_clients {
+            settings.enabled_clients = HarnessClient::normalize(&clients);
         }
         if let Some(name) = patch.custom_name {
             let trimmed = name.trim();

@@ -208,4 +208,37 @@ describe("buildModelSelectOptions", () => {
     ]);
     expect(options[0].group).toBe("我的百度搭子");
   });
+
+  it("filters built-in and plugin models by target HarnessClient while preserving fallbackValue", () => {
+    const scopedModels = [
+      { ...models[0], visible_clients: ["cursor", "claude_code"] },
+      { ...models[1], visible_clients: ["codex"] },
+    ] as Model[];
+    const scopedPlugins = [
+      { ...plugins[0], enabled: true, enabledClients: ["codex"] },
+    ] as unknown as PluginDescriptor[];
+
+    const codexOptions = buildModelSelectOptions({
+      models: scopedModels,
+      plugins: scopedPlugins,
+      locale: "zh-CN",
+      client: "codex",
+      fallbackValue: "model-called",
+      fallbackGroup: "Codex",
+    });
+    expect(codexOptions.map((o) => o.value)).toEqual([
+      "model-unused",
+      "plugin:magpie-dumate/dumate/glm-53",
+      "plugin:magpie-dumate/dumate/never-used",
+      "model-called",
+    ]);
+
+    const claudeOptions = buildModelSelectOptions({
+      models: scopedModels,
+      plugins: scopedPlugins,
+      locale: "zh-CN",
+      client: "claude_code",
+    });
+    expect(claudeOptions.map((o) => o.value)).toEqual(["model-called"]);
+  });
 });

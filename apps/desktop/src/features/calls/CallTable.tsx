@@ -6,6 +6,7 @@ import { Icon } from "../../ui/Icon";
 import { SourceBadge } from "../../ui/SourceBadge";
 import { TooltipTrigger } from "../../ui/TooltipTrigger";
 import { eyeIcon } from "../../ui/icons";
+import { resolveCallClient } from "./callSource";
 import styles from "./CallTable.module.scss";
 
 const value = (input: string | number | null | undefined) => input ?? "-";
@@ -44,6 +45,24 @@ export function CallTable({
           {call.status}
         </span>
       ),
+    },
+    {
+      key: "client",
+      header: t("客户端"),
+      render: (call) => {
+        const client = resolveCallClient(call);
+        return (
+          <span className={styles.clientCell}>
+            {typeof client.icon === "string"
+              ? <Icon src={client.icon} size="1.05em" />
+              : client.icon
+                ? <Icon icon={client.icon} size="1.05em" />
+                : null}
+            <span>{client.label}</span>
+          </span>
+        );
+      },
+      title: (call) => resolveCallClient(call).label,
     },
     {
       key: "display_name",
@@ -145,7 +164,7 @@ export function CallTable({
       rows={calls}
       columns={columns}
       rowKey={(call) => call.call_id}
-      minWidth={isExpert ? 4180 : 1120}
+      minWidth={isExpert ? 4300 : 1240}
     />
   );
 }

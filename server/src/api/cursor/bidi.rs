@@ -5,7 +5,7 @@ use crate::{
     cursor::{
         conversation::TransportCommand,
         protocol::{
-            events,
+            connect, events,
             proto::{agent::v1 as agent, aiserver::v1 as ai},
         },
         transport::{TransportParent, TransportRegistry},
@@ -46,7 +46,10 @@ impl DecodedAppend {
         else {
             return None;
         };
-        request.conversation_id.as_deref()
+        request
+            .conversation_id
+            .as_deref()
+            .filter(|id| !id.is_empty())
     }
 
     pub fn is_background_task_completion(&self) -> bool {
@@ -198,27 +201,44 @@ pub async fn append(
     parent: Option<TransportParent>,
 ) -> Result<ai::BidiAppendResponse> {
     let replace_closing = request.model_id().is_some();
-    let handle = registry
+    let (handle, created) = registry
         .get_or_create_for_append(&request.request_id, replace_closing)
         .await?;
-    let _admission = handle.admit()?;
-    if let Some(conversation_id) = request.conversation_id() {
-        handle.set_conversation_id(conversation_id)?;
+    let result = async {
+        let _admission = handle.admit()?;
+        if let Some(conversation_id) = request.conversation_id() {
+            handle.set_conversation_id(conversation_id)?;
+        }
+        if let Some(parent) = parent {
+            handle.set_parent(parent)?;
+        }
+        if matches!(
+            request.message.message.as_ref(),
+            Some(agent::agent_client_message::Message::ClientHeartbeat(_))
+        ) {
+            handle.emit(&events::heartbeat())?;
+        }
+        handle
+            .command(TransportCommand::Append {
+                seqno: request.seqno,
+                message: Box::new(request.message),
+            })
+            .await?;
+        Ok::<_, Error>(ai::BidiAppendResponse {})
     }
-    if let Some(parent) = parent {
-        handle.set_parent(parent)?;
+    .await;
+    if let Err(error) = &result {
+        if created {
+            if let Ok(frame) = connect::encode_error_end_stream(&connect::ConnectStreamError {
+                code: connect::ConnectCode::InvalidArgument,
+                message: error.to_string(),
+                details: Vec::new(),
+            }) {
+                handle.emit_frame(frame);
+            }
+            handle.close_output();
+            handle.disconnect().await;
+        }
     }
-    if matches!(
-        request.message.message.as_ref(),
-        Some(agent::agent_client_message::Message::ClientHeartbeat(_))
-    ) {
-        handle.emit(&events::heartbeat())?;
-    }
-    handle
-        .command(TransportCommand::Append {
-            seqno: request.seqno,
-            message: Box::new(request.message),
-        })
-        .await?;
-    Ok(ai::BidiAppendResponse {})
+    result
 }

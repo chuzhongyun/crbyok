@@ -64,12 +64,10 @@ pub(super) async fn registry_install(
 
 pub(super) async fn registry_install_status(
     State(service): State<ControlService>,
-) -> ApiResult<Json<Option<api::PluginInstallProgress>>> {
-    let progress = service.plugin_install_progress().await;
-    Ok(Json(match progress {
-        Some(value) => Some(convert_json(value)?),
-        None => None,
-    }))
+) -> ApiResult<Json<api::PluginInstallStatusList>> {
+    let items: Vec<api::PluginInstallProgress> =
+        convert_json(service.plugin_install_progress().await)?;
+    Ok(Json(api::PluginInstallStatusList { items }))
 }
 
 pub(super) async fn runtime_status(
@@ -246,6 +244,10 @@ pub(super) async fn sync_models(
     Path((plugin_id, provider_id)): Path<(String, String)>,
 ) -> ApiResult<Json<api::PluginModelSyncResult>> {
     let models = service.plugin_sync_models(&plugin_id, &provider_id).await?;
+    service
+        .client_harnesses()
+        .sync_model_catalogs_if_enabled()
+        .await;
     Ok(Json(api::PluginModelSyncResult { models }))
 }
 
@@ -257,6 +259,10 @@ pub(super) async fn set_model_enabled(
     service
         .plugin_set_model_enabled(&plugin_id, &provider_id, &body.model_id, body.enabled)
         .await?;
+    service
+        .client_harnesses()
+        .sync_model_catalogs_if_enabled()
+        .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -270,11 +276,16 @@ pub(super) async fn update_settings(
             &plugin_id,
             crate::plugin::PluginSettingsPatch {
                 enabled: body.enabled,
+                enabled_clients: body.enabled_clients,
                 custom_name: body.custom_name,
                 login_browser: body.login_browser,
             },
         )
         .await?;
+    service
+        .client_harnesses()
+        .sync_model_catalogs_if_enabled()
+        .await;
     Ok(StatusCode::NO_CONTENT)
 }
 

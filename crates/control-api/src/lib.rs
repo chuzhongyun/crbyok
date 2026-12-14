@@ -6,6 +6,7 @@
 //! records, and `control-api-generate` emits the OpenAPI document and the
 //! TypeScript client from the same definitions.
 
+pub mod about;
 pub mod calls;
 pub mod error;
 pub mod harness;
@@ -23,6 +24,7 @@ pub mod storage;
 pub mod topics;
 pub mod typescript;
 
+pub use about::*;
 pub use calls::*;
 pub use error::*;
 pub use harness::*;

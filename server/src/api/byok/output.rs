@@ -38,6 +38,17 @@ struct Output {
     finish: Option<FinishReason>,
 }
 
+fn extract_custom_tool_input(arguments: &str) -> String {
+    serde_json::from_str::<Value>(arguments)
+        .ok()
+        .and_then(|value| match value {
+            Value::Object(map) => map.get("input").and_then(Value::as_str).map(str::to_owned),
+            Value::String(text) => Some(text),
+            _ => None,
+        })
+        .unwrap_or_else(|| arguments.to_owned())
+}
+
 impl Output {
     fn update(&mut self, event: &ModelEvent) {
         match event {
@@ -68,7 +79,13 @@ impl Output {
         }
     }
 
-    fn json(&self, protocol: Protocol, id: &str, model: &str) -> Value {
+    fn json(
+        &self,
+        protocol: Protocol,
+        id: &str,
+        model: &str,
+        custom_tools: &HashSet<String>,
+    ) -> Value {
         let usage = self.usage_json(protocol);
         let finish = match self.finish.unwrap_or(FinishReason::Stop) {
             FinishReason::Stop => "stop",
@@ -87,8 +104,16 @@ impl Output {
                     items.push(json!({"id":format!("msg_{id}"),"type":"message","status":"completed",
                     "role":"assistant","content":[{"type":"output_text","text":self.text,"annotations":[]}]}));
                 }
-                items.extend(self.tools.values().map(|tool| json!({"type":"function_call","id":format!("fc_{}",tool.id),
-                    "call_id":tool.id,"name":tool.name,"arguments":tool.arguments,"status":"completed"})));
+                items.extend(self.tools.values().map(|tool| {
+                    if custom_tools.contains(&tool.name) {
+                        json!({"type":"custom_tool_call","id":format!("ctc_{}",tool.id),
+                            "call_id":tool.id,"name":tool.name,
+                            "input":extract_custom_tool_input(&tool.arguments),"status":"completed"})
+                    } else {
+                        json!({"type":"function_call","id":format!("fc_{}",tool.id),
+                            "call_id":tool.id,"name":tool.name,"arguments":tool.arguments,"status":"completed"})
+                    }
+                }));
                 json!({"id":id,"object":"response","created_at":0,"status":"completed","model":model,
                     "output":items,"output_text":self.text,
                     "usage":usage})
@@ -166,6 +191,7 @@ pub(super) async fn complete(
     mut stream: ProviderStream,
     id: &str,
     model: &str,
+    custom_tools: &HashSet<String>,
 ) -> Result<Json<Value>> {
     let mut output = Output::default();
     while let Some(event) = stream.next().await {
@@ -176,7 +202,7 @@ pub(super) async fn complete(
             "model stream ended without completion".into(),
         ));
     }
-    Ok(Json(output.json(protocol, id, model)))
+    Ok(Json(output.json(protocol, id, model, custom_tools)))
 }
 
 struct CancelOnDrop(CancellationToken);
@@ -192,6 +218,7 @@ pub(super) fn streamed(
     cancellation: CancellationToken,
     id: String,
     model: String,
+    custom_tools: HashSet<String>,
 ) -> Response {
     let events = async_stream::stream! {
         let _cancel = CancelOnDrop(cancellation);
@@ -211,24 +238,24 @@ pub(super) fn streamed(
             match result {
                 Ok(event) => {
                     if matches!(event, ModelEvent::TextDelta(_)) && !text_started && !matches!(protocol, Protocol::Chat) {
-                        for (name, value) in stream_events(protocol, &ModelEvent::TextStart, &id, &model, &output, &mut text_started) {
+                        for (name, value) in stream_events(protocol, &ModelEvent::TextStart, &id, &model, &output, &custom_tools, &mut text_started) {
                             yield Ok(Event::default().event(name).data(value.to_string()));
                         }
                     }
                     if matches!(event, ModelEvent::Done(_)) {
                         if text_started && !text_closed {
-                            for (name, value) in stream_events(protocol, &ModelEvent::TextEnd, &id, &model, &output, &mut text_started) {
+                            for (name, value) in stream_events(protocol, &ModelEvent::TextEnd, &id, &model, &output, &custom_tools, &mut text_started) {
                                 yield Ok(Event::default().event(name).data(value.to_string()));
                             }
                         }
                         for index in output.tools.keys().filter(|index| !closed_tools.contains(*index)).copied().collect::<Vec<_>>() {
-                            for (name, value) in stream_events(protocol, &ModelEvent::ToolCallEnd { index }, &id, &model, &output, &mut text_started) {
+                            for (name, value) in stream_events(protocol, &ModelEvent::ToolCallEnd { index }, &id, &model, &output, &custom_tools, &mut text_started) {
                                 yield Ok(Event::default().event(name).data(value.to_string()));
                             }
                         }
                     }
                     output.update(&event);
-                    for (name, value) in stream_events(protocol, &event, &id, &model, &output, &mut text_started) {
+                    for (name, value) in stream_events(protocol, &event, &id, &model, &output, &custom_tools, &mut text_started) {
                         yield Ok(Event::default().event(name).data(value.to_string()));
                     }
                     if matches!(event, ModelEvent::TextEnd | ModelEvent::Done(_)) {
@@ -264,6 +291,7 @@ fn stream_events(
     id: &str,
     model: &str,
     output: &Output,
+    custom_tools: &HashSet<String>,
     text_started: &mut bool,
 ) -> Vec<(&'static str, Value)> {
     match protocol {
@@ -348,32 +376,66 @@ fn stream_events(
                 index,
                 call_id,
                 name,
-            } => vec![(
-                "response.output_item.added",
-                json!({"type":"response.output_item.added","output_index":index + usize::from(*text_started),"item":{"type":"function_call","id":format!("fc_{call_id}"),"call_id":call_id,"name":name,"arguments":"","status":"in_progress"}}),
-            )],
-            ModelEvent::ToolCallArgumentsDelta { index, delta } => vec![(
-                "response.function_call_arguments.delta",
-                json!({"type":"response.function_call_arguments.delta","output_index":index + usize::from(*text_started),"delta":delta}),
-            )],
+            } => {
+                if custom_tools.contains(name) {
+                    vec![(
+                        "response.output_item.added",
+                        json!({"type":"response.output_item.added","output_index":index + usize::from(*text_started),"item":{"type":"custom_tool_call","id":format!("ctc_{call_id}"),"call_id":call_id,"name":name,"input":"","status":"in_progress"}}),
+                    )]
+                } else {
+                    vec![(
+                        "response.output_item.added",
+                        json!({"type":"response.output_item.added","output_index":index + usize::from(*text_started),"item":{"type":"function_call","id":format!("fc_{call_id}"),"call_id":call_id,"name":name,"arguments":"","status":"in_progress"}}),
+                    )]
+                }
+            }
+            ModelEvent::ToolCallArgumentsDelta { index, delta } => {
+                if output
+                    .tools
+                    .get(index)
+                    .is_some_and(|tool| custom_tools.contains(&tool.name))
+                {
+                    Vec::new()
+                } else {
+                    vec![(
+                        "response.function_call_arguments.delta",
+                        json!({"type":"response.function_call_arguments.delta","output_index":index + usize::from(*text_started),"delta":delta}),
+                    )]
+                }
+            }
             ModelEvent::ToolCallEnd { index } => {
                 let tool = output.tools.get(index);
                 let arguments = tool.map(|tool| tool.arguments.as_str()).unwrap_or_default();
                 let call_id = tool.map(|tool| tool.id.as_str()).unwrap_or_default();
-                vec![
-                    (
-                        "response.function_call_arguments.done",
-                        json!({"type":"response.function_call_arguments.done","output_index":index + usize::from(*text_started),"arguments":arguments}),
-                    ),
-                    (
-                        "response.output_item.done",
-                        json!({"type":"response.output_item.done","output_index":index + usize::from(*text_started),"item":{"type":"function_call","id":format!("fc_{call_id}"),"call_id":call_id,"name":tool.map(|tool| tool.name.as_str()).unwrap_or("tool"),"arguments":arguments,"status":"completed"}}),
-                    ),
-                ]
+                let name = tool.map(|tool| tool.name.as_str()).unwrap_or("tool");
+                if custom_tools.contains(name) {
+                    let input = extract_custom_tool_input(arguments);
+                    vec![
+                        (
+                            "response.custom_tool_call_input.done",
+                            json!({"type":"response.custom_tool_call_input.done","output_index":index + usize::from(*text_started),"input":input}),
+                        ),
+                        (
+                            "response.output_item.done",
+                            json!({"type":"response.output_item.done","output_index":index + usize::from(*text_started),"item":{"type":"custom_tool_call","id":format!("ctc_{call_id}"),"call_id":call_id,"name":name,"input":input,"status":"completed"}}),
+                        ),
+                    ]
+                } else {
+                    vec![
+                        (
+                            "response.function_call_arguments.done",
+                            json!({"type":"response.function_call_arguments.done","output_index":index + usize::from(*text_started),"arguments":arguments}),
+                        ),
+                        (
+                            "response.output_item.done",
+                            json!({"type":"response.output_item.done","output_index":index + usize::from(*text_started),"item":{"type":"function_call","id":format!("fc_{call_id}"),"call_id":call_id,"name":name,"arguments":arguments,"status":"completed"}}),
+                        ),
+                    ]
+                }
             }
             ModelEvent::Done(_) => vec![(
                 "response.completed",
-                json!({"type":"response.completed","response":output.json(protocol,id,model)}),
+                json!({"type":"response.completed","response":output.json(protocol,id,model,custom_tools)}),
             )],
             _ => Vec::new(),
         },

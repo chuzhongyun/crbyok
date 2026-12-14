@@ -229,6 +229,11 @@ async fn run_sse_handler(
             )
             .await)
         }
+        crate::cursor::transport::TransportRoute::Failed(message) => {
+            tracing::warn!(request_id = request.request_id, "RunSSE route wait failed");
+            trace.finish(Some(&message));
+            Err(crate::Error::Protocol(message))
+        }
     }
 }
 
@@ -246,9 +251,20 @@ async fn bidi_handler(
     let trace = registry.trace(&decoded.request_id);
     let local = if let Some(model_id) = decoded.model_id() {
         // 插件模型 ID 只在本地有意义,永远不转发到 Cursor 官方上游。
-        if model_id.starts_with(crate::plugin::ADAPTER_ID_PREFIX)
-            || registry.store().model(model_id).await?.is_some()
-        {
+        let is_configured_model = if model_id.starts_with(crate::plugin::ADAPTER_ID_PREFIX) {
+            true
+        } else {
+            match registry.store().model(model_id).await {
+                Ok(model) => model.is_some(),
+                Err(error) => {
+                    registry
+                        .fail_route(&decoded.request_id, error.to_string())
+                        .await;
+                    return Err(error);
+                }
+            }
+        };
+        if is_configured_model {
             tracing::info!(
                 request_id = decoded.request_id,
                 model_id,
@@ -274,9 +290,11 @@ async fn bidi_handler(
             body.clone(),
             trace_outcome(trace_metadata, false, "missing_transport", None),
         );
-        return Err(crate::Error::Protocol(
-            "first BidiAppend message must select a model".into(),
-        ));
+        let error = crate::Error::Protocol("first BidiAppend message must select a model".into());
+        registry
+            .fail_route(&decoded.request_id, error.to_string())
+            .await;
+        return Err(error);
     };
     if first_model.is_some() {
         trace.begin(
@@ -306,6 +324,7 @@ async fn bidi_handler(
         )
         .await;
     }
+    let request_id = decoded.request_id.clone();
     let parent = match parent_headers(&parts.headers) {
         Ok(parent) => parent,
         Err(error) => {
@@ -319,6 +338,7 @@ async fn bidi_handler(
                     Some(error.to_string()),
                 ),
             );
+            registry.fail_route(&request_id, error.to_string()).await;
             return Err(error);
         }
     };
@@ -339,6 +359,7 @@ async fn bidi_handler(
                     Some(error.to_string()),
                 ),
             );
+            registry.fail_route(&request_id, error.to_string()).await;
             return Err(error);
         }
     }
@@ -385,9 +406,10 @@ fn parent_headers(headers: &HeaderMap) -> Result<Option<TransportParent>> {
             request_id: request_id.into(),
             tool_call_id: tool_call_id.into(),
         })),
-        _ => Err(crate::Error::Protocol(
-            "Cursor subagent request must include both parent headers".into(),
-        )),
+        _ => {
+            tracing::warn!("ignoring incomplete Cursor subagent parent headers");
+            Ok(None)
+        }
     }
 }
 
@@ -397,4 +419,5 @@ fn header_text<'a>(headers: &'a HeaderMap, name: &str) -> Result<Option<&'a str>
         .map(|value| value.to_str())
         .transpose()
         .map_err(|error| crate::Error::Protocol(format!("invalid {name} header: {error}")))
+        .map(|value| value.map(str::trim).filter(|value| !value.is_empty()))
 }

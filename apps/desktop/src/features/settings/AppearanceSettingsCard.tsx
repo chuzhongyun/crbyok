@@ -1,4 +1,11 @@
-import { preferences, useAccountDisplayMode, usePreferences, type AccountDisplayMode } from "../../app/preferences";
+import {
+  preferences,
+  useAccountDisplayMode,
+  useCursorDisplayNameMode,
+  usePreferences,
+  type AccountDisplayMode,
+  type CursorDisplayNameMode,
+} from "../../app/preferences";
 import { setLocalePreference, useI18n, type LocalePreference } from "../../i18n/store";
 import { Button } from "../../ui/Button";
 import { Select } from "../../ui/Select";
@@ -11,6 +18,7 @@ import styles from "./AppearanceSettingsCard.module.scss";
 export function AppearanceSettingsCard() {
   const { theme, mode } = usePreferences();
   const accountDisplayMode = useAccountDisplayMode();
+  const cursorDisplayNameMode = useCursorDisplayNameMode();
   const { preference, locale } = useI18n();
 
   return (
@@ -87,6 +95,24 @@ export function AppearanceSettingsCard() {
         }
       />
       <ValueEstimationSettingsRow />
+      <SettingRow
+        title={<strong>{t("Cursor 显示名称")}</strong>}
+        description={t("彩蛋：切换侧边栏与界面中 Cursor 的显示名称，侧边栏宽度会随选项自动调整。")}
+        control={
+          <div className={styles.selectControl}>
+            <Select
+              value={cursorDisplayNameMode}
+              ariaLabel={t("Cursor 显示名称")}
+              options={[
+                { value: "cursor", label: "Cursor" },
+                { value: "grok_build", label: "Grok Build" },
+                { value: "both", label: "Cursor / Grok Build" },
+              ]}
+              onChange={(value) => preferences.setCursorDisplayNameMode(value as CursorDisplayNameMode)}
+            />
+          </div>
+        }
+      />
     </TitledCard>
   );
 }

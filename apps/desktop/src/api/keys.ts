@@ -43,6 +43,8 @@ export const apiKeys = {
   callTrace: (instanceId: string, callId: string) =>
     [...topicKey(instanceId, "calls"), "trace", callId] as const,
   harness: (instanceId: string) => [...topicKey(instanceId, "harness"), "status"] as const,
+  codexHarness: (instanceId: string) => [...topicKey(instanceId, "harness"), "codex"] as const,
+  claudeCodeHarness: (instanceId: string) => [...topicKey(instanceId, "harness"), "claude-code"] as const,
   plugins: (instanceId: string) => [...topicKey(instanceId, "plugins"), "catalog"] as const,
   plugin: (instanceId: string, pluginId: string) =>
     [...topicKey(instanceId, "plugins"), "detail", pluginId] as const,
@@ -56,4 +58,6 @@ export const apiKeys = {
     [...topicKey(instanceId, "settings"), key] as const,
   storage: (instanceId: string, key: string) =>
     [...topicKey(instanceId, "storage"), key] as const,
+  about: (instanceId: string, locale: string) =>
+    [...topicKey(instanceId, "meta"), "about", locale] as const,
 };

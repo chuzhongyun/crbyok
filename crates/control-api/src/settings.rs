@@ -233,6 +233,33 @@ pub struct DesktopSettingsInput {
     pub silent_start: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum InterfaceLocale {
+    #[serde(rename = "zh-CN")]
+    ZhCn,
+    #[default]
+    #[serde(rename = "en-US")]
+    EnUs,
+    #[serde(rename = "pt-BR")]
+    PtBr,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CursorErrorSettings {
+    #[serde(default = "default_true")]
+    pub localize_enabled: bool,
+    #[serde(default)]
+    pub interface_locale: InterfaceLocale,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CursorErrorSettingsInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub localize_enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interface_locale: Option<InterfaceLocale>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub enum CommitPromptLocale {
     #[serde(rename = "zh-CN")]
