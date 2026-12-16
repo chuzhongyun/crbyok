@@ -13,12 +13,13 @@ use serde_json::Value;
 
 use crate::{config, Error, Result};
 
-const KEYS: [&str; 5] = [
+const KEYS: [&str; 6] = [
     "http.proxy",
     "http.proxyKerberosServicePrincipal",
     "http.proxySupport",
     "cursor.general.disableHttp2",
     "http.experimental.systemCertificatesV2",
+    "cursorAgentHost.remoteInferenceRoute",
 ];
 const UPDATE_MODE_KEY: &str = "update.mode";
 const CONFLICT_PREFIX: &str = "Cursor proxy settings conflict: ";
@@ -47,6 +48,10 @@ fn applied_values(proxy_url: &str) -> BTreeMap<String, Value> {
         (KEYS[2].into(), Value::String("on".into())),
         (KEYS[3].into(), Value::Bool(true)),
         (KEYS[4].into(), Value::Bool(true)),
+        // Force Remote-SSH / WSL / DevContainer agent-host-daemon to relay inference
+        // back through the local Cursor window's http.proxy (CR BYOK) instead of
+        // dialing api2.cursor.sh directly from the remote host.
+        (KEYS[5].into(), Value::String("always".into())),
     ])
 }
 
@@ -127,8 +132,11 @@ fn read_journal(files: &SettingsFiles) -> Result<Option<SettingsJournal>> {
         .map_err(|error| Error::Config(format!("parse Cursor settings journal: {error}")))?;
     if journal.snapshots().next().is_none()
         || journal.snapshots().any(|snapshot| {
-            snapshot.values.len() != KEYS.len()
-                || KEYS.iter().any(|key| !snapshot.values.contains_key(*key))
+            snapshot.values.is_empty()
+                || snapshot
+                    .values
+                    .keys()
+                    .any(|key| !KEYS.contains(&key.as_str()))
         })
     {
         return Err(Error::Config("invalid Cursor settings journal".into()));
@@ -356,6 +364,17 @@ fn write_proxy_settings_in(files: &SettingsFiles, proxy_url: &str) -> Result<()>
         {
             return Ok(());
         }
+        if let (Some(snapshot), Some(object)) = (&matched, root.object_value()) {
+            // When upgrading an existing takeover journal to a newer managed key set,
+            // capture any pre-existing user value for newly managed keys so restore is lossless.
+            for key in KEYS {
+                if !snapshot.values.contains_key(key) && !journal.before.contains_key(key) {
+                    if let Some(value) = property_value(&object, key) {
+                        journal.before.insert(key.into(), value);
+                    }
+                }
+            }
+        }
         journal.applied = matched;
         journal.pending = None;
         journal
@@ -445,6 +464,12 @@ fn restore_untouched_keys(current: &str, journal: &SettingsJournal) -> Result<St
     };
     let mut kept_edits = Vec::new();
     for key in KEYS {
+        if !journal
+            .snapshots()
+            .any(|snapshot| snapshot.values.contains_key(key))
+        {
+            continue;
+        }
         let value = property_value(&object, key);
         if !journal
             .snapshots()
@@ -674,6 +699,10 @@ mod tests {
         assert_eq!(
             value.get("http.experimental.systemCertificatesV2"),
             Some(&json!(true))
+        );
+        assert_eq!(
+            value.get("cursorAgentHost.remoteInferenceRoute"),
+            Some(&json!("always"))
         );
     }
 
@@ -1358,5 +1387,50 @@ mod tests {
         assert!(!read_auto_update_enabled_at(&fixture.files.settings).unwrap());
         assert_eq!(fixture.value()["update.mode"], "none");
         assert!(fixture.value().get("http.proxy").is_none());
+    }
+
+    #[test]
+    fn upgrades_legacy_five_key_journal_with_remote_inference_route_and_restores_cleanly() {
+        let fixture = TempSettings::new();
+        let original =
+            r#"{"editor.fontSize": 13, "cursorAgentHost.remoteInferenceRoute": "never"}"#;
+        fixture.write(original);
+
+        // Simulate an existing 5-key journal written by an older CR BYOK release.
+        let mut legacy_values = applied_values(PROXY);
+        legacy_values.remove("cursorAgentHost.remoteInferenceRoute");
+        let root = parse_root(original).unwrap();
+        let object = root.object_value().unwrap();
+        for (k, v) in &legacy_values {
+            set_property(&object, k, v);
+        }
+        let legacy_text = root.to_string();
+        fixture.write(&legacy_text);
+        let legacy_journal = SettingsJournal {
+            original_text: Some(original.into()),
+            before: BTreeMap::new(),
+            applied: Some(AppliedSettings {
+                text: legacy_text,
+                values: legacy_values,
+            }),
+            pending: None,
+            restore_original: true,
+        };
+        write_journal(&fixture.files, &legacy_journal).unwrap();
+
+        // Re-applying adds cursorAgentHost.remoteInferenceRoute = "always" without conflict.
+        write_proxy_settings_in(&fixture.files, PROXY).unwrap();
+        assert_applied(&fixture.value(), PROXY);
+        assert_eq!(
+            fixture
+                .journal()
+                .before
+                .get("cursorAgentHost.remoteInferenceRoute"),
+            Some(&json!("never"))
+        );
+
+        // Disabling restores the user's pre-existing value cleanly.
+        clear_proxy_settings_in(&fixture.files).unwrap();
+        assert_eq!(fixture.read(), original);
     }
 }

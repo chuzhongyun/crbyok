@@ -423,6 +423,13 @@ pub fn detect_version() -> Option<String> {
         .find_map(|path| read_version(&path))
 }
 
+pub(super) fn cursor_app_dirs() -> Vec<PathBuf> {
+    package_paths()
+        .into_iter()
+        .filter_map(|path| path.parent().map(Path::to_path_buf))
+        .collect()
+}
+
 pub(super) fn detect_with_bounds(
     bounds: CompatibilityBounds,
 ) -> (Option<String>, CursorCompatibility) {

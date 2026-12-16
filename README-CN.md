@@ -60,17 +60,17 @@ CR BYOK 可跨平台（macOS / Windows / Linux）自动检测本机已安装的 
 
 ## 下载安装
 
-当前最新版本：**`v2.0.6`**（也可前往 [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest) 查看全部文件与 [`SHA256SUMS.txt`](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.6/SHA256SUMS.txt) 校验和）。
+当前最新版本：**`v2.0.7`**（也可前往 [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest) 查看全部文件与 [`SHA256SUMS.txt`](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.7/SHA256SUMS.txt) 校验和）。
 
 | 平台 | 架构 / 发行版 | 安装包 | 下载链接 |
 | --- | --- | --- | --- |
-| **macOS** | Apple Silicon（M1/M2/M3/M4） | 磁盘映像（`.dmg`） | [crbyok-2.0.6-macos-arm64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.6/crbyok-2.0.6-macos-arm64.dmg) |
-| **macOS** | Intel（x64） | 磁盘映像（`.dmg`） | [crbyok-2.0.6-macos-amd64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.6/crbyok-2.0.6-macos-amd64.dmg) |
-| **Windows** | x64（推荐） | 安装向导（`.exe`） | [CR.BYOK_2.0.6_x64-setup.exe](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.6/CR.BYOK_2.0.6_x64-setup.exe) |
-| **Windows** | x64（便携版） | 免安装压缩包（`.zip`） | [crbyok-2.0.6-windows-amd64.zip](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.6/crbyok-2.0.6-windows-amd64.zip) |
-| **Linux** | x64 通用 | `.AppImage` | [CR.BYOK_2.0.6_amd64.AppImage](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.6/CR.BYOK_2.0.6_amd64.AppImage) |
-| **Linux** | Debian / Ubuntu（x64） | `.deb` | [CR.BYOK_2.0.6_amd64.deb](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.6/CR.BYOK_2.0.6_amd64.deb) |
-| **Linux** | Fedora / RHEL（x64） | `.rpm` | [CR.BYOK-2.0.6-1.x86_64.rpm](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.6/CR.BYOK-2.0.6-1.x86_64.rpm) |
+| **macOS** | Apple Silicon（M1/M2/M3/M4） | 磁盘映像（`.dmg`） | [crbyok-2.0.7-macos-arm64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.7/crbyok-2.0.7-macos-arm64.dmg) |
+| **macOS** | Intel（x64） | 磁盘映像（`.dmg`） | [crbyok-2.0.7-macos-amd64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.7/crbyok-2.0.7-macos-amd64.dmg) |
+| **Windows** | x64（推荐） | 安装向导（`.exe`） | [CR.BYOK_2.0.7_x64-setup.exe](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.7/CR.BYOK_2.0.7_x64-setup.exe) |
+| **Windows** | x64（便携版） | 免安装压缩包（`.zip`） | [crbyok-2.0.7-windows-amd64.zip](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.7/crbyok-2.0.7-windows-amd64.zip) |
+| **Linux** | x64 通用 | `.AppImage` | [CR.BYOK_2.0.7_amd64.AppImage](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.7/CR.BYOK_2.0.7_amd64.AppImage) |
+| **Linux** | Debian / Ubuntu（x64） | `.deb` | [CR.BYOK_2.0.7_amd64.deb](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.7/CR.BYOK_2.0.7_amd64.deb) |
+| **Linux** | Fedora / RHEL（x64） | `.rpm` | [CR.BYOK-2.0.7-1.x86_64.rpm](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.7/CR.BYOK-2.0.7-1.x86_64.rpm) |
 
 > macOS 打开 `.dmg` 后将 `CR BYOK.app` 拖入「应用程序」目录即可运行（[GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest) 同时提供 `.tar.gz` 压缩包）。
 

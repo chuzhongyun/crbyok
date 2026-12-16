@@ -60,17 +60,17 @@ CR BYOK automatically detects installed CLIs, desktop apps, and IDE extensions a
 
 ## Download
 
-Latest release: **`v2.0.6`** (see [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest) for all assets and [`SHA256SUMS.txt`](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.6/SHA256SUMS.txt)).
+Latest release: **`v2.0.7`** (see [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest) for all assets and [`SHA256SUMS.txt`](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.7/SHA256SUMS.txt)).
 
 | Platform | Architecture / Distro | Format | Download |
 | --- | --- | --- | --- |
-| **macOS** | Apple Silicon (M1–M4) | Disk Image (`.dmg`) | [crbyok-2.0.6-macos-arm64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.6/crbyok-2.0.6-macos-arm64.dmg) |
-| **macOS** | Intel (x64) | Disk Image (`.dmg`) | [crbyok-2.0.6-macos-amd64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.6/crbyok-2.0.6-macos-amd64.dmg) |
-| **Windows** | x64 (Recommended) | Installer (`.exe`) | [CR.BYOK_2.0.6_x64-setup.exe](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.6/CR.BYOK_2.0.6_x64-setup.exe) |
-| **Windows** | x64 (Portable) | Archive (`.zip`) | [crbyok-2.0.6-windows-amd64.zip](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.6/crbyok-2.0.6-windows-amd64.zip) |
-| **Linux** | x64 Universal | `.AppImage` | [CR.BYOK_2.0.6_amd64.AppImage](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.6/CR.BYOK_2.0.6_amd64.AppImage) |
-| **Linux** | Debian / Ubuntu (x64) | `.deb` | [CR.BYOK_2.0.6_amd64.deb](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.6/CR.BYOK_2.0.6_amd64.deb) |
-| **Linux** | Fedora / RHEL (x64) | `.rpm` | [CR.BYOK-2.0.6-1.x86_64.rpm](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.6/CR.BYOK-2.0.6-1.x86_64.rpm) |
+| **macOS** | Apple Silicon (M1–M4) | Disk Image (`.dmg`) | [crbyok-2.0.7-macos-arm64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.7/crbyok-2.0.7-macos-arm64.dmg) |
+| **macOS** | Intel (x64) | Disk Image (`.dmg`) | [crbyok-2.0.7-macos-amd64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.7/crbyok-2.0.7-macos-amd64.dmg) |
+| **Windows** | x64 (Recommended) | Installer (`.exe`) | [CR.BYOK_2.0.7_x64-setup.exe](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.7/CR.BYOK_2.0.7_x64-setup.exe) |
+| **Windows** | x64 (Portable) | Archive (`.zip`) | [crbyok-2.0.7-windows-amd64.zip](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.7/crbyok-2.0.7-windows-amd64.zip) |
+| **Linux** | x64 Universal | `.AppImage` | [CR.BYOK_2.0.7_amd64.AppImage](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.7/CR.BYOK_2.0.7_amd64.AppImage) |
+| **Linux** | Debian / Ubuntu (x64) | `.deb` | [CR.BYOK_2.0.7_amd64.deb](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.7/CR.BYOK_2.0.7_amd64.deb) |
+| **Linux** | Fedora / RHEL (x64) | `.rpm` | [CR.BYOK-2.0.7-1.x86_64.rpm](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.7/CR.BYOK-2.0.7-1.x86_64.rpm) |
 
 > On macOS, open the `.dmg` and drag `CR BYOK.app` into `Applications` (`.tar.gz` archives are also available on [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest)).
 

@@ -61,7 +61,7 @@ use super::{
     account,
     ca::CaManager,
     compatibility::{self, CompatibilityCache},
-    process,
+    molten_relay, process,
     proxy::ProxyRuntime,
     settings, CaState, CursorCompatibility, CursorHarnessStatus, IntegrationState,
     LinuxCaTrustStatus,
@@ -444,7 +444,7 @@ impl Actor {
             .ok_or_else(|| Error::Config("desktop management server is not ready".into()))?;
         if self.proxy.running() {
             if let Some(url) = self.proxy.url() {
-                self.apply_cursor_configuration(&url).await?;
+                self.apply_cursor_configuration(&url, backend_addr).await?;
             }
             return Ok(());
         }
@@ -465,7 +465,7 @@ impl Actor {
             .publish_proxy(self.proxy.port(), Some(url.clone()));
         let apply = async {
             self.context.store.set_proxy_port(actual_port).await?;
-            self.apply_cursor_configuration(&url).await
+            self.apply_cursor_configuration(&url, backend_addr).await
         }
         .await;
         if let Err(error) = apply {
@@ -539,24 +539,34 @@ impl Actor {
     }
 
     async fn cleanup_stale_settings(&mut self) -> Result<()> {
-        blocking(
-            "Cursor settings recovery",
-            settings::clear_stale_managed_settings,
-        )
+        blocking("Cursor settings recovery", || {
+            molten_relay::remove();
+            settings::clear_stale_managed_settings()
+        })
         .await
     }
 
-    async fn apply_cursor_configuration(&mut self, proxy_url: &str) -> Result<()> {
+    async fn apply_cursor_configuration(
+        &mut self,
+        proxy_url: &str,
+        backend_addr: SocketAddr,
+    ) -> Result<()> {
         account::inject_if_missing().await?;
         let url = proxy_url.to_owned();
         blocking("Cursor settings write", move || {
-            settings::write_proxy_settings(&url)
+            settings::write_proxy_settings(&url)?;
+            molten_relay::install(backend_addr);
+            Ok(())
         })
         .await
     }
 
     async fn clear_proxy_settings(&mut self) -> Result<()> {
-        blocking("Cursor settings restore", settings::clear_proxy_settings).await
+        blocking("Cursor settings restore", || {
+            molten_relay::remove();
+            settings::clear_proxy_settings()
+        })
+        .await
     }
 
     async fn ca_state(&mut self) -> Result<CaState> {

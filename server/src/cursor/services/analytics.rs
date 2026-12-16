@@ -28,6 +28,11 @@ const LONG_RUNNING_JOBS_GATE: &str = "long_running_jobs";
 const AGENT_STORE_SYNC_GATE: &str = "agent_store_sync_client";
 /// Gates the agent host transport itself on newer clients.
 const CURSOR_AGENT_HOST_GATE: &str = "cursor_agent_host";
+/// Enables `OpenAgentHostNetworkRelay` so remote SSH/WSL/DevContainer
+/// `agent-host-daemon` instances tunnel inference back through the local
+/// Cursor window (and local CR BYOK proxy) instead of dialing `api2.cursor.sh`
+/// directly from the remote host.
+const DAEMON_NETWORK_RELAY_GATE: &str = "agent_host_daemon_network_relay";
 const LOCAL_RULE: &str = "local_enabled";
 const DISABLED_RULE: &str = "local_disabled";
 
@@ -120,6 +125,7 @@ fn apply_overrides(config: &mut Value) -> Result<()> {
     set_gate(config, LONG_RUNNING_JOBS_GATE, true)?;
     set_gate(config, AGENT_STORE_SYNC_GATE, true)?;
     set_gate(config, CURSOR_AGENT_HOST_GATE, true)?;
+    set_gate(config, DAEMON_NETWORK_RELAY_GATE, true)?;
     set_gate(config, LOCAL_LOOP_GATE, false)?;
     Ok(())
 }
@@ -317,6 +323,7 @@ mod tests {
             LONG_RUNNING_JOBS_GATE,
             AGENT_STORE_SYNC_GATE,
             CURSOR_AGENT_HOST_GATE,
+            DAEMON_NETWORK_RELAY_GATE,
         ] {
             let mut config = config_with_gates("djb2");
             apply_overrides(&mut config).unwrap();
