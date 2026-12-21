@@ -24,7 +24,7 @@
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build"
   },
-  "license": "PolyForm-Noncommercial-1.0.0",
+  "license": "SEE LICENSE IN ../../LICENSE",
   "dependencies": {
     "@floating-ui/dom": "^1.8.0",
     "@iconify/json": "^2.2.519",
