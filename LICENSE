@@ -1,133 +1,630 @@
+CR BYOK Community License 1.0
+CR BYOK 社区许可证 1.0
+
 Copyright (c) 2026 chuzhongyun
 
-# PolyForm Noncommercial License 1.0.0
 
-<https://polyformproject.org/licenses/noncommercial/1.0.0>
+1. 适用范围与许可条件
+   SCOPE AND CONDITIONS
 
-## Acceptance
+1.1 许可人和软件 / Licensor and Software
 
-In order to get any license under these terms, you must agree
-to them as both strict obligations and conditions to all
-your licenses.
+    “许可人”指有权依本许可证授予相应权利的各权利人或其授权代表。“本软件”指明确
+    按本许可证发布的 CR BYOK 源代码、可执行文件、界面素材及文档中，许可人有权
+    按本许可证授权的部分。“官方原版发行文件”指 CR BYOK 官方按本许可证发布、供
+    最终用户安装或直接运行的完整且未经改动的二进制发行文件，包括安装程序、便携
+    版压缩包、磁盘映像和应用程序包，不包括源码归档及第三方构建的文件。
 
-## Copyright License
+    “Licensor” means each rights holder entitled to grant the relevant rights
+    under this License, or its authorized representative. “Software” means the
+    portions of CR BYOK source code, executables, interface assets and
+    documentation expressly released under this License that the Licensor is
+    entitled to license on these terms. “Official Distribution Files” are
+    complete, unmodified binary releases published by the CR BYOK project
+    under this License for end users to install or run directly. They include
+    installers, portable archives, disk images and application packages, but
+    exclude source archives and third-party builds.
 
-The licensor grants you a copyright license for the
-software to do everything you might do with the software
-that would otherwise infringe the licensor's copyright
-in it for any permitted purpose.  However, you may
-only distribute the software according to [Distribution
-License](#distribution-license) and make changes or new works
-based on the software according to [Changes and New Works
-License](#changes-and-new-works-license).
+1.2 衍生版本 / Derivative Versions
 
-## Distribution License
+    “衍生版本”指通过修改、翻译、改编本软件或将其受保护的部分整合到其他作品中而
+    形成、依法需要许可人授权的版本。下文对本软件的使用和分发限制同样适用于衍生
+    版本。
 
-The licensor grants you an additional copyright license
-to distribute copies of the software.  Your license
-to distribute covers distributing the software with
-changes and new works permitted by [Changes and New Works
-License](#changes-and-new-works-license).
+    “Derivative Version” means a work that requires the Licensor’s permission
+    under applicable law because it modifies, translates or adapts the
+    Software or incorporates protected portions of it into another work. The
+    restrictions on use and distribution below also apply to Derivative
+    Versions.
 
-## Notices
+1.3 分发 / Distribution
 
-You must ensure that anyone who gets a copy of any part of
-the software from you also gets a copy of these terms or the
-URL for them above, as well as copies of any plain-text lines
-beginning with `Required Notice:` that the licensor provided
-with the software.  For example:
+    “分发”指向他人提供副本或使他人能够取得副本，包括公开代码仓库、向指定人员共
+    享文件、提供下载及交付预装设备。仅提供第四条规定的官方链接不属于分发。
 
-> Required Notice: Copyright Yoyodyne, Inc. (http://example.com)
+    “Distribution” means providing a copy to another person or making a copy
+    available to others, including through a public repository, private file
+    sharing, downloads or delivery of devices with preinstalled copies.
+    Providing only an official link under Section 4 is not Distribution.
 
-## Changes and New Works License
+1.4 条件与法定权利 / Conditions and statutory rights
 
-The licensor grants you an additional copyright license to
-make changes and new works based on the software for any
-permitted purpose.
+    行使本许可证授予的权利即表示你接受相关条件。若不接受，请勿行使需依本许可证
+    取得的权利。请特别注意第二至六条的使用和分发条件、第七条的终止规定以及第八
+    条的责任限制。本许可证不限制你依法无须许可即可实施的行为。
 
-## Patent License
+    By exercising rights granted under this License, you accept the applicable
+    conditions. If you do not accept them, do not exercise rights that depend
+    on this License. Pay particular attention to the conditions on use and
+    Distribution in Sections 2–6, termination in Section 7 and limitations of
+    liability in Section 8. This License does not restrict acts that the law
+    permits without authorization.
 
-The licensor grants you a patent license for the software that
-covers patent claims the licensor can license, or becomes able
-to license, that you would infringe by using the software.
 
-## Noncommercial Purposes
+2. 许可范围与组织使用
+   LICENSE GRANTS AND ORGANIZATIONAL USE
 
-Any noncommercial purpose is a permitted purpose.
+2.1 个人许可 / Individual license
 
-## Personal Uses
+    在遵守本许可证的条件下，许可人向每位自然人授予全球范围内、免费、非独占、不
+    可转让且不可再许可的著作权许可，允许其为个人自用下载、复制、安装、运行、备
+    份、研究、审计、修改和翻译本软件，制作衍生版本，并按第五、六条分发及通过网
+    络向公众提供本软件或衍生版本。
 
-Personal use for research, experiment, and testing for
-the benefit of public knowledge, personal study, private
-entertainment, hobby projects, amateur pursuits, or religious
-observance, without any anticipated commercial application,
-is use for a permitted purpose.
+    Subject to this License, the Licensor grants each individual a worldwide,
+    royalty-free, non-exclusive, non-transferable and non-sublicensable
+    copyright license to download, copy, install, run, back up, study, audit,
+    modify and translate the Software and create Derivative Versions for
+    personal use, and to distribute and make the Software or Derivative
+    Versions available to the public online under Sections 5 and 6.
 
-## Noncommercial Organizations
+2.2 有偿工作与成果 / Paid work and work product
 
-Use by any charitable organization, educational institution,
-public research organization, public safety or health
-organization, environmental protection organization,
-or government institution is use for a permitted purpose
-regardless of the source of funding or obligations resulting
-from the funding.
+    你可以自主选择本软件作为个人工具，用于受雇工作、自由职业或有偿项目，并可出
+    售或交付工作成果。仅因使用本软件制作成果，该成果无须采用本许可证。成果中包
+    含本软件或其受保护部分的，相关部分及由此构成的衍生版本仍受本许可证约束。
 
-## Fair Use
+    You may independently choose the Software as a personal tool for
+    employment, freelance work or paid projects and may sell or deliver your
+    work product. Using the Software to create a work does not by itself
+    subject that work to this License. If the work includes the Software or
+    protected portions of it, this License continues to apply to those
+    portions and any resulting Derivative Version.
 
-You may have "fair use" rights for the software under the
-law. These terms do not limit them.
+2.3 API 与插件 / APIs and plugins
 
-## No Other Rights
+    个人自用时，你可以选择任何 API，编写、安装和使用任何插件，无论来源、价格或
+    官方是否推荐。第三方服务和插件的条款仍适用。经营者以个人身份自用时享有同等
+    权利。
 
-These terms do not allow you to sublicense or transfer any of
-your licenses to anyone else, or prevent the licensor from
-granting licenses to anyone else.  These terms do not imply
-any other licenses.
+    For personal use, you may choose any API and write, install and use any
+    plugin, regardless of source, price or official recommendation.
+    Third-party service and plugin terms still apply. Business Operators have
+    the same rights when acting as individuals for personal use.
 
-## Patent Defense
+2.4 组织使用 / Organizational use
 
-If you make any written claim that the software infringes or
-contributes to infringement of any patent, your patent license
-for the software granted under these terms ends immediately. If
-your company makes such a claim, your patent license ends
-immediately for work on behalf of your company.
+    本许可证不授权组织部署或运营本软件。企业、学校、机关等组织不得要求成员使
+    用、批量安装、集中管理配置或更新、部署共享服务，或将本软件集成至组织的系统
+    或产品。不得借个人名义实施上述行为。仅提供电脑、报销 API 费用或允许多人各
+    自自主安装、配置及停用本软件，不构成组织部署。
 
-## Violations
+    This License does not authorize organizations to deploy or operate the
+    Software. Companies, schools, government agencies and other organizations
+    may not mandate use, install in bulk, centrally manage settings or
+    updates, deploy shared services or integrate the Software into their
+    systems or products, including through individuals acting on their behalf.
+    Merely providing computers, reimbursing API costs or allowing multiple
+    individuals to independently install, configure and discontinue use does
+    not constitute organizational deployment.
 
-The first time you are notified in writing that you have
-violated any of these terms, or done anything with the software
-not covered by your licenses, your licenses can nonetheless
-continue if you come into full compliance with these terms,
-and take practical steps to correct past violations, within
-32 days of receiving notice.  Otherwise, all your licenses
-end immediately.
+2.5 向官方贡献的有限许可 / Limited grant for contributions
 
-## No Liability
+    仅为准备、提交和审查拟纳入 CR BYOK 官方项目的贡献，许可人允许个人及组织
+    （包括经营者）在合理必要的范围内复制、修改、构建、运行和测试本软件，并通过
+    官方认可的渠道提交补丁或公开供审查的源码分支。本款是第 2.4、3.4、4.4 和
+    5.1 款的有限例外，不授权生产部署、商业运营、向客户交付或对外发布修改版发行
+    文件。公开分支仍须遵守第 5.2 至 5.6 款及第六条。本许可不代替贡献者许可协
+    议。
 
-***As far as the law allows, the software comes as is, without
-any warranty or condition, and the licensor will not be liable
-to you for any damages arising out of these terms or the use
-or nature of the software, under any kind of legal claim.***
+    Solely to prepare, submit and review proposed contributions to the
+    official CR BYOK project, the Licensor permits individuals and
+    organizations, including Business Operators, to copy, modify, build, run
+    and test the Software as reasonably necessary and to submit patches or
+    publish source branches for review through project-approved channels. This
+    limited exception to Sections 2.4, 3.4, 4.4 and 5.1 does not authorize
+    production deployment, commercial operation, delivery to customers or
+    distribution of modified release files. Public forks remain subject to
+    Sections 5.2–5.6 and 6. This permission does not replace the Contributor
+    License Agreement.
 
-## Definitions
+2.6 有限专利许可 / Limited patent license
 
-The **licensor** is the individual or entity offering these
-terms, and the **software** is the software the licensor makes
-available under these terms.
+    在许可人有权许可或再许可的范围内，许可人授予你全球范围、非独占、免版税的专
+    利许可，仅涵盖为实施本许可证明确允许的行为而必然涉及的专利权利要求。不涵盖
+    仅因你另行修改本软件、将其与其他产品组合或超出许可范围使用而涉及的权利要
+    求。本许可随第七条规定的许可终止或恢复，最迟在相应专利权届满时终止。
 
-**You** refers to the individual or entity agreeing to these
-terms.
+    To the extent the Licensor may grant or sublicense them, the Licensor
+    grants you a worldwide, non-exclusive, royalty-free license under patent
+    claims necessarily practiced in exercising the permissions expressly
+    granted by this License. Claims implicated solely by your additional
+    modifications, combinations with other products or uses beyond those
+    permissions are excluded. This grant terminates or is reinstated under
+    Section 7 and expires no later than the relevant patent rights.
 
-**Your company** is any legal entity, sole proprietorship,
-or other kind of organization that you work for, plus all
-organizations that have control over, are under the control of,
-or are under common control with that organization.  **Control**
-means ownership of substantially all the assets of an entity,
-or the power to direct its management and policies by vote,
-contract, or otherwise.  Control can be direct or indirect.
 
-**Your licenses** are all the licenses granted to you for the
-software under these terms.
+3. 商业利用与经营者分发
+   COMMERCIAL EXPLOITATION AND BUSINESS DISTRIBUTION
 
-**Use** means anything you do with the software requiring one
-of your licenses.
+3.1 适用对象与禁止规避 / Scope and circumvention
+
+    “经营者”指在任何行业开展商业经营的个人或组织，包括 API 服务商和中转站、软
+    件与插件开发商、经销商及培训机构。第 3.2、3.3 款适用于任何人，但不限制第二
+    条、第 3.4 款和第四、五条明确允许的行为。任何人不得通过委托、代理、关联
+    方、代持、利益分成或第三方合作等安排，直接或间接实施本许可证禁止的行为。
+
+    “Business Operator” means an individual or organization conducting
+    business in any industry, including API providers and resellers, software
+    and plugin vendors, distributors and training providers. Sections 3.2 and
+    3.3 apply to everyone, subject to express permissions in Sections 2, 3.4,
+    4 and 5. No one may use contractors, agents, affiliates, nominees, revenue
+    sharing, third-party partnerships or similar arrangements to do directly
+    or indirectly what this License prohibits.
+
+3.2 商品、服务与推广 / Products, services and promotion
+
+    未经另行书面授权，任何人不得直接或委托他人利用本软件本身或其功能谋取直接或
+    间接商业利益。禁止行为包括出售、出租、套壳经营、付费托管、作为会员权益或赠
+    品提供、与商品或服务捆绑，以及通过植入广告、付费推荐、预设服务商或返佣链接
+    为业务获客或促销。
+
+    Without separate written permission, no one may exploit the Software
+    itself or its functionality for direct or indirect commercial gain,
+    whether directly or through others. Prohibited acts include sales,
+    rentals, commercial rebranding, paid hosting, offering the Software as a
+    membership benefit or gift, bundling it with goods or services, and using
+    embedded ads, paid recommendations, preset providers or affiliate links to
+    attract customers or promote sales.
+
+3.3 商业产品中的复用 / Reuse in commercial products
+
+    不得为开发、运营或推广商业产品或服务而复制、改编或整合本软件中受保护的代
+    码、界面素材或文档。仅提取部分模块、改写为其他编程语言、更换品牌或仅在服务
+    端运行，均不免除此限制。
+
+    You may not copy, adapt or incorporate protected code, interface assets or
+    documentation from the Software to develop, operate or promote commercial
+    products or services. This restriction applies even if you extract only
+    selected modules, port the code to another language, change the branding
+    or run it only on a server.
+
+3.4 经营者分发官方原版发行文件 / Official files and business distribution
+
+    许可人授予经营者全球范围内、免费、非独占的许可，允许其复制、自行托管、镜像
+    并免费分发官方原版发行文件。文件须与官方对应版本逐字节一致。经营者须标明官
+    方来源并遵守第 4.3 至 4.5 款及第 5.2 款。除第 2.5 款外，经营者以经营者身份
+    不得分发其他副本。
+
+    The Licensor grants Business Operators a worldwide, royalty-free,
+    non-exclusive license to copy, host, mirror and distribute Official
+    Distribution Files free of charge. Files must be byte-for-byte identical
+    to the corresponding official release. Operators must identify the
+    official source and comply with Sections 4.3–4.5 and 5.2. No other
+    Distribution in a business capacity is licensed except under Section 2.5.
+
+
+4. 合理引用与使用说明
+   FACTUAL REFERENCES AND USER GUIDANCE
+
+4.1 官方链接与兼容性说明 / Official links and compatibility statements
+
+    任何个人或组织，包括经营者，均可在官网、兼容客户端列表、帮助中心或其他渠道
+    如实介绍 CR BYOK，说明兼容性，并直接链接至 CR BYOK 官方 GitHub 仓库或官方
+    下载页面。仅作上述引用无须另行授权，即使发布引用的网站同时销售商品或服务。
+
+    Any individual or organization, including a Business Operator, may
+    accurately describe CR BYOK, state compatibility and link directly to the
+    official CR BYOK GitHub repository or official download page on its
+    website, in a list of compatible clients, in a help center or elsewhere.
+    These references alone require no separate permission, even on a website
+    that also sells goods or services.
+
+4.2 安装和配置教程 / Setup and configuration guides
+
+    你可以自行编写教程，指导用户下载和安装官方原版，并自行配置任何 API 或插
+    件，包括你提供的服务。仅提供此类说明或用户自主选择、购买和接入你的服务，本
+    身不构成第三条禁止的商业利用。
+
+    You may write instructions showing users how to download and install the
+    official release and configure any API or plugin themselves, including
+    your own services. These instructions and users’ independent decisions to
+    select, purchase or connect your services do not by themselves constitute
+    prohibited commercial exploitation under Section 3.
+
+4.3 禁止误导和捆绑促销 / No misrepresentation or bundled promotions
+
+    不得将本软件宣传为自己的产品、服务、会员权益或促销赠品，不得借教程或下载入
+    口开展返佣、充值促销等活动。未经相应授权，不得明示或暗示 CR BYOK 官方授
+    权、合作、推荐、担保或背书。除如实指明来源及依法可作的使用外，本许可证不授
+    予商标或标识使用权。
+
+    You may not present the Software as your own product, service, membership
+    benefit or promotional gift, or use tutorials or download links for
+    affiliate campaigns, account top-up promotions or similar activities. You
+    may not claim or imply official CR BYOK authorization, partnership,
+    recommendation, warranty or endorsement without permission. Except for
+    truthful attribution and uses permitted by law, this License grants no
+    rights to trademarks or logos.
+
+4.4 禁止套壳和改包 / No wrappers or altered releases
+
+    经营者在经营活动中不得提供自行或由第三方修改、重新编译、重新签名或重新打包
+    的版本。即使内含的官方文件未变，也不得套壳、换标、加装下载器或安装引导程
+    序、捆绑插件或脚本，或在安装时自动写入服务商配置。公开源码或沿用本许可证不
+    免除这些限制。
+
+    Business Operators acting in a business capacity may not supply versions
+    modified, rebuilt, re-signed or repackaged by themselves or others. Even
+    if the official file inside is unchanged, they may not wrap or rebrand it,
+    add a downloader or installer, bundle plugins or scripts, or automatically
+    set provider preferences during installation. Publishing source or
+    retaining this License does not waive these restrictions.
+
+4.5 无条件下载与预装 / Unrestricted downloads and preinstallation
+
+    经营者提供官方原版发行文件时，不得要求用户注册、登录、购买、充值、订阅、使
+    用邀请码或开通服务后才能下载。不得将本软件预装在供出售、出租或作为赠品交付
+    的设备中。用户下载后自主选择另行注册或购买第三方服务不受此限。
+
+    Business Operators offering Official Distribution Files may not condition
+    downloads on registration, login, purchase, account funding, subscription,
+    use of an invitation code or service activation. They may not preinstall
+    the Software on devices offered for sale, rental or as gifts. Users remain
+    free to register for or purchase third-party services separately after
+    downloading.
+
+4.6 独立配置工具 / Separate configuration tools
+
+    经营者可在官方原版发行文件之外单独提供配置文件，由用户自愿手动导入。独立配
+    置脚本须由用户在软件安装完成或便携版可用后主动运行，须在写入前列明服务商、
+    拟修改的配置及撤销方法，并取得用户明确确认。不得自动执行、静默改写、锁定服
+    务商，或借此规避第 4.4、5.6 款。
+
+    Business Operators may separately offer configuration files for users to
+    import manually at their option. A standalone script must be launched by
+    the user only after installation or once a portable version is ready to
+    run. Before making changes, it must identify the provider, describe the
+    changes and how to undo them, and obtain express confirmation. Automatic
+    execution, silent changes, provider lock-in and circumvention of Sections
+    4.4 or 5.6 are prohibited.
+
+4.7 独立教学与评测 / Independent teaching and reviews
+
+    作者可出售独立创作的教程、课程或评测，也可接受内容平台按一般规则分配的广告
+    收入。收费对象仅限原创内容，不得以付费作为获取本软件的条件，不得随内容捆绑
+    本软件或通过下载入口返佣。平台广告分成不包括在本软件中植入广告。
+
+    Authors may sell independently created guides, courses or reviews and
+    receive ordinary platform advertising revenue shares. Charges must be for
+    original content alone. Access to the Software may not depend on payment.
+    Authors may not bundle the Software with the content or earn referral
+    commissions through download links. Platform revenue sharing does not
+    extend to ads embedded in the Software.
+
+4.8 安装与技术支持 / Installation and technical support
+
+    不得将本软件的安装、部署或交付作为单独收费项目或付费服务的主要卖点。一般电
+    脑维修或日常维护中，应个人用户要求附带协助安装且不另收费的，予以允许。针对
+    本软件的收费技术支持仅限向已安装软件的个人用户单独计价提供独立咨询和故障诊
+    断。不得捆绑软件副本、代管、集中运维、商业定制或冒充官方服务。本款不授权组
+    织部署。
+
+    Installation, deployment or delivery of the Software may not be sold
+    separately or used as a primary selling point of a paid service.
+    Incidental installation at an individual’s request during general computer
+    repair or routine maintenance is permitted at no extra charge. Paid
+    support specific to the Software is limited to separately priced
+    independent advice and troubleshooting for individuals who already have it
+    installed. No bundled copies, hosting, centralized administration,
+    commercial customization, claims of official status or organizational
+    deployment are authorized.
+
+
+5. 社区分发与同许可义务
+   COMMUNITY DISTRIBUTION AND SHARE-ALIKE
+
+5.1 私人修改与平台内分支 / Private changes and platform forks
+
+    仅供本人使用的私人分支无须发布。个人可按第三至六条免费、非商业地分发原版或
+    衍生版本。公开分支或向他人开放私人分支属于分发。本许可证不限制 GitHub 等托
+    管平台依其条款独立授予的查看和平台内 Fork 权利。仅凭平台内 Fork 不另行取得
+    商业利用、对外发行或其他超出平台授权范围的权利。
+
+    You need not publish a private fork kept for your own use. Individuals may
+    distribute the original or Derivative Versions free of charge for
+    noncommercial purposes under Sections 3–6. Making a fork public or sharing
+    a private fork constitutes Distribution. This License does not limit
+    rights to view or fork within GitHub or another hosting platform
+    independently granted under its terms. Forking alone grants no additional
+    rights to exploit the Software commercially, distribute it elsewhere or
+    otherwise exceed those terms.
+
+5.2 声明与变更标识 / Notices and identification of changes
+
+    分发时须随每份副本完整保留本许可证的中英文文本、随附的 NOTICE、版权声明及
+    其他依法或依相关许可须保留的声明。官方原版发行文件未内含的声明须另附，不得
+    改动文件。分发衍生版本时还须显著标明“非官方修改版”或同等含义的文字，说明主
+    要改动及修改日期，不得暗示官方提供支持。
+
+    With every copy, include both language versions of this License in full,
+    the accompanying NOTICE, all copyright notices and any other notices
+    required by law or applicable licenses. Supply missing notices separately
+    without altering Official Distribution Files. For a Derivative Version,
+    prominently label it “Unofficial modified version” or equivalent, identify
+    the main changes and dates of modification, and do not imply official
+    support.
+
+5.3 衍生版本整体适用同一许可 / Same license for the entire Derivative Version
+
+    分发衍生版本时，须将该版本整体按《CR BYOK 社区许可证 1.0》发布。对于你有权
+    许可且构成该版本一部分的新增及修改内容，你须按本许可证直接授权每位接收者。
+    不得将整个衍生版本改用其他许可分发，或附加限制接收者行使本许可证所授权利的
+    条件。第 6.3 款规定的独立授权内容保留原许可。
+
+    You must distribute each Derivative Version as a whole under the CR BYOK
+    Community License 1.0. You must directly license to each recipient under
+    this License all additions and changes you are entitled to license that
+    form part of that version. You may not distribute the whole Derivative
+    Version under a different license or impose additional restrictions on the
+    rights granted here. Separately licensed material under Section 6.3
+    retains its own terms.
+
+5.4 后续分发 / Further Distribution
+
+    每位接收者直接从相应许可人取得许可。再次分发或基于他人分支继续修改后分发
+    时，须继续遵守本条和第六条。更名、迁移仓库、拆分模块或再次 Fork 均不免除这
+    些义务。
+
+    Each recipient receives rights directly from the respective Licensors.
+    Further Distribution, including Distribution after modifying another
+    person’s fork, remains subject to this Section and Section 6. Renaming,
+    moving repositories, splitting modules or forking again does not remove
+    these obligations.
+
+5.5 经营者以个人身份维护分支 / Personal forks by Business Operators
+
+    经营者本人可按本条和第六条，以个人身份维护和分享独立于经营活动的非商业分支
+    （Fork）。不得以本人经营、控制或代表的企业、商号、品牌、产品或服务的商业名
+    称命名或更名该分支，亦不得以其标识为分支冠名或换标。使用个人账号、免费发布
+    或公开源码均不免除这些限制。
+
+    An individual who runs a business may maintain and share a noncommercial
+    fork wholly separate from business activities, subject to this Section and
+    Section 6. The fork must not be named, renamed or branded after any
+    business, trade name, brand, product or service the individual operates,
+    controls or represents, or bear its logo as the fork’s identity. Personal
+    accounts, free release and source disclosure do not remove these
+    restrictions.
+
+5.6 禁止借分支经营 / No business use of a fork
+
+    不得直接或间接借分支为任何业务获利、推广、引流或留客。不得捆绑自营、关联或
+    其他商业 API 或服务，包括随分支附带自营或关联服务专用配置、默认导流、嵌入
+    注册充值入口或强制使用指定服务。无商业推广或利益关联、不强制绑定且不默认导
+    流的协议适配、公开端点、示例及用户自主选择的配置模板不构成捆绑。经营者不得
+    借技术适配推广自营或关联服务。第二条允许的个人自用和有偿工作不受影响。
+
+    No one may use a fork directly or indirectly for business gain, promotion,
+    referrals or customer retention. Bundling any commercial API or service,
+    including one’s own or an affiliate’s, is prohibited. This includes
+    bundling settings specific to one’s own or affiliated services, default
+    routing, embedded signup or payment links and mandatory providers.
+    Protocol adapters, public endpoints, examples and user-selected templates
+    are not bundling if free of promotion, commercial ties, forced binding and
+    default routing. Operators may not use compatibility features to promote
+    their own or affiliated services. Section 2 personal use and paid work
+    remain permitted.
+
+5.7 捐赠与开发悬赏 / Donations and development bounties
+
+    个人维护者可以接受无对价的自愿捐赠。开发悬赏仅限公开、非独占、面向社区通用
+    需求的任务，成果须按本许可证免费公开并提供对应源码。仅收取符合本款条件的捐
+    赠或悬赏，不违反第 3.2、5.1 或 5.6 款。不得以捐赠或悬赏换取专属版本、优先
+    访问、商业定制、品牌展示、服务商接入推广或其他经营利益。
+
+    Individual maintainers may accept voluntary donations with nothing
+    required in return. Development bounties are limited to public,
+    non-exclusive tasks addressing general community needs. Results and
+    Corresponding Source must be made public free of charge under this
+    License. Receipt of a donation or bounty meeting these conditions does not
+    by itself violate Sections 3.2, 5.1 or 5.6. Neither donations nor bounties
+    may buy exclusive versions, early access, commercial customization,
+    branding, promotion of a provider integration or other business benefits.
+
+5.8 亲友共享实例 / Private sharing with family and friends
+
+    个人可自行运行仅限受邀亲友免费使用的非商业实例，不得向公众开放或为组织、客
+    户或付费社群提供服务。组织（包括公益组织）不得依此运营共享实例。若同时提供
+    软件副本，仍须遵守分发条件。
+
+    Individuals may run a noncommercial instance accessible free of charge
+    only to personally invited family and friends. They may not open it to the
+    public or serve organizations, customers or paid communities.
+    Organizations, including charities, may not operate a shared instance
+    under this exception. Distribution conditions still apply if copies are
+    also supplied.
+
+
+6. 对应源码与独立作品
+   CORRESPONDING SOURCE AND INDEPENDENT WORKS
+
+6.1 对应源码的范围 / Scope of Corresponding Source
+
+    “对应源码”指与所分发衍生版本完全对应、适于修改的完整源代码，包括构建该版本
+    所需的项目脚本、配置模板及依赖说明。无须提供私人密钥、访问令牌或个人数据。
+    若构建需要凭据，应说明如何配置接收者自己的凭据。
+
+    “Corresponding Source” means the complete source code in the preferred
+    form for modification that matches the exact Derivative Version
+    distributed, including project scripts, configuration templates and
+    dependency instructions needed to build it. Private keys, access tokens
+    and personal data need not be supplied. If credentials are needed to build
+    the version, explain how recipients can configure their own.
+
+6.2 提供时间与方式 / When and how to provide source
+
+    公开分发衍生版本时，须同时免费公开对应源码。仅向指定接收者分发时，须同时向
+    其免费提供对应源码，无须向公众公开。可随附源码或提供在分发期间持续有效的直
+    接下载链接。分发的源码本身已完整满足第 6.1 款的，无须重复提供。仅链接至不
+    含相关修改的上游仓库或其他版本不符合要求。
+
+    When distributing a Derivative Version publicly, make its Corresponding
+    Source publicly available at the same time and free of charge. For
+    Distribution only to specified recipients, provide it to them at the same
+    time and free of charge, without having to publish it. Include the source
+    or provide a direct download link that remains available throughout
+    Distribution. Source already supplied in full under Section 6.1 need not
+    be supplied twice. A link only to an upstream repository lacking the
+    changes or to a different version is insufficient.
+
+6.3 上游及第三方内容 / Upstream and third-party material
+
+    上游 leookun/cursor-byok 中按 MIT 许可证授权的部分、第三方依赖、插件及其他
+    单独授权的内容，分别适用各自的许可。请查阅 NOTICE 及组件许可声明。本许可证
+    不削减你依其他许可独立享有的权利。若无法同时满足各项分发条件，不得依据本许
+    可证分发该组合版本。
+
+    Portions of the upstream leookun/cursor-byok project licensed under the
+    MIT License, third-party dependencies, plugins and other separately
+    licensed material remain subject to their respective licenses. Consult
+    NOTICE and the component notices. This License does not reduce rights
+    independently granted under other licenses. If you cannot satisfy all
+    applicable distribution conditions, you may not distribute that
+    combination under this License.
+
+6.4 独立开发 / Independent development
+
+    仅参考通用思路、使用公开接口或与本软件一同分发，不会使独立作品自动成为衍生
+    版本。未复制或改编本软件受保护内容的独立插件、服务和其他作品，无须采用本许
+    可证。
+
+    Using general ideas or public interfaces, or distributing an independent
+    work alongside the Software, does not by itself create a Derivative
+    Version. Independent plugins, services and other works that do not copy or
+    adapt protected material from the Software need not adopt this License.
+
+
+7. 权利保留、期限与终止
+   RESERVED RIGHTS, DURATION AND TERMINATION
+
+7.1 另行授权与贡献 / Separate permissions and contributions
+
+    许可人保留未明确授予的权利，可在其有权处分的范围内另行书面授权、接受赞助、
+    展示广告或开展商业合作。另行书面授权仅在其明确范围内优先适用。本许可证不承
+    诺提供商业授权，也不转让贡献者的著作权或自动授予项目维护者对第三方贡献另行
+    许可的权利。
+
+    The Licensor reserves all rights not expressly granted and may grant
+    separate written permissions, accept sponsorships, display advertising or
+    enter commercial arrangements to the extent it holds the necessary rights.
+    Separate written permission prevails only within its express scope. This
+    License neither promises a commercial license nor transfers contributors’
+    copyrights or automatically authorizes project maintainers to relicense
+    third-party contributions.
+
+7.2 期限与版本 / Duration and versions
+
+    除依本条终止外，许可在相应著作权保护期内持续有效。许可人可对后续版本采用不
+    同条款。后续变更不追溯改变已取得版本的许可。你可以按该版本原有条款继续使
+    用、维护和分发该版本。
+
+    Unless terminated under this Section, the grant lasts for the applicable
+    copyright term. The Licensor may release later versions on different
+    terms. Later changes do not retroactively alter the license for a version
+    already obtained. You may continue to use, maintain and distribute that
+    version under its original terms.
+
+7.3 违反条件与恢复 / Breach and reinstatement
+
+    不得以本软件实施欺诈或分发经恶意篡改的副本。违反许可条件时，你依本许可证取
+    得的权利自动终止。你须立即停止违规并撤下所控制的违规副本和推广内容。首次违
+    规如不涉及下列严重情形，且在自行发现或收到许可人通知之日（以较早者为准）起
+    30 日内全面纠正，许可自全面纠正之日自动恢复。故意实施严重商业侵权（如套壳
+    出售）、欺诈、恶意篡改（如植入恶意代码后分发）或故意规避商业限制，即使首次
+    也不自动恢复。不符合自动恢复条件的，须经相应许可人书面同意方可恢复。
+
+    Do not use the Software for fraud or distribute maliciously altered
+    copies. Breach automatically terminates your rights under this License.
+    Immediately stop the violation and remove noncompliant copies and
+    promotions under your control. Only a first violation outside the serious
+    cases below qualifies for automatic reinstatement upon full cure within 30
+    days of discovery or notice from the Licensor, whichever comes first.
+    Intentional serious commercial infringement (such as unauthorized
+    rebranding for sale), fraud, malicious tampering (such as inserting
+    malware before distribution) and deliberate evasion of commercial
+    restrictions never qualify, even on a first violation. If automatic
+    reinstatement does not apply, reinstatement requires the relevant
+    Licensor’s written consent.
+
+7.4 终止的影响 / Effect of termination
+
+    终止或恢复不免除已经产生的责任。你的许可终止不影响其他接收者独立取得并持续
+    遵守的许可，也不影响你依法或依其他许可独立享有的权利。
+
+    Termination or reinstatement does not release accrued liabilities.
+    Termination of your rights does not affect recipients who hold independent
+    grants and remain in compliance, or rights you hold independently under
+    law or other licenses.
+
+
+8. 免责声明与一般条款
+   DISCLAIMERS AND GENERAL TERMS
+
+8.1 不作保证 / Disclaimer of warranties
+
+    在适用法律允许的范围内，本软件按现状提供，不附带明示或默示保证。许可人及贡
+    献者不保证本软件适销、适合特定用途、不侵权、无错误、持续可用或与特定第三方
+    服务兼容。本许可证不要求提供维护、更新或技术支持。
+
+    To the extent permitted by applicable law, the Software is provided as is,
+    without express or implied warranties. The Licensor and contributors
+    disclaim warranties of merchantability, fitness for a particular purpose
+    and non-infringement, and do not warrant error-free operation, continuous
+    availability or compatibility with any particular third-party service.
+    This License imposes no obligation to provide maintenance, updates or
+    technical support.
+
+8.2 责任限制 / Limitation of liability
+
+    在适用法律允许的范围内，许可人及贡献者对因使用或无法使用本软件而造成的损
+    失，包括数据丢失、业务中断或利润损失，不承担责任。本条不排除或限制人身损害
+    责任、因故意或重大过失造成财产损失的责任，或其他依法不得排除或限制的责任。
+
+    To the extent permitted by applicable law, the Licensor and contributors
+    are not liable for losses arising from use of or inability to use the
+    Software, including loss of data, business interruption or lost profits.
+    This Section does not exclude or limit liability for personal injury,
+    property damage caused by intentional misconduct or gross negligence, or
+    any other liability that cannot lawfully be excluded or limited.
+
+8.3 可分割性与权利行使 / Severability and waiver
+
+    若本许可证某项条款无效或无法执行，其余条款在可独立适用的范围内继续有效。许
+    可人未行使或迟延行使某项权利，本身不构成对该权利的放弃。
+
+    If a provision is invalid or unenforceable, the remaining provisions
+    continue in effect to the extent they can operate independently. A failure
+    or delay by the Licensor in exercising a right does not by itself waive
+    that right.
+
+8.4 语言与解释 / Language and interpretation
+
+    本许可证以中文和英文逐条对照列出。两个文本应作一致解释。如存在无法调和的差
+    异，在适用法律允许的范围内，以中文文本为准。任何条款均不排除适用法律的强制
+    性规定。
+
+    This License is set out in Chinese and English, clause by clause. Both
+    texts are to be read consistently. If a discrepancy cannot be reconciled,
+    the Chinese text prevails to the extent permitted by applicable law.
+    Nothing in this License displaces mandatory rules of applicable law.

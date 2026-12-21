@@ -1,6 +1,6 @@
 # NOTICE
 
-CR BYOK (crbyok 2.0) is distributed under the PolyForm Noncommercial License 1.0.0 (`PolyForm-Noncommercial-1.0.0`); see [LICENSE](./LICENSE).
+This version of CR BYOK is distributed under the [CR BYOK Community License 1.0](./LICENSE).
 
 This file preserves upstream copyright notices, original MIT license terms, bundled built-in plugin attributions, and third-party plugin license boundaries.
 
@@ -48,6 +48,6 @@ The following built-in plugins bundled under `server/plugins/build-in/` preserve
 
 ## 3. Third-Party Marketplace Plugins
 
-External plugins installed by users through the plugin marketplace from [magpie-community/plugins](https://github.com/magpie-community/plugins) or any other third-party source remain governed exclusively by their own respective licenses and copyright notices. They are independent of and are not covered or overridden by this project's `PolyForm-Noncommercial-1.0.0` license.
+External plugins installed by users through the plugin marketplace from [magpie-community/plugins](https://github.com/magpie-community/plugins) or any other third-party source remain governed exclusively by their own respective licenses and copyright notices. They are independent of and are not covered or overridden by this project's CR BYOK Community License 1.0.
 
-说明：用户通过插件市场从 `magpie-community/plugins` 等第三方源安装的外部插件各自遵循其原始许可证，不受本项目 `PolyForm-Noncommercial-1.0.0` 覆盖。
+说明：用户通过插件市场从 `magpie-community/plugins` 等第三方源安装的外部插件各自遵循其原始许可证，不受《CR BYOK 社区许可证 1.0》覆盖。

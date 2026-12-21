@@ -4,13 +4,13 @@
 
 A local multi-client model gateway and desktop management workspace for **Cursor (Grok Build)**, **Codex**, and **Claude Code**.
 
-Continued and evolved into 2.0 from [leookun/cursor-byok](https://github.com/leookun/cursor-byok) by [@leookun](https://github.com/leookun) · Source-Available (Noncommercial), free for personal & noncommercial use.
+Continued and evolved into 2.0 from [leookun/cursor-byok](https://github.com/leookun/cursor-byok) by [@leookun](https://github.com/leookun) · Source available · Free for individual use.
 
 [Download](https://github.com/chuzhongyun/crbyok/releases/latest) · [Report an Issue](https://github.com/chuzhongyun/crbyok/issues) · [中文版本说明](./README-CN.md)
 
 [![Release](https://img.shields.io/github/v/release/chuzhongyun/crbyok?style=flat-square)](https://github.com/chuzhongyun/crbyok/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/chuzhongyun/crbyok/total?style=flat-square)](https://github.com/chuzhongyun/crbyok/releases)
-[![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue?style=flat-square)](./LICENSE)
+[![License](https://img.shields.io/badge/license-CR%20BYOK%20Community%201.0-blue?style=flat-square)](./LICENSE)
 [![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey?style=flat-square)](https://github.com/chuzhongyun/crbyok/releases/latest)
 
 </div>
@@ -19,12 +19,12 @@ Continued and evolved into 2.0 from [leookun/cursor-byok](https://github.com/leo
 
 ## About
 
-**crbyok 2.0 (CR BYOK)** is a source-available (noncommercial) local desktop app that brings **Cursor (Grok Build)**, **Codex**, and **Claude Code** together under one unified model gateway. Route requests from your editors, CLIs, desktop apps, and IDE extensions to your own **OpenAI**, **Anthropic**, **Google Gemini**, or plugin-backed model services while keeping tool calling, Skills, MCP, reasoning controls, and multi-turn workflows intact. Everything runs inside a single local app on macOS, Windows, and Linux.
+**crbyok 2.0 (CR BYOK)** is a source-available local desktop app that brings **Cursor (Grok Build)**, **Codex**, and **Claude Code** together under one unified model gateway. Route requests from your editors, CLIs, desktop apps, and IDE extensions to your own **OpenAI**, **Anthropic**, **Google Gemini**, or plugin-backed model services while keeping tool calling, Skills, MCP, reasoning controls, and multi-turn workflows intact. Everything runs inside a single local app on macOS, Windows, and Linux.
 
 Currently tested and compatible with Grok Build / Cursor **`3.27.0` – `3.34.19`**.
 
 > [!IMPORTANT]
-> crbyok is Source-Available (Noncommercial) and free for personal and noncommercial use (third-party commercial use and commercial redistribution are prohibited), though the model APIs you connect may charge for usage. This is an independent project and is not affiliated with or endorsed by Cursor / Grok Build, OpenAI, or Anthropic.
+> CR BYOK is free for individual use under the terms included with your release. Model providers may charge for API usage. This is an independent project and is not affiliated with or endorsed by Cursor / Grok Build, OpenAI, or Anthropic.
 
 ## Multi-Client Takeover
 
@@ -129,14 +129,18 @@ make build-desktop    # Build desktop installers
 
 ## Credits & Original Author
 
-- **Original Project & Author:** Special thanks to **[@leookun](https://github.com/leookun)**, creator of **[leookun/cursor-byok](https://github.com/leookun/cursor-byok)**. CR BYOK 2.0 continues and evolves the original project as a Source-Available (Noncommercial) release free for personal and noncommercial use, preserving original MIT license notices and author attribution for retained bundled plugins (`codex-auth` and `grok-auth` by `@leookun`; `antigravity-auth` by `@masudranaxpert`) in [NOTICE](./NOTICE).
+- **Original Project & Author:** Special thanks to **[@leookun](https://github.com/leookun)**, creator of **[leookun/cursor-byok](https://github.com/leookun/cursor-byok)**. CR BYOK 2.0 continues and evolves the original project as a source-available project free for individual use, preserving original MIT license notices and author attribution for retained bundled plugins (`codex-auth` and `grok-auth` by `@leookun`; `antigravity-auth` by `@masudranaxpert`) in [NOTICE](./NOTICE).
 - **Community Plugin Ecosystem:** Thanks to [magpie-community/plugins](https://github.com/magpie-community/plugins) for the community plugin ecosystem.
 
 ## Feedback & License
 
 Issues and pull requests are welcome via [GitHub Issues](https://github.com/chuzhongyun/crbyok/issues) (please never share API keys or credentials).
 
-Starting after `v2.0.5`, this project is licensed under the [PolyForm Noncommercial License 1.0.0](./LICENSE) (`PolyForm-Noncommercial-1.0.0`, Source-Available / Noncommercial). The source code remains public and free for personal and noncommercial use; third-party commercial use, rebranding/resale, and commercial redistribution are prohibited (no commercial license is offered). Releases up to and including `v2.0.5` remain under the MIT License.
+Before contributing code or documentation, read the [contribution guide](./CONTRIBUTING.md) and [Contributor License Agreement (CLA)](./CLA.md). Contributors retain copyright and allow the Maintainer to commercialize, distribute under proprietary terms and sublicense their contributions. Confirm separately on each PR. Issue reports need no CLA.
+
+The [CR BYOK Community License 1.0](./LICENSE) applies starting with the **first commit after** [`ac0903e`](https://github.com/chuzhongyun/crbyok/commit/ac0903e545d7e7ee5dc9760a1074cacd702cc839). Commit `ac0903e` (`v2.0.7`) and earlier versions retain their original terms. Releases `v2.0.6` and `v2.0.7` remain under [PolyForm Noncommercial 1.0.0](https://github.com/chuzhongyun/crbyok/blob/ac0903e545d7e7ee5dc9760a1074cacd702cc839/LICENSE). Releases through `v2.0.5` remain under MIT.
+
+The community license permits free individual use, including employment and paid projects. Individuals sharing derivative versions noncommercially must keep the same license and provide corresponding source free of charge. Business operators may distribute unmodified official releases free of charge under the license conditions. They may not rebrand, repackage or bundle the software with promotions. Organizational deployment and commercial uses outside the license require separate written permission.
 
 Note: The in-app announcements and promotions interface has existed since early versions of the project and was not added as part of this license change. Commercial promotions are currently not enabled, though the interface remains in place; whether dismissible promotional/sponsorship cards will be enabled in the future depends on ongoing maintenance needs, and will never affect core functionality or local privacy.
 

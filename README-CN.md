@@ -4,13 +4,13 @@
 
 运行在本机的 **Cursor（Grok Build）**、**Codex** 与 **Claude Code** 多客户端模型网关与桌面端管理工具。
 
-基于原作者 [@leookun](https://github.com/leookun) 创立的 [leookun/cursor-byok](https://github.com/leookun/cursor-byok) 接续维护与 2.0 升级 · 源码公开 · 个人非商用免费。
+基于原作者 [@leookun](https://github.com/leookun) 创立的 [leookun/cursor-byok](https://github.com/leookun/cursor-byok) 接续维护与 2.0 升级 · 源码公开 · 个人使用免费。
 
 [English README](./README.md) · [下载](https://github.com/chuzhongyun/crbyok/releases/latest) · [提交问题](https://github.com/chuzhongyun/crbyok/issues)
 
 [![Release](https://img.shields.io/github/v/release/chuzhongyun/crbyok?style=flat-square)](https://github.com/chuzhongyun/crbyok/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/chuzhongyun/crbyok/total?style=flat-square)](https://github.com/chuzhongyun/crbyok/releases)
-[![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue?style=flat-square)](./LICENSE)
+[![License](https://img.shields.io/badge/license-CR%20BYOK%20Community%201.0-blue?style=flat-square)](./LICENSE)
 [![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey?style=flat-square)](https://github.com/chuzhongyun/crbyok/releases/latest)
 
 </div>
@@ -19,12 +19,12 @@
 
 ## 项目简介
 
-**crbyok 2.0（CR BYOK）** 是一款运行在本机的多客户端模型网关与桌面工作台（源码公开 · 个人非商用免费），支持同时接管 **Cursor（Grok Build）**、**Codex** 与 **Claude Code** 的 CLI、桌面应用及 IDE 扩展，将模型请求统一路由到你自己的 **OpenAI**、**Anthropic**、**Google Gemini** 或插件模型服务，同时完整保留工具调用、Skills、MCP、推理档位与多轮对话体验。应用与本地服务集成在单个进程中，开箱即用，支持 macOS、Windows 与 Linux。
+**crbyok 2.0（CR BYOK）** 是一款运行在本机的多客户端模型网关与桌面工作台（源码公开 · 个人使用免费），支持同时接管 **Cursor（Grok Build）**、**Codex** 与 **Claude Code** 的 CLI、桌面应用及 IDE 扩展，将模型请求统一路由到你自己的 **OpenAI**、**Anthropic**、**Google Gemini** 或插件模型服务，同时完整保留工具调用、Skills、MCP、推理档位与多轮对话体验。应用与本地服务集成在单个进程中，开箱即用，支持 macOS、Windows 与 Linux。
 
 当前适配的 Grok Build / Cursor 版本范围：**`3.27.0` – `3.34.19`**。
 
 > [!IMPORTANT]
-> crbyok 源码公开 · 个人非商用免费（禁止第三方商业用途及商业再分发），但你连接的模型服务商可能会按用量收费。本项目为独立项目，与 Cursor / Grok Build、OpenAI、Anthropic 官方无关联，亦未获得其认可。
+> crbyok 源码公开 · 个人使用免费（具体授权以所用版本随附的许可证为准），但你连接的模型服务商可能会按用量收费。本项目为独立项目，与 Cursor / Grok Build、OpenAI、Anthropic 官方无关联，亦未获得其认可。
 
 ## 多客户端一键接管
 
@@ -129,14 +129,18 @@ make build-desktop    # 构建桌面安装包
 
 ## 致谢与原作者声明
 
-- **原项目与原作者**：特别感谢 **[@leookun](https://github.com/leookun)** 创立并开源 **[leookun/cursor-byok](https://github.com/leookun/cursor-byok)**。本项目基于原仓库的核心思路与基础进行 2.0 演进与持续维护（源码公开 · 个人非商用免费），并在 [NOTICE](./NOTICE) 中完整保留上游 MIT 许可声明及随包附带插件的原作者署名（`codex-auth`、`grok-auth`：`@leookun`；`antigravity-auth`：`@masudranaxpert`）。
+- **原项目与原作者**：特别感谢 **[@leookun](https://github.com/leookun)** 创立并开源 **[leookun/cursor-byok](https://github.com/leookun/cursor-byok)**。本项目基于原仓库的核心思路与基础进行 2.0 演进与持续维护（源码公开 · 个人使用免费），并在 [NOTICE](./NOTICE) 中完整保留上游 MIT 许可声明及随包附带插件的原作者署名（`codex-auth`、`grok-auth`：`@leookun`；`antigravity-auth`：`@masudranaxpert`）。
 - **社区插件生态**：感谢 [magpie-community/plugins](https://github.com/magpie-community/plugins) 提供的社区插件生态支持。
 
 ## 反馈与许可证
 
 欢迎通过 [GitHub Issues](https://github.com/chuzhongyun/crbyok/issues) 反馈问题或提交 Pull Request（反馈时请勿附带 API Key 等敏感信息）。
 
-本项目自 `v2.0.5` 之后的版本起，由 MIT 切换为 [PolyForm Noncommercial License 1.0.0](./LICENSE)（`PolyForm-Noncommercial-1.0.0`），源码公开，面向个人与非商业用途免费提供，禁止第三方用于商业用途、套壳售卖或商业再分发（暂不对外提供商业授权）。`v2.0.5` 及此前已发布版本仍遵循原 MIT 协议。
+提交代码、文档等贡献前，请阅读[贡献指南](./CONTRIBUTING.md)和[贡献者许可协议（CLA）](./CLA.md)。贡献者保留著作权，并授权项目方商用、闭源发布及再许可其贡献。每个 PR 须单独确认，普通问题反馈无须签署。
+
+本仓库从 [`ac0903e`](https://github.com/chuzhongyun/crbyok/commit/ac0903e545d7e7ee5dc9760a1074cacd702cc839) **之后的第一个提交**起采用 [CR BYOK 社区许可证 1.0](./LICENSE)。`ac0903e`（`v2.0.7`）本身和此前的版本保留各自的授权。`v2.0.6` 和 `v2.0.7` 适用 [PolyForm Noncommercial 1.0.0](https://github.com/chuzhongyun/crbyok/blob/ac0903e545d7e7ee5dc9760a1074cacd702cc839/LICENSE)，`v2.0.5` 及此前版本适用 MIT。
+
+按社区许可证，个人可免费自用，包括受雇工作和有偿项目。个人非商业分发衍生版本须沿用同一许可证，并免费提供对应源码。经营者可按许可条件免费分发官方原版发行文件，不得套壳、改包或捆绑促销。组织部署及超出许可范围的商业利用须另行取得书面授权。
 
 另说明：应用内的公告与推广卡片接口自项目早期版本即已存在，并非因本次许可证变更而新增；当前未启用商业推广，但保留该接口，后续是否视维护需要启用可关闭的推广/赞助卡片将视实际情况而定，且不影响核心功能与本地数据隐私。
 
