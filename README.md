@@ -1,12 +1,14 @@
 <div align="center">
 
-# crbyok 2.0
+# CR BYOK 2.0
 
-A local multi-client model gateway and desktop management workspace for **Cursor (Grok Build)**, **Codex**, and **Claude Code**.
+**Your coding tools, your own models.**
 
-Continued and evolved into 2.0 from [leookun/cursor-byok](https://github.com/leookun/cursor-byok) by [@leookun](https://github.com/leookun) · Source available · Free for individual use.
+Set up your API keys locally, then choose which models to use in **Cursor / Grok Build**, **Codex**, and **Claude Code**.
 
-[Download](https://github.com/chuzhongyun/crbyok/releases/latest) · [Report an Issue](https://github.com/chuzhongyun/crbyok/issues) · [中文版本说明](./README-CN.md)
+macOS · Windows · Linux  ·  Source available · Free for individual use
+
+[Website](https://crbyok.cznova.com/) · [Download](https://crbyok.cznova.com/download.html) · [Product tour](#product-tour) · [Quick start](#quick-start) · [Report an issue](https://github.com/chuzhongyun/crbyok/issues) · [简体中文](./README-CN.md)
 
 [![Release](https://img.shields.io/github/v/release/chuzhongyun/crbyok?style=flat-square)](https://github.com/chuzhongyun/crbyok/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/chuzhongyun/crbyok/total?style=flat-square)](https://github.com/chuzhongyun/crbyok/releases)
@@ -15,80 +17,119 @@ Continued and evolved into 2.0 from [leookun/cursor-byok](https://github.com/leo
 
 </div>
 
-![CR BYOK 2.0 overview dashboard](./images/en/overview.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./images/overview-dark-en.png">
+  <img src="./images/overview-en.png" alt="CR BYOK overview with request counts, token usage and a year of activity" width="100%">
+</picture>
 
-## About
+Overview · Sample data · [Light](./images/overview-en.png) · [Dark](./images/overview-dark-en.png)
 
-**crbyok 2.0 (CR BYOK)** is a source-available local desktop app that brings **Cursor (Grok Build)**, **Codex**, and **Claude Code** together under one unified model gateway. Route requests from your editors, CLIs, desktop apps, and IDE extensions to your own **OpenAI**, **Anthropic**, **Google Gemini**, or plugin-backed model services while keeping tool calling, Skills, MCP, reasoning controls, and multi-turn workflows intact. Everything runs inside a single local app on macOS, Windows, and Linux.
-
-Currently tested and compatible with Grok Build / Cursor **`3.27.0` – `3.34.19`**.
+CR BYOK is a desktop app built on [cursor-byok](https://github.com/leookun/cursor-byok) by [@leookun](https://github.com/leookun). Keep working in your editor or terminal. CR BYOK receives requests locally and routes them to OpenAI, Anthropic, Google Gemini, a compatible endpoint, or a provider installed through a plugin.
 
 > [!IMPORTANT]
-> CR BYOK is free for individual use under the terms included with your release. Model providers may charge for API usage. This is an independent project and is not affiliated with or endorsed by Cursor / Grok Build, OpenAI, or Anthropic.
-
-## Multi-Client Takeover
-
-CR BYOK automatically detects installed CLIs, desktop apps, and IDE extensions across **macOS, Windows, and Linux**, provides one-click lossless takeover and clean restoration, and keeps client-specific settings inside each client's dedicated workspace:
-
-| Client | Detected Runtimes | Takeover & Key Capabilities |
-| --- | --- | --- |
-| **Cursor** *(Grok Build)* | Desktop app & user settings | Dedicated 3-tab workspace (**Takeover & Diagnostics** · **Features** · **Storage**): one-click local CA trust, HTTPS MITM proxy takeover, independent **Cursor Auto-Update** toggle, **TAB completion** modes, **Commit** model, localized Cursor error dialogs (preserving raw errors), layered self-test, and local conversation/storage management. |
-| **Codex** | `Codex CLI` · `Codex App` (macOS / Windows Store / Linux `/usr/lib/chatgpt`) · `Codex IDE Extension` | Dedicated local Responses gateway with isolated auth, lossless `~/.codex/config.toml` takeover & restore, default model & reasoning effort (`low` / `medium` / `high` / `xhigh` / `max`), auto-synced model catalog, and live connectivity test using Codex's configured default model. |
-| **Claude Code** | `Claude Code CLI` · `Claude Desktop` · `Claude Code IDE Extension` | Dedicated local Messages gateway, lossless `~/.claude/settings.json` model slot mapping (**Default / Opus / Sonnet / Haiku**), `[1m]` long-context adaptation, optional **Skip official onboarding** toggle (`~/.claude.json`), and live connectivity test using Claude Code's configured default model. |
-
-![Cursor takeover and diagnostics workspace](./images/en/harness-cursor.png)
-
-| Codex | Claude Code |
-| :---: | :---: |
-| ![Codex client workspace](./images/en/harness-codex.png) | ![Claude Code client workspace](./images/en/harness-claude-code.png) |
-
-## Highlights & Features
-
-- **Unified Providers & Multi-Client Distribution:** Manage standard HTTP providers and plugin providers side by side in the dedicated **Providers & Models** page. Configure each provider once, choose which clients (**Cursor**, **Codex**, **Claude Code**) can access it—with optional per-model client visibility overrides (`provider ∩ model`)—filter by client or keyword, tune per-model reasoning levels and parameters, import directly from a local **Magpie** instance in one click, run batch connectivity tests (**Test all / Cancel**), customize provider icons (auto-fetched favicon, brand icon, emoji, or image), and manage multi-account plugin quotas with **3-mode account masking** (**Partial** / **Full** / **Blur**).
-- **Decoupled Extensions Marketplace & Lightweight Plugin Runtime:** Manage the Deno runtime, bundled plugins, custom registries, and community marketplace plugins from **Extensions**—supporting npm packages, GitHub repositories, local folders, and ZIP archives, plus background update checks, parallel catalog scanning, and idle worker eviction.
-- **Native Multi-Protocol & External BYOK API:** Native **OpenAI (Responses / Chat Completions)**, **Anthropic (Messages)**, and **Google Gemini** routing, plus an optional local **External API** (OpenAI / Anthropic compatible HTTP endpoints) so other local tools and scripts can share your configured providers.
-- **Outbound Privacy Redaction:** Optional local privacy redaction under **System Settings** detects and replaces API keys, custom sensitive words, and personal data before requests leave your machine—supporting shape-preserving token vaulting, streaming response restoration, an optional local **AstrLink Guard** model, and plaintext-free audit logs inside call details.
-- **Global Default Request Headers & Dynamic Presets:** Optional global HTTP header overrides under **System Settings → Default Request Headers** with built-in dynamic **Claude Code (`claude-cli`)** and **Codex** presets (auto-filling OS/arch/timezone/runtime fields and expanding per-session/per-request placeholders while protecting auth and `Content-Type` headers).
-- **Client-Attributed Call Logs & Usage Insights:** Track cache hit rate, token usage, daily charts, activity heatmaps, and per-call history with explicit **Client attribution** (**Cursor**, **Codex**, **Claude Code**, **External API**, **Model Test**) alongside unified provider/plugin source badges and full request/response inspection.
-- **Refined Desktop Experience:** Compact sidebar grouped by **Overview / Clients / Resources** with **System Settings** pinned at the bottom, **Follow System / Dark / Light** themes, `zh-CN` / `en-US` / `pt-BR` localization, an Easter-egg **Cursor Display Name** option (`Cursor` / `Grok Build` / `Cursor / Grok Build`) with adaptive sidebar width, silent autostart, and optional macOS Dock visibility.
-
-![Unified providers and multi-client distribution](./images/en/providers.png)
-
-| Client-Attributed Call Details | Extensions Marketplace |
-| :---: | :---: |
-| ![Call details with client filter](./images/en/calls.png) | ![Extensions marketplace](./images/en/extensions.png) |
-
-## Download
-
-Latest release: **`v2.0.7`** (see [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest) for all assets and [`SHA256SUMS.txt`](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.7/SHA256SUMS.txt)).
-
-| Platform | Architecture / Distro | Format | Download |
-| --- | --- | --- | --- |
-| **macOS** | Apple Silicon (M1–M4) | Disk Image (`.dmg`) | [crbyok-2.0.7-macos-arm64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.7/crbyok-2.0.7-macos-arm64.dmg) |
-| **macOS** | Intel (x64) | Disk Image (`.dmg`) | [crbyok-2.0.7-macos-amd64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.7/crbyok-2.0.7-macos-amd64.dmg) |
-| **Windows** | x64 (Recommended) | Installer (`.exe`) | [CR.BYOK_2.0.7_x64-setup.exe](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.7/CR.BYOK_2.0.7_x64-setup.exe) |
-| **Windows** | x64 (Portable) | Archive (`.zip`) | [crbyok-2.0.7-windows-amd64.zip](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.7/crbyok-2.0.7-windows-amd64.zip) |
-| **Linux** | x64 Universal | `.AppImage` | [CR.BYOK_2.0.7_amd64.AppImage](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.7/CR.BYOK_2.0.7_amd64.AppImage) |
-| **Linux** | Debian / Ubuntu (x64) | `.deb` | [CR.BYOK_2.0.7_amd64.deb](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.7/CR.BYOK_2.0.7_amd64.deb) |
-| **Linux** | Fedora / RHEL (x64) | `.rpm` | [CR.BYOK-2.0.7-1.x86_64.rpm](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.7/CR.BYOK-2.0.7-1.x86_64.rpm) |
-
-> On macOS, open the `.dmg` and drag `CR BYOK.app` into `Applications` (`.tar.gz` archives are also available on [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest)).
+> Your model provider may charge for requests, including connection tests. CR BYOK is an independent project and is not affiliated with or endorsed by Cursor / Grok Build, OpenAI, or Anthropic.
 
 ## Quick Start
 
-1. Download the latest release for your OS from [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest) and launch **CR BYOK**.
-2. Open **Providers & Models** in the sidebar, click **Add Provider** (or install a plugin provider from **Extensions**), enter your protocol, URL, and API key, choose target clients (**Cursor / Codex / Claude Code**), enable your models, and test connectivity.
-3. Enable takeover for the clients you use:
-   - **Cursor:** Open **Cursor → Takeover & Diagnostics**, trust the local CA certificate, enable takeover, **fully quit and restart Cursor**, and manually pick one of your configured models in a new chat.
-   - **Codex:** Open **Codex**, pick a default model and reasoning effort, save, enable takeover, and run **Test Connectivity**.
-   - **Claude Code:** Open **Claude Code**, map your default / Opus / Sonnet / Haiku model slots, save, enable takeover, and run **Test Connectivity**.
+1. **Choose your coding tool.** [Install CR BYOK](#download), select a client during setup, and confirm the disk quota. Cursor users can also set up Tab completion here.
+2. **Add a provider and models.** In **Providers & Models**, choose a [protocol](#protocol-guide) and enter your endpoint and API key, or import your local Magpie configuration. Enable a model and choose which clients can use it.
+3. **Connect and verify.** Review the settings on the client page and enable takeover. Codex and Claude Code have a **Test Connectivity** button. For Cursor, trust the local CA certificate before enabling takeover for the first time.
 
 > [!TIP]
-> After first setup or upgrading Cursor (Grok Build), fully restart the editor and start a new chat. Manually select your configured model rather than **Auto**.
+> After initial setup or a Cursor upgrade, fully quit and reopen Cursor. Start a new chat and select your configured model manually. **Auto** continues to use the official models.
+
+## Supported tools
+
+Each client has its own takeover switch. Turning it off restores that client’s original configuration.
+
+| Tool | Supported clients | Integration | What you can configure |
+| --- | --- | --- | --- |
+| **Cursor / Grok Build** | Desktop on macOS, Windows, and Linux | Local HTTPS proxy and certificate | Automatic updates, Tab completion, commit model, and conversation backups |
+| **Codex** | CLI, App, IDE extension | `~/.codex/config.toml` | Default model, reasoning effort (`low` to `max`), and model catalog sync |
+| **Claude Code** | CLI, Desktop, IDE extension | `~/.claude/settings.json` | Default model, Opus / Sonnet / Haiku mappings, long context, and optional onboarding skip |
+
+The [compatibility range](./protocols/cursor/compatibility.json) for Cursor / Grok Build is **`3.27.0` – `3.34.19`**. Use it as a guide. For other versions, run the self-test in **Takeover & Diagnostics** to check your installation.
+
+## Product tour
+
+All screenshots use sample data. Click an image for the full-size view. The desktop app supports English, Simplified Chinese, and Portuguese, and can follow your system theme.
+
+### Investigate a failed request
+
+Filter by status and model, then narrow the loaded calls by client. In the example below, selecting an HTTP 429 response shows the rate limit error beside the list. You can also inspect the request, response stream, and Cursor trace.
+
+| Call history | Call details |
+| :---: | :---: |
+| ![Call history with client, status, model, and duration](./images/calls-en.png) | ![HTTP 429 request and provider error in the details pane](./images/call-details-en.png) |
+
+### Choose models for each client
+
+Filter providers by client to see model counts and enabled providers. Select a provider on the left and choose clients and models on the right. Test several models together or limit access to an individual model.
+
+| Providers & Models | Model settings |
+| :---: | :---: |
+| ![Providers filtered by client](./images/providers-en.png) | ![Client access for Anthropic models](./images/provider-editor-en.png) |
+
+### Check client settings
+
+In **Cursor / Grok Build**, check the installed version, available models, and certificate status. Run the self-test if the connection fails.
+
+![Cursor takeover and diagnostics](./images/harness-cursor-en.png)
+
+In **Codex**, choose a default model and reasoning effort. Expand the connection details to find the config file and local gateway address. In **Claude Code**, map Opus, Sonnet, and Haiku individually or let them use the default model.
+
+| Codex | Claude Code |
+| :---: | :---: |
+| ![Codex default model and reasoning effort](./images/harness-codex-en.png) | ![Claude Code model mappings](./images/harness-claude-code-en.png) |
+
+### Manage plugins and paired phones
+
+- **Plugin marketplace** lets you browse by source or installation status. You can also install from npm, GitHub, a local folder, or a ZIP archive.
+- **Phone pairing** starts on your computer. Verify the safety code and choose which clients to share. Revoke a phone’s access from the desktop app at any time.
+
+| Plugin marketplace | Phone pairing |
+| :---: | :---: |
+| ![Browse and install provider plugins](./images/plugin-marketplace-en.png) | ![Desktop pairing controls and client permissions](./images/remote-en.png) |
+
+### Privacy and local data
+
+CR BYOK stores API keys locally and uses them to authenticate with the selected provider. With outbound redaction enabled, it replaces detected secrets, private keys, database URLs, and custom terms in the request body before sending it. It restores the original values in replies. Enable auditing to see what matched, how often, and how many values were restored.
+
+| Redaction settings | Redaction audit |
+| :---: | :---: |
+| ![Sensitive data types, custom terms, and rules](./images/redaction-settings-en.png) | ![Redactions and restorations for a single request](./images/redaction-audit-en.png) |
+
+<details>
+<summary>More settings and advanced options</summary>
+
+- **External API** exposes local OpenAI- and Anthropic-compatible endpoints so scripts and other tools can use your providers.
+- **Default request headers** include Claude Code and Codex presets for system and session information. Provider-specific headers take precedence.
+- **Providers and plugins** support custom icons, per-model reasoning settings, account quotas, and account masking.
+- **Privacy redaction** can use the optional local AstrLink Guard model to help detect sensitive information.
+
+</details>
+
+## Download
+
+Desktop beta **`v2.0.9-beta.1`**
+
+Latest public release: **`v2.0.8`** (see [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest) for all assets and [`SHA256SUMS.txt`](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.8/SHA256SUMS.txt)).
+
+| Platform | Architecture / Distro | Format | Download |
+| --- | --- | --- | --- |
+| **macOS** | Apple Silicon (M1–M4) | Disk Image (`.dmg`) | [crbyok-2.0.8-macos-arm64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.8/crbyok-2.0.8-macos-arm64.dmg) |
+| **macOS** | Intel (x64) | Disk Image (`.dmg`) | [crbyok-2.0.8-macos-amd64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.8/crbyok-2.0.8-macos-amd64.dmg) |
+| **Windows** | x64 (Recommended) | Installer (`.exe`) | [CR.BYOK_2.0.8_x64-setup.exe](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.8/CR.BYOK_2.0.8_x64-setup.exe) |
+| **Windows** | x64 (Portable) | Archive (`.zip`) | [crbyok-2.0.8-windows-amd64.zip](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.8/crbyok-2.0.8-windows-amd64.zip) |
+| **Linux** | x64 Universal | `.AppImage` | [CR.BYOK_2.0.8_amd64.AppImage](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.8/CR.BYOK_2.0.8_amd64.AppImage) |
+| **Linux** | Debian / Ubuntu (x64) | `.deb` | [CR.BYOK_2.0.8_amd64.deb](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.8/CR.BYOK_2.0.8_amd64.deb) |
+| **Linux** | Fedora / RHEL (x64) | `.rpm` | [CR.BYOK-2.0.8-1.x86_64.rpm](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.8/CR.BYOK-2.0.8-1.x86_64.rpm) |
+
+> On macOS, open the `.dmg` and drag `CR BYOK.app` into `Applications` (`.tar.gz` archives are also available on [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest)).
 
 ## Protocol Guide
 
-![Create a provider with native protocol and multi-client selection](./images/en/provider-create.png)
+![Create a provider with native protocol and multi-client selection](./images/provider-create-en.png)
 
 | Model Family | Recommended Protocol | Notes |
 | --- | --- | --- |
@@ -110,11 +151,12 @@ Latest release: **`v2.0.7`** (see [GitHub Releases](https://github.com/chuzhongy
 
 ## Good to Know
 
-- **Local-first privacy:** Configuration, history, and encrypted credentials stay on your machine; only your model requests go to the providers you configure, with optional outbound **Privacy Redaction** before anything leaves your computer.
+- **Local-first privacy:** The desktop app manages model settings, history, and encrypted credentials locally. You can redact sensitive data before sending requests to your chosen provider.
 - **Isolated per-client takeover:** Enabling or disabling takeover for **Cursor**, **Codex**, or **Claude Code** is completely independent and cleanly restores your original local settings when turned off.
 - **Cursor auto-update control:** Toggle Cursor's automatic updates independently under **Cursor → Takeover & Diagnostics** without affecting proxy takeover.
 - **Isolated 2.0 data directory:** 2.0 keeps its own data directory and never reads, modifies, or deletes legacy 1.x data.
-- **Lightweight mode:** Available under **System Settings** to keep new sessions and logs in memory only (takes effect after restart).
+- **Lightweight mode** takes effect after you restart CR BYOK. It keeps new conversations and call records in memory only. The desktop app still writes daily startup logs locally and keeps up to 15 files.
+- **Diagnostic logs** are available under Settings → Advanced → Runtime mode and diagnostics. You can export runtime status and filtered startup events offline. Raw local logs may contain private information. Review the file list and processed note before confirming any upload. Leave out secrets and conversation text. On macOS and Windows, you can include recognized CR BYOK fault summaries from the past seven days. Original reports stay local. Confirmed reports go to `crbyok.cznova.com` for troubleshooting. The service rate-limits by network address and schedules deletion after 14 days. Share the eight-character code when requesting help.
 
 ## Local Development
 
@@ -132,15 +174,77 @@ make build-desktop    # Build desktop installers
 - **Original Project & Author:** Special thanks to **[@leookun](https://github.com/leookun)**, creator of **[leookun/cursor-byok](https://github.com/leookun/cursor-byok)**. CR BYOK 2.0 continues and evolves the original project as a source-available project free for individual use, preserving original MIT license notices and author attribution for retained bundled plugins (`codex-auth` and `grok-auth` by `@leookun`; `antigravity-auth` by `@masudranaxpert`) in [NOTICE](./NOTICE).
 - **Community Plugin Ecosystem:** Thanks to [magpie-community/plugins](https://github.com/magpie-community/plugins) for the community plugin ecosystem.
 
+## A Note from the Developer
+
+If you’ve looked through the commit history, you’ll have noticed I’ve been pretty busy. I even managed to change the license twice.
+
+We went from MIT to PolyForm Noncommercial to the current Community License, all in less than a month.
+
+The README used to say I was committed to keeping the project free, open source and noncommercial. I wrote that line. I’m also the one who took it out.
+
+When I picked up the project, my reasons were pretty simple. I needed a tool like this, and the original author had put development on hold. I figured I’d keep fixing it and share it with anyone else who needed it.
+
+Then the features, the bugs and the hours all started adding up. And I realized I wasn’t quite as selfless as I’d thought.
+
+It started to bother me that someone could take something I’d spent all that time tinkering with, change the name, swap out the logo and sell it as their own.
+
+You might ask, “You benefited from the original author’s decision to use MIT. Why won’t you give the next person the same freedom?”
+
+Well… that’s a pretty good question.
+
+I’ve asked myself that a lot. I still don’t have an answer that entirely convinces me.
+
+We’re all a little selfish. Me too.
+
+I want you to be able to pick your own models, API providers and plugins, poke around the source to see if anything looks fishy, change things to suit you and use it at work or to make a living freelancing.
+
+As for the app itself, I’d like to leave myself the option of making some money from it someday.
+
+Will I run ads, take sponsorships or try other kinds of commercial partnerships?
+
+I don’t know.
+
+Come to think of it, I haven’t landed a single ad yet and I’m already worried about selling out.
+
+I used to be pretty sure I’d never take this project commercial. These days I’m a little more careful about making promises on behalf of my future self. I’ve already had to edit the README once.
+
+As a user, I’ve seen plenty of apps I loved turn into something I didn’t much like, one update at a time.
+
+I used to wonder what happened to the people making them.
+
+And here I am, coming up with all sorts of reasons for changing the license. Funny how that works.
+
+So while I still have the time and the itch to tinker, and before I change too much myself, I’ll try to add a few more features, fix a few more bugs and write a bit more documentation. I’d like to leave you with as much useful stuff as I can.
+
+Maybe one day I’ll make the kind of decision that used to annoy me as a user. Or maybe I’ll just get too lazy to keep this up. At least you can stick with a version you like or fork it and keep tinkering within the terms of that version’s license.
+
+Changing my mind later won’t take away the rights you got with an earlier release.
+
+That’s how I got to pick up this project in the first place.
+
+Listen to me going on about all this. You’d think I was expecting this thing to get huge and make a fortune.
+
+Maybe one day Cursor will get all this working out of the box and I can happily uninstall CR BYOK.
+
+I think I’d actually be pretty pleased. All I wanted in the first place was to write code with the models I like.
+
+As for what I’ll be like by then, I’ll let future me answer that one.
+
+**If you ever catch me changing my tune, feel free to pull up these words and ask me if I remember what I said back then.**
+
+Finally, thanks to [@leookun](https://github.com/leookun) for sharing the original project, and to everyone who uses CR BYOK, sends feedback or helps make it better.
+
+I hope this little tool lets you spend less time fiddling with your setup and more time writing the code you actually want to write.
+
 ## Feedback & License
 
 Issues and pull requests are welcome via [GitHub Issues](https://github.com/chuzhongyun/crbyok/issues) (please never share API keys or credentials).
 
 Before contributing code or documentation, read the [contribution guide](./CONTRIBUTING.md) and [Contributor License Agreement (CLA)](./CLA.md). Contributors retain copyright and allow the Maintainer to commercialize, distribute under proprietary terms and sublicense their contributions. Confirm separately on each PR. Issue reports need no CLA.
 
-The [CR BYOK Community License 1.0](./LICENSE) applies starting with the **first commit after** [`ac0903e`](https://github.com/chuzhongyun/crbyok/commit/ac0903e545d7e7ee5dc9760a1074cacd702cc839). Commit `ac0903e` (`v2.0.7`) and earlier versions retain their original terms. Releases `v2.0.6` and `v2.0.7` remain under [PolyForm Noncommercial 1.0.0](https://github.com/chuzhongyun/crbyok/blob/ac0903e545d7e7ee5dc9760a1074cacd702cc839/LICENSE). Releases through `v2.0.5` remain under MIT.
+The current repository uses the [CR BYOK Community License 1.0](./LICENSE). Individual use is free, including employment and paid projects. Individuals sharing derivative versions noncommercially must keep the same license and provide corresponding source free of charge. Business operators may distribute unmodified official releases free of charge under the license conditions. Rebranding, repackaging and promotional bundles are prohibited. Organizational deployment and commercial uses outside the license require separate written permission.
 
-The community license permits free individual use, including employment and paid projects. Individuals sharing derivative versions noncommercially must keep the same license and provide corresponding source free of charge. Business operators may distribute unmodified official releases free of charge under the license conditions. They may not rebrand, repackage or bundle the software with promotions. Organizational deployment and commercial uses outside the license require separate written permission.
+Existing releases retain their original terms. Releases through `v2.0.5` remain under MIT. Later releases issued under PolyForm Noncommercial 1.0.0 remain under that license.
 
 Note: The in-app announcements and promotions interface has existed since early versions of the project and was not added as part of this license change. Commercial promotions are currently not enabled, though the interface remains in place; whether dismissible promotional/sponsorship cards will be enabled in the future depends on ongoing maintenance needs, and will never affect core functionality or local privacy.
 
