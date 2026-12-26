@@ -1,10 +1,10 @@
 <div align="center">
 
+<img src="./images/cr-byok.png" width="96" height="96" alt="CR BYOK">
+
 # CR BYOK 2.0
 
-**为编程助手接入自己的模型**
-
-在本机配置一次 API 密钥，为 **Cursor / Grok Build**、**Codex** 和 **Claude Code** 分别选择模型。
+在本机管理 API 密钥，为 **Cursor / Grok Build**、**Codex**、**Claude Code** 和 **Claude Desktop** 分别选择模型。
 
 macOS · Windows · Linux　｜　源码公开 · 个人使用免费
 
@@ -22,7 +22,11 @@ macOS · Windows · Linux　｜　源码公开 · 个人使用免费
   <img src="./images/overview-zh.png" alt="CR BYOK 数据概览，显示调用次数、Token 用量和过去一年的活跃日历" width="100%">
 </picture>
 
-数据概览 · 示例数据　[浅色原图](./images/overview-zh.png) · [深色原图](./images/overview-dark-zh.png)
+[浅色概览](./images/overview-zh.png) · [深色概览](./images/overview-dark-zh.png)
+
+按模型和日期查看调用次数、Token 用量和缓存命中率。图中近一个月的 162 次调用里有 1 次未成功，可以在[调用记录](#排查调用失败)中查明原因。
+
+> 截图来自当前开发版 Demo，使用示例数据。公开安装包的界面和功能可能有所不同。
 
 CR BYOK 是一款本地桌面应用，基于 [@leookun](https://github.com/leookun) 的 [cursor-byok](https://github.com/leookun/cursor-byok) 继续开发。你可以照常在编辑器或终端里提问，CR BYOK 在本机接收请求，按配置转发到 OpenAI、Anthropic、Google Gemini、兼容中转或插件提供的模型服务。
 
@@ -36,7 +40,7 @@ CR BYOK 是一款本地桌面应用，基于 [@leookun](https://github.com/leook
 3. **开启接管并验证。** 进入对应客户端页面，确认配置并开启接管。Codex 和 Claude Code 可直接测试连通性。Cursor 首次接管需要先信任本地 CA 证书。
 
 > [!TIP]
-> 首次配置或升级 Cursor 后，请完全退出再重新打开 Cursor，新建对话并手动选择已配置的模型。**Auto** 仍使用官方模型。
+> 首次配置或升级 Cursor 后，请完全退出再重新打开 Cursor，新建对话并手动选择已配置的模型。**Auto** 仍走 Cursor 官方服务。想精简下拉列表，可以[调整官方模型的显示范围](#cursor-模型列表与通信协议)。
 
 ## 支持的工具
 
@@ -44,19 +48,21 @@ CR BYOK 是一款本地桌面应用，基于 [@leookun](https://github.com/leook
 
 | 工具 | 支持范围 | 接入方式 | 可单独配置 |
 | --- | --- | --- | --- |
-| **Cursor / Grok Build** | macOS、Windows、Linux 桌面端 | 本地 HTTPS 代理和本地证书 | 自动更新、TAB 补全、Commit 模型、会话备份 |
-| **Codex** | CLI、App、IDE 扩展 | `~/.codex/config.toml` | 默认模型、推理强度（`low` 到 `max`）、模型列表同步 |
-| **Claude Code** | CLI、Desktop、IDE 扩展 | `~/.claude/settings.json` | 默认模型、Opus / Sonnet / Haiku 映射、长上下文、跳过官方登录引导 |
+| **Cursor / Grok Build** | macOS、Windows、Linux 桌面端 | 本地 HTTPS 代理和证书 | 官方模型显示范围、Agent 通信协议、TAB 补全、提交信息、代码审查 |
+| **Cursor CLI / Grok CLI** | `cursor-agent`、`grok` | 前者通过 Shell 包装命令加载代理和证书，后者在 `~/.grok/config.toml` 中配置模型路由 | 两个命令行工具可分别开启接管 |
+| **Codex** | CLI、App、IDE 扩展 | `~/.codex/config.toml` | 默认模型、推理强度、模型列表同步 |
+| **Claude Code** | CLI、IDE 扩展 | `~/.claude/settings.json` | 默认模型、Opus / Sonnet / Haiku 映射、长上下文 |
+| **Claude Desktop** | 桌面端 | 独立的第三方配置（3P profile） | 模型映射、连通性测试、可选中文语言包 |
 
-Cursor / Grok Build 的[兼容性参考范围](./protocols/cursor/compatibility.json)为 **`3.27.0` – `3.34.19`**。其他版本可在「接管与诊断」中运行自检，确认本机功能是否可用。
+Cursor 的版本范围随[在线兼容配置](https://crbyok.cznova.com/config/protocols/cursor/compatibility.json)更新。离线时使用安装包内置的版本范围。升级后可在「Cursor → 接管与诊断」点击「运行自检」，检查本机版本和证书。
 
 ## 桌面预览
 
-以下截图均使用示例数据，点击图片可查看原图。桌面端支持简体中文、英文和葡萄牙语，可跟随系统切换深浅主题。
+点击截图可查看原图。桌面端支持简体中文、英文和葡萄牙语，可跟随系统切换深浅主题。
 
 ### 排查调用失败
 
-先按状态和模型缩小范围，再按客户端筛选已加载的记录。下图选中了一次 HTTP 429 请求，宽窗口右侧直接显示限流原因。还可以查看请求、响应流和 Cursor 追踪。
+在「调用记录」里将状态筛选为「失败」，选中一条记录查看错误详情。这里的 DeepSeek V3.2 请求返回了 **HTTP 429**，供应商提示已触发限流。需要进一步排查时，可切换到请求或响应流。
 
 | 调用记录 | 调用详情 |
 | :---: | :---: |
@@ -64,19 +70,25 @@ Cursor / Grok Build 的[兼容性参考范围](./protocols/cursor/compatibility.
 
 ### 为不同客户端分配模型
 
-按客户端筛选供应商，查看启用状态和模型数量。在编辑页左侧切换供应商，右侧选择客户端和模型。可以批量测试连通性，也可以单独限制某个模型的可用范围。
+在「供应商与模型」中按客户端筛选，打开一家供应商，在「开放给客户端」中勾选要使用它的工具。下图以 Anthropic 为例，选中了 Claude Sonnet 4 和 Claude Opus 4。还可以在「模型设置」中单独调整每个模型的可用范围。
 
 | 供应商与模型 | 模型配置 |
 | :---: | :---: |
 | ![按客户端筛选的供应商列表](./images/providers-zh.png) | ![为 Anthropic 模型配置可用客户端](./images/provider-editor-zh.png) |
 
-### 检查客户端设置
+### Cursor 模型列表与通信协议
 
-**Cursor / Grok Build** 的诊断页会显示版本、可用模型和证书状态。遇到连接问题时可直接运行自检。
+在「Cursor → 接管与诊断」中，**Cursor 官方模型**可以选「全部显示」「仅隐藏 Auto」「仅保留 Auto」或「全部隐藏」。例如，免费账号只用 Auto 时，选择「仅保留 Auto」就能收起其他官方模型。**BYOK 和插件模型不受影响**，无需切换账号。[查看四种显示选项](./images/cursor-models-zh.png)
 
-![Cursor 接管与诊断页面](./images/harness-cursor-zh.png)
+![Cursor 接管与诊断，官方模型仅保留 Auto，通信协议为 HTTP/2 优先](./images/harness-cursor-zh.png)
 
-**Codex** 可调整默认模型和推理强度，展开接入信息可查看配置文件位置和本地网关地址。**Claude Code** 的 Opus、Sonnet、Haiku 可分别指定模型，也可跟随默认模型。
+**Cursor 通信协议**适用于普通 IDE 和 Agents Window 中的 Agent。默认优先使用 HTTP/2，若 Cursor 已禁用 HTTP/2，则保留该设置。关闭开关即可使用 HTTP/1.1。
+
+等当前任务结束后再切换协议。重启 Cursor，新建 Agent 对话并发送一条消息，回到这里查看最近一次请求实际使用的协议。如果本机 Agents Window 没有走代理，可在「重启 Cursor」中选择通过本地代理启动。
+
+### 配置 Codex 和 Claude
+
+**Codex** 可调整默认模型和推理强度，展开接入信息可查看配置文件位置和本地网关地址。**Claude Code** 的 Opus、Sonnet、Haiku 可分别指定模型，也可跟随默认模型。**Claude Desktop** 在「Claude」页面有独立的配置页签，更改接管配置后需完全退出并重新打开 Claude Desktop。
 
 | Codex | Claude Code |
 | :---: | :---: |
@@ -85,15 +97,17 @@ Cursor / Grok Build 的[兼容性参考范围](./protocols/cursor/compatibility.
 ### 管理插件和手机配对
 
 - **插件市场**支持按来源或安装状态查找插件，也可以从 npm、GitHub、本机目录或 ZIP 包安装。
-- **手机远控**从电脑端发起配对。核对安全码，选择允许远控的客户端。要停止共享，可在电脑端撤销该设备的权限。
+- 在「远程控制」中启用**手机 App**，显示配对二维码，用手机扫码并核对安全码。开启 Cursor 远控后，已配对的手机可以查看会话、发送消息和浏览工作区文件。
 
 | 插件市场 | 手机远控 |
 | :---: | :---: |
 | ![浏览并安装模型供应商插件](./images/plugin-marketplace-zh.png) | ![桌面端的配对入口和远控权限开关](./images/remote-zh.png) |
 
-### 隐私与本地数据
+### 核对隐私脱敏结果
 
-API 密钥保存在本机，调用模型时用于向所选服务商认证。开启出站脱敏后，CR BYOK 会在发送前替换请求正文中识别出的密钥、私钥、数据库连接地址和自定义敏感词，并在回复中自动还原。打开脱敏审计后，可在调用详情中核对命中类型、处理次数和还原结果。
+在「系统设置 → 隐私」开启出站隐私脱敏，按需选择密钥与凭据、个人数据或自定义敏感词。CR BYOK 在本机替换请求正文中识别出的内容，收到回复时还原其中的占位符。
+
+开启「记录脱敏审计日志」后，可在「调用详情 → 隐私脱敏」核对每类数据的处理次数。示例请求共脱敏 9 处，回复中还原了 3 处。
 
 | 隐私脱敏 | 脱敏审计 |
 | :---: | :---: |
@@ -111,21 +125,27 @@ API 密钥保存在本机，调用模型时用于向所选服务商认证。开�
 
 ## 下载安装
 
-桌面测试版 **`v2.0.9-beta.1`**
+桌面测试版 **`v2.0.9-beta.3`**
 
-当前公开版本：**`v2.0.8`**（也可前往 [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest) 查看全部文件与 [`SHA256SUMS.txt`](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.8/SHA256SUMS.txt) 校验和）。
+> **关于近期的源码更新**
+>
+> `v2.0.9-beta.x` 系列仍处于测试阶段。我们正在集中修复历史遗留问题并进行回归测试，因此近期源码更新会少一些。
+
+[查看 v2.0.9-beta.3 全部安装包](https://github.com/chuzhongyun/crbyok/releases/tag/v2.0.9-beta.3) · [SHA256SUMS.txt 校验和](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.3/SHA256SUMS.txt)
 
 | 平台 | 架构 / 发行版 | 安装包 | 下载链接 |
 | --- | --- | --- | --- |
-| **macOS** | Apple Silicon（M1/M2/M3/M4） | 磁盘映像（`.dmg`） | [crbyok-2.0.8-macos-arm64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.8/crbyok-2.0.8-macos-arm64.dmg) |
-| **macOS** | Intel（x64） | 磁盘映像（`.dmg`） | [crbyok-2.0.8-macos-amd64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.8/crbyok-2.0.8-macos-amd64.dmg) |
-| **Windows** | x64（推荐） | 安装向导（`.exe`） | [CR.BYOK_2.0.8_x64-setup.exe](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.8/CR.BYOK_2.0.8_x64-setup.exe) |
-| **Windows** | x64（便携版） | 免安装压缩包（`.zip`） | [crbyok-2.0.8-windows-amd64.zip](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.8/crbyok-2.0.8-windows-amd64.zip) |
-| **Linux** | x64 通用 | `.AppImage` | [CR.BYOK_2.0.8_amd64.AppImage](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.8/CR.BYOK_2.0.8_amd64.AppImage) |
-| **Linux** | Debian / Ubuntu（x64） | `.deb` | [CR.BYOK_2.0.8_amd64.deb](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.8/CR.BYOK_2.0.8_amd64.deb) |
-| **Linux** | Fedora / RHEL（x64） | `.rpm` | [CR.BYOK-2.0.8-1.x86_64.rpm](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.8/CR.BYOK-2.0.8-1.x86_64.rpm) |
+| **macOS** | Apple Silicon（ARM64） | 磁盘映像（`.dmg`） | [crbyok-2.0.9-beta.3-macos-arm64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.3/crbyok-2.0.9-beta.3-macos-arm64.dmg) |
+| **macOS** | Intel（x64） | 磁盘映像（`.dmg`） | [crbyok-2.0.9-beta.3-macos-amd64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.3/crbyok-2.0.9-beta.3-macos-amd64.dmg) |
+| **Windows** | x64（推荐） | 安装向导（`.exe`） | [CR.BYOK_2.0.9-beta.3_x64-setup.exe](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.3/CR.BYOK_2.0.9-beta.3_x64-setup.exe) |
+| **Windows** | x64（便携版） | 免安装压缩包（`.zip`） | [crbyok-2.0.9-beta.3-windows-amd64.zip](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.3/crbyok-2.0.9-beta.3-windows-amd64.zip) |
+| **iOS** | iOS 14.0+（ARM64） | 手机远控端（未签名 IPA） | [crbyok-2.0.9-beta.3-ios-arm64-unsigned.ipa](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.3/crbyok-2.0.9-beta.3-ios-arm64-unsigned.ipa) |
 
-> macOS 打开 `.dmg` 后将 `CR BYOK.app` 拖入「应用程序」目录即可运行（[GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/latest) 同时提供 `.tar.gz` 压缩包）。
+> **Linux** 本次测试版未提供 Linux 安装包。可从 [v2.0.7](https://github.com/chuzhongyun/crbyok/releases/tag/v2.0.7) 下载 AppImage、DEB 或 RPM。
+
+> macOS 打开 `.dmg` 后将 `CR BYOK.app` 拖入「应用程序」目录即可运行（[GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/tag/v2.0.9-beta.3) 同时提供 `.tar.gz` 压缩包）。
+
+> **iOS** 下载 IPA 后，使用 AltStore、SideStore 或 Sideloadly 签名并安装。在桌面端打开「远程控制」，启用手机 App，再用手机扫码配对。在两台设备上核对安全码后确认配对。
 
 ## 协议选择参考
 
@@ -138,16 +158,24 @@ API 密钥保存在本机，调用模型时用于向所选服务商认证。开�
 | Gemini 系列 | **Gemini** | 原生适配 Google AI Studio 及兼容中转，支持思考与工具调用 |
 | 其他模型 / 通用中转 | **OpenAI（Chat Completions）** | 适用于多数 OpenAI 兼容聚合站 |
 
-## Cursor TAB 补全、存储管理与官方账号并存
+## Cursor 功能配置
 
-- **TAB 补全模式**（位于 **Cursor → 功能配置**）：
-  - **官方直连（默认推荐）**：直接连接当前账号对应的官方 TAB 服务，稳定可靠、不经第三方中转。
-  - **使用公益服务**：内置多节点公益 TAB 服务并支持自动容灾；若节点不可用会温和提醒，可随时切回直连。
-  - **自定义**：填写你自行部署的兼容 TAB 服务地址（例如 [`cursor-tab-server`](https://github.com/leookun/cursor-byok/tree/archive/v0.0.49/cursor-tab-server)）。
-- **与官方账号并存**：
-  - 可直接在 Cursor 中登录自己的官方账号，官方模型与自定义模型随时切换混用；**Auto** 仍使用官方模型。
-  - 扩展插件、代码库索引等客户端原有功能不受影响。
-- **存储与迁移**（位于 **Cursor → 存储管理**）：支持磁盘配额、自动清理、置顶对话保护、Markdown 导出，以及涵盖供应商与插件配置的不含密钥便携归档迁移。
+在「Cursor → 功能配置」中，可以为不同任务单独选择模型。
+
+- **TAB 补全**默认直连官方服务。也可选择「使用公益服务」，或选择「自定义」并填写自建服务地址，例如 [cursor-tab-server](https://github.com/leookun/cursor-byok/tree/archive/v0.0.49/cursor-tab-server)。
+- **Git 提交信息**可以指定生成模型，选择「直连」沿用 Cursor 默认行为。
+- **Agent Review** 负责代码审查。**Auto-Review** 在执行命令或写入文件前判断是否自动批准，判断失败或超时会转为手动审批。
+- **Agent 生图**需要在对话中确认后才会开始，可能产生费用。
+
+![Cursor 的 TAB、提交信息、代码审查、自动审批与图片生成设置](./images/cursor-features-zh.png)
+
+## 存储与迁移
+
+打开「系统设置 → 存储」查看磁盘占用、调整运行时配额和设置自动清理。自动清理过期对话时会跳过已置顶和正在运行的对话。
+
+换电脑时，可以只导出模型和配置，也可以导出包含对话与附件的完整便携归档。归档不包含已保存的 API 密钥或密码，导入后需要重新填写。单个对话也可导出为 Markdown。
+
+![系统设置中的存储配额、清理选项与便携归档入口](./images/storage-zh.png)
 
 ## 使用说明
 
@@ -156,7 +184,7 @@ API 密钥保存在本机，调用模型时用于向所选服务商认证。开�
 - **Cursor 自动更新控制**：可在 **Cursor → 接管与诊断** 中独立一键开关 Cursor 自动更新，不随代理接管状态重置。
 - **独立目录互不干扰**：2.0 使用独立的应用数据目录，不会读取、修改或删除旧版 1.x 的历史数据。
 - **轻量模式**在重启后生效。新对话和调用记录只存内存，桌面启动日志仍按天写入本机，最多保留 15 个文件。
-- **诊断日志**位于「设置 → 高级 → 运行模式与诊断」。可在本机导出运行状态和筛选后的启动日志。原始日志可能含私人信息，请勿公开分享。上传前请核对文件清单和处理后的备注，勿填写密钥或对话内容。macOS 和 Windows 可选附带最近 7 天内可识别的 CR BYOK 故障摘要，原始报告留在本机。只有确认后才发送至 `crbyok.cznova.com` 排障，服务按网络地址限流，报告保留 14 天并定时清理。反馈问题时提供返回的 8 位诊断码即可。
+- **诊断日志**位于「系统设置 → 高级 → 运行模式与诊断」。可在本机导出运行状态和筛选后的启动日志。原始日志可能含私人信息，请勿公开分享。上传前请核对文件清单和处理后的备注，勿填写密钥或对话内容。macOS 和 Windows 可选附带最近 7 天内可识别的 CR BYOK 故障摘要，原始报告留在本机。只有确认后才发送至 `crbyok.cznova.com` 排障，服务按网络地址限流，报告保留 14 天并定时清理。反馈问题时提供返回的 8 位诊断码即可。
 
 ## 本地开发
 
@@ -173,6 +201,7 @@ make build-desktop    # 构建桌面安装包
 
 - **原项目与原作者**：特别感谢 **[@leookun](https://github.com/leookun)** 创立并开源 **[leookun/cursor-byok](https://github.com/leookun/cursor-byok)**。本项目基于原仓库的核心思路与基础进行 2.0 演进与持续维护（源码公开 · 个人使用免费），并在 [NOTICE](./NOTICE) 中完整保留上游 MIT 许可声明及随包附带插件的原作者署名（`codex-auth`、`grok-auth`：`@leookun`；`antigravity-auth`：`@masudranaxpert`）。
 - **社区插件生态**：感谢 [magpie-community/plugins](https://github.com/magpie-community/plugins) 提供的社区插件生态支持。
+- **Claude Desktop 汉化包**：感谢 [javaht/claude-desktop-zh-cn](https://github.com/javaht/claude-desktop-zh-cn) 提供的中文语言包，供用户在桌面端按需下载使用。
 
 ## 开发者碎碎念
 
@@ -248,4 +277,4 @@ make build-desktop    # 构建桌面安装包
 
 另说明：应用内的公告与推广卡片接口自项目早期版本即已存在，并非因本次许可证变更而新增；当前未启用商业推广，但保留该接口，后续是否视维护需要启用可关闭的推广/赞助卡片将视实际情况而定，且不影响核心功能与本地数据隐私。
 
-上游原项目 `leookun/cursor-byok` 的原始 MIT 许可与随包内置插件署名完整保留于 [NOTICE](./NOTICE)；通过插件市场安装的第三方插件各自遵循其原始许可证。
+上游原项目 `leookun/cursor-byok` 的原始 MIT 许可与随包内置插件署名完整保留于 [NOTICE](./NOTICE)；通过插件市场安装的第三方插件以及用户按需下载的 `javaht/claude-desktop-zh-cn` 汉化包各自遵循其原始许可证。
