@@ -1,13 +1,21 @@
 [workspace]
 members = [
     "server",
+    "services/web-relay",
+    "services/web-account",
+    "crates/web-identity",
     "apps/desktop/src-tauri",
     "crates/control-api",
     "crates/cursor-wire",
+    "crates/remote-link",
+    "crates/remote-protocol",
+    "crates/remote-web-crypto",
+    "crates/remote-web-wasm",
     "crates/run-core",
     "crates/semble-core",
     "support/benchmarks/semble",
 ]
+exclude = ["apps/mobile/src-tauri"]
 resolver = "2"
 
 [workspace.package]

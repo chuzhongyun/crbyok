@@ -2,7 +2,7 @@
 
 .page {
   display: grid;
-  gap: 16px;
+  gap: var(--oa-section-gap);
 }
 
 .page[hidden] {
@@ -57,4 +57,10 @@
   .portFields {
     grid-template-columns: 1fr;
   }
+}
+
+.compactCategories { display: none; }
+@media (max-width: 959px) {
+  .compactCategories { display: flex; align-items: center; gap: var(--oa-gap-sm); min-width: 150px; }
+  .allCategories { display: none; }
 }

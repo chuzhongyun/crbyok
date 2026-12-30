@@ -369,6 +369,7 @@ impl PluginWorker {
         let entry_url = file_url(&self.inner.entry)?;
         let mut command = tokio::process::Command::new(&self.inner.executable);
         super::detach_console(&mut command);
+        crate::network::apply_loopback_no_proxy_env(&mut command);
         command
             .arg("run")
             .arg("--quiet")

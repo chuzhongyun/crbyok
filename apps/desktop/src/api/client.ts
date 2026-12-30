@@ -6,7 +6,7 @@ import {
   type ControlRequestOptions,
   type ControlTransport,
 } from "./generated";
-import { controlSession, refreshControlSession } from "./session";
+import { assertSession, connectionEpoch, connectionState, controlSession, refreshControlSession } from "./session";
 
 const packagedDesktop = typeof window !== "undefined"
   && ("__TAURI_INTERNALS__" in window
@@ -43,8 +43,11 @@ async function decodeError(response: Response): Promise<ControlRequestError> {
     envelope = null;
   }
   const error = envelope?.error;
+  const details = error?.details;
+  const starting = response.status === 503 && details && typeof details === "object"
+    && "reason" in details && details.reason === "startup";
   return new ControlRequestError(
-    error?.message ?? `control request failed with HTTP ${response.status}`,
+    starting ? t("本地服务暂不可用，请稍后重试") : error?.message ?? `control request failed with HTTP ${response.status}`,
     response.status,
     error?.code ?? (response.status === 401 ? "unauthorized" : "internal"),
     error?.request_id ?? response.headers.get("x-request-id"),
@@ -60,6 +63,11 @@ async function send(
   baseUrl: string,
 ): Promise<Response> {
   const headers = new Headers(options?.headers);
+  // Fetch may synthesize no-cache for cache: "no-store". The Cursor
+  // endpoint reserves no-cache for an explicit online compatibility check.
+  if (path === "/harness/cursor/status" && !headers.has("cache-control")) {
+    headers.set("cache-control", "no-store");
+  }
   headers.set(TOKEN_HEADER, token);
   headers.set("accept", "application/json");
   if (options?.revision) headers.set(IF_MATCH_HEADER, options.revision);
@@ -79,27 +87,58 @@ async function send(
   });
 }
 
+// A wake probe blocks new writes. A response already in flight belongs to
+// its original session and instance, including while decoding a large body.
+function requestGuard(probe = false) {
+  const generation = connectionEpoch();
+  const instance = connectionState().instanceId;
+  const check = (write = false) => {
+    assertSession(generation, probe, write);
+    if (!probe && instance !== connectionState().instanceId) {
+      throw new Error(t("本地服务已更换，请重新检查配置"));
+    }
+  };
+  return { generation, check };
+}
+
+function interrupted(cause: unknown) {
+  return new Error(t("请稍后重试。若保存时连接中断，请先刷新并核对结果。"), { cause });
+}
+
 const transport: ControlTransport = {
   async request<T>(
     method: "GET" | "POST" | "PUT" | "DELETE",
     path: string,
     options?: ControlRequestOptions & { body?: unknown },
   ): Promise<T> {
-    const session = await controlSession();
-    let response = await send(method, path, options, session.token, session.baseUrl);
-    if (response.status === 401) {
-      // Session tokens expire; the desktop shell can mint a replacement
-      // without restarting the backend. A browser dev tab has no shell.
+    const { generation, check } = requestGuard(method === "GET" && path === "/meta");
+    const write = method !== "GET";
+    check(write);
+    const session = controlSession();
+    const attempt = async (token: string) => {
       try {
-        const token = await refreshControlSession();
-        response = await send(method, path, options, token, session.baseUrl);
-      } catch {
-        // Fall through and report the original 401.
+        return await send(method, path, options, token, session.baseUrl);
+      } catch (cause) {
+        if (write) throw interrupted(cause);
+        throw cause;
       }
+    };
+    let response = await attempt(session.token);
+    if (response.status === 401) {
+      check(write);
+      const token = await refreshControlSession(generation, session.token).catch(() => null);
+      check(write);
+      if (token) response = await attempt(token);
     }
-    if (!response.ok) throw await decodeError(response);
+    check();
+    if (!response.ok) {
+      const error = await decodeError(response);
+      check();
+      throw error;
+    }
     if (response.status === 204) return undefined as T;
     const text = await response.text();
+    check();
     return (text ? JSON.parse(text) : undefined) as T;
   },
 };
@@ -128,12 +167,18 @@ export function isControlApiUrl(value: string | URL): boolean {
 /** Authenticated fetch for binary resources (protected ad images, downloads, archive uploads). */
 export async function fetchControlResource(value: string | URL, init?: RequestInit): Promise<Response> {
   if (!isControlApiUrl(value)) throw new Error(t("只能访问当前管理服务的资源"));
-  const session = await controlSession();
+  const { generation, check } = requestGuard();
+  const write = (init?.method ?? "GET").toUpperCase() !== "GET";
+  check(write);
+  const session = controlSession();
+  const url = new URL(value.toString(), session.baseUrl);
+  if (url.origin !== new URL(session.baseUrl).origin) throw new Error(t("只能访问当前管理服务的资源"));
   const attempt = (token: string) => {
     const headers = new Headers(init?.headers);
     if (token) headers.set(TOKEN_HEADER, token);
     else headers.delete(TOKEN_HEADER);
-    return fetch(new URL(value.toString(), session.baseUrl), {
+    check(write);
+    return fetch(url, {
       ...init,
       headers,
       cache: "no-store",
@@ -145,17 +190,21 @@ export async function fetchControlResource(value: string | URL, init?: RequestIn
   try {
     response = await attempt(session.token);
     if (response.status === 401) {
-      try {
-        response = await attempt(await refreshControlSession());
-      } catch {
-        // Keep the original 401.
-      }
+      check(write);
+      const token = await refreshControlSession(generation, session.token).catch(() => null);
+      if (token) response = await attempt(token);
     }
   } catch (cause) {
+    if (write) throw interrupted(cause);
     if (init?.signal?.aborted) throw cause;
     throw new Error(t("无法连接本地管理服务"), { cause });
   }
-  if (!response.ok) throw await decodeError(response);
+  check();
+  if (!response.ok) {
+    const error = await decodeError(response);
+    check();
+    throw error;
+  }
   return response;
 }
 
@@ -165,10 +214,13 @@ export async function downloadControlV2Resource(
   fallbackName: string,
   method: "GET" | "POST" = "GET",
 ): Promise<void> {
+  const { check } = requestGuard();
   const response = await fetchControlResource(`${CONTROL_API_V2_PREFIX}${path}`, { method });
   const disposition = response.headers.get("content-disposition") ?? "";
   const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? fallbackName;
-  const objectUrl = URL.createObjectURL(await response.blob());
+  const blob = await response.blob();
+  check();
+  const objectUrl = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = objectUrl;
   anchor.download = filename;
@@ -184,6 +236,7 @@ export async function downloadControlV2Resource(
 /** Uploads a 2.x portable zip archive to `POST /storage/import/archive`. */
 export async function uploadPortableArchive(file: Blob, overwrite = false): Promise<ArchiveImportResult> {
   const query = overwrite ? "?overwrite=true" : "";
+  const { check } = requestGuard();
   const response = await fetchControlResource(
     `${CONTROL_API_V2_PREFIX}/storage/import/archive${query}`,
     {
@@ -192,12 +245,19 @@ export async function uploadPortableArchive(file: Blob, overwrite = false): Prom
       body: file,
     },
   );
-  return (await response.json()) as ArchiveImportResult;
+  const result = await response.json();
+  check();
+  return result as ArchiveImportResult;
 }
 
 /** Opens an external HTTP/HTTPS URL via the desktop shell handler. */
 export async function openExternalUrl(url: string): Promise<void> {
   await transport.request<void>("POST", "/desktop/open-external-url", { body: { url } });
+}
+
+/** Opens the managed CR BYOK application data directory in the OS file manager. */
+export async function openDataDir(): Promise<void> {
+  await transport.request<void>("POST", "/desktop/open-data-dir");
 }
 
 /** Writes text to the clipboard using Tauri in desktop mode or Web Clipboard API in browser mode. */
@@ -209,4 +269,8 @@ export async function copyTextToClipboard(text: string): Promise<void> {
     if (!navigator.clipboard?.writeText) throw new Error(t("当前浏览器无法写入剪贴板，请手动复制。"));
     await navigator.clipboard.writeText(text);
   }
+}
+
+export function openLogsDir(): Promise<void> {
+  return transport.request<void>("POST", "/desktop/open-logs-dir");
 }

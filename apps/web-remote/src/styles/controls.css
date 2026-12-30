@@ -1,0 +1,117 @@
+button,
+input,
+select,
+textarea,
+.image-input,
+a.primary {
+  color: inherit;
+  background: var(--surface);
+  border-radius: var(--radius);
+  border: 1px solid var(--rule);
+  padding: 6px 12px;
+  min-height: var(--control);
+  max-width: 100%;
+  font: 500 14px/1.4 var(--sans);
+}
+input,
+select,
+textarea {
+  border-color: var(--strong-rule);
+  font-weight: 400;
+}
+input:is([type="checkbox"], [type="radio"]) {
+  height: 17px;
+  width: 17px;
+  min-height: 0;
+  vertical-align: middle;
+  accent-color: var(--blue);
+}
+input:is([type="text"], [type="search"], [type="email"]),
+textarea {
+  width: 100%;
+}
+button,
+a,
+summary,
+.image-input {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:enabled:hover,
+.image-input:hover,
+summary:hover {
+  background: var(--subtle);
+}
+a,
+summary,
+.unread,
+.pin {
+  color: var(--link);
+  text-underline-offset: 3px;
+}
+button.primary,
+a.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  background: var(--blue);
+  border-color: transparent;
+  text-decoration: none;
+}
+button.primary:enabled:hover,
+a.primary:hover {
+  background: var(--blue-hover);
+  color: white;
+}
+:disabled,
+fieldset:disabled .image-input {
+  cursor: not-allowed;
+  opacity: 0.56;
+}
+button.manage,
+.risk,
+[role="alert"],
+.status.invalid,
+.status.offline,
+.status.revoked {
+  color: var(--error);
+}
+:focus-visible,
+.image-input:focus-within {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+details > summary {
+  padding-block: 6px;
+}
+details[open] > summary {
+  margin-bottom: 6px;
+}
+.actions,
+.section-title {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+@media (max-width: 759px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  button,
+  a {
+    transition:
+      color 0.14s,
+      background-color 0.14s;
+  }
+}
+@media (forced-colors: active) {
+  [aria-current] {
+    outline: 2px solid Highlight;
+  }
+}

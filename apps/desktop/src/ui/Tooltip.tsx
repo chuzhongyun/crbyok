@@ -1,5 +1,15 @@
-import { autoUpdate, computePosition, flip, offset, shift, size, type VirtualElement } from "@floating-ui/dom";
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { VirtualElement } from "@floating-ui/dom";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import styles from "./Tooltip.module.scss";
 
@@ -36,38 +46,44 @@ export function TooltipProvider({ children }: { children: ReactNode }) {
       hideTimer.current = null;
     }
   }, []);
-  const hideImmediate = useCallback((id?: string) => {
-    const targetId = typeof id === "string" ? id : undefined;
-    clearHide();
-    setActive((current) => {
-      if (!current) return null;
-      if (targetId !== undefined && current.id !== targetId) return current;
-      return null;
-    });
-  }, [clearHide]);
-  const context = useMemo(() => ({
-    show: (anchor: TooltipAnchor, id: string | undefined, content: ReactNode) => {
-      clearHide();
-      if (!isAnchorConnected(anchor)) {
-        setActive(null);
-        return;
-      }
-      setActive({ anchor, id, content });
-    },
-    hide: (id?: string) => {
+  const hideImmediate = useCallback(
+    (id?: string) => {
       const targetId = typeof id === "string" ? id : undefined;
       clearHide();
-      hideTimer.current = window.setTimeout(() => {
-        setActive((current) => {
-          if (!current) return null;
-          if (targetId !== undefined && current.id !== targetId) return current;
-          return null;
-        });
-        hideTimer.current = null;
-      }, 150);
+      setActive((current) => {
+        if (!current) return null;
+        if (targetId !== undefined && current.id !== targetId) return current;
+        return null;
+      });
     },
-    hideImmediate,
-  }), [clearHide, hideImmediate]);
+    [clearHide],
+  );
+  const context = useMemo(
+    () => ({
+      show: (anchor: TooltipAnchor, id: string | undefined, content: ReactNode) => {
+        clearHide();
+        if (!isAnchorConnected(anchor)) {
+          setActive(null);
+          return;
+        }
+        setActive({ anchor, id, content });
+      },
+      hide: (id?: string) => {
+        const targetId = typeof id === "string" ? id : undefined;
+        clearHide();
+        hideTimer.current = window.setTimeout(() => {
+          setActive((current) => {
+            if (!current) return null;
+            if (targetId !== undefined && current.id !== targetId) return current;
+            return null;
+          });
+          hideTimer.current = null;
+        }, 150);
+      },
+      hideImmediate,
+    }),
+    [clearHide, hideImmediate],
+  );
 
   useEffect(() => () => clearHide(), [clearHide]);
 
@@ -75,19 +91,30 @@ export function TooltipProvider({ children }: { children: ReactNode }) {
     hideImmediate(active?.id);
   }, [active?.id, hideImmediate]);
 
-  return <TooltipContext.Provider value={context}>
-    {children}
-    <Tooltip
-      id={active?.id}
-      anchor={active?.anchor ?? null}
-      onPointerEnter={clearHide}
-      onPointerLeave={() => context.hide(active?.id)}
-      onDismiss={dismissActive}
-    >{active?.content}</Tooltip>
-  </TooltipContext.Provider>;
+  return (
+    <TooltipContext.Provider value={context}>
+      {children}
+      <Tooltip
+        id={active?.id}
+        anchor={active?.anchor ?? null}
+        onPointerEnter={clearHide}
+        onPointerLeave={() => context.hide(active?.id)}
+        onDismiss={dismissActive}
+      >
+        {active?.content}
+      </Tooltip>
+    </TooltipContext.Provider>
+  );
 }
 
-export function Tooltip({ id, anchor, children, onPointerEnter, onPointerLeave, onDismiss }: {
+export function Tooltip({
+  id,
+  anchor,
+  children,
+  onPointerEnter,
+  onPointerLeave,
+  onDismiss,
+}: {
   id?: string;
   anchor: TooltipAnchor | null;
   children: ReactNode;
@@ -129,32 +156,44 @@ export function Tooltip({ id, anchor, children, onPointerEnter, onPointerLeave, 
       return false;
     };
 
-    const updatePosition = () => {
-      if (dismissIfDetached()) return;
-      void computePosition(anchor, tooltip, {
-        placement: "top",
-        middleware: [
-          offset(8),
-          flip({ padding: 12 }),
-          shift({ padding: 12 }),
-          size({
-            padding: 12,
-            apply({ availableHeight }) {
-              if (!disposed) {
-                setAvailableHeight((current) => current === availableHeight ? current : availableHeight);
-              }
-            },
-          }),
-        ],
-      }).then(({ x, y }) => {
+    let stopPositioning: (() => void) | undefined;
+    void import("@floating-ui/dom")
+      .then(({ autoUpdate, computePosition, flip, offset, shift, size }) => {
         if (dismissIfDetached()) return;
-        setPosition({ left: x, top: y });
-      });
-    };
+        const updatePosition = () => {
+          if (dismissIfDetached()) return;
+          void computePosition(anchor, tooltip, {
+            placement: "top",
+            middleware: [
+              offset(8),
+              flip({ padding: 12 }),
+              shift({ padding: 12 }),
+              size({
+                padding: 12,
+                apply({ availableHeight }) {
+                  if (!disposed) {
+                    setAvailableHeight((current) => (current === availableHeight ? current : availableHeight));
+                  }
+                },
+              }),
+            ],
+          }).then(({ x, y }) => {
+            if (dismissIfDetached()) return;
+            setPosition({ left: x, top: y });
+          });
+        };
 
-    const cleanupAutoUpdate = autoUpdate(anchor, tooltip, updatePosition);
+        stopPositioning = autoUpdate(anchor, tooltip, updatePosition);
+      })
+      .catch(() => {
+        if (!disposed) onDismiss?.();
+      });
     let observer: MutationObserver | null = null;
-    if ("contextElement" in anchor && anchor.contextElement instanceof Element && typeof MutationObserver !== "undefined") {
+    if (
+      "contextElement" in anchor &&
+      anchor.contextElement instanceof Element &&
+      typeof MutationObserver !== "undefined"
+    ) {
       observer = new MutationObserver(() => {
         dismissIfDetached();
       });
@@ -167,7 +206,7 @@ export function Tooltip({ id, anchor, children, onPointerEnter, onPointerLeave, 
 
     return () => {
       disposed = true;
-      cleanupAutoUpdate();
+      stopPositioning?.();
       observer?.disconnect();
       window.removeEventListener("blur", handleWindowBlur);
     };

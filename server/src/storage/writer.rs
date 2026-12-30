@@ -92,6 +92,7 @@ impl WriteCoordinator {
     }
 
     pub(crate) async fn acquire(&self, priority: WritePriority) -> WritePermit {
+        let started = std::time::Instant::now();
         let (grant_tx, grant_rx) = oneshot::channel();
         let tx = match priority {
             WritePriority::High => &self.inner.high_tx,
@@ -100,9 +101,16 @@ impl WriteCoordinator {
         tx.send(WriteRequest { grant: grant_tx })
             .await
             .expect("storage write actor stopped unexpectedly while coordinator is alive");
-        grant_rx
+        let permit = grant_rx
             .await
-            .expect("storage write actor dropped grant before dispatching permit")
+            .expect("storage write actor dropped grant before dispatching permit");
+        tracing::trace!(
+            ?priority,
+            wait_us = started.elapsed().as_micros() as u64,
+            queued = QUEUE_CAPACITY - tx.capacity(),
+            "storage write permit"
+        );
+        permit
     }
 
     #[cfg(test)]

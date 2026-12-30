@@ -12,13 +12,16 @@
 .title {
   position: absolute;
   z-index: var(--oa-z-sticky);
-  top: var(--app-content-top);
+  top: var(--window-safe-top);
+  height: calc(var(--app-content-top) - var(--window-safe-top));
+  display: flex;
+  align-items: center;
   left: max(var(--app-page-padding), calc((100% - var(--app-page-max-width)) / 2));
   margin: 0;
   padding-left: 0;
-  font-size: type.$font-size-xxl;
-  font-weight: bolder;
-  transform: translateY(-150%);
+  font-size: type.$font-size-xl;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;

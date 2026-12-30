@@ -214,7 +214,24 @@ impl Store {
     }
 
     /// Creates a persisted background storage job and spawns its execution.
+    ///
+    /// If an active (`pending` or `running`) job of the same `kind` already
+    /// exists, returns that job instead of spawning a duplicate worker.
     pub async fn start_storage_job(&self, kind: StorageJobKind) -> Result<StorageJob> {
+        let existing_id: Option<String> = sqlx::query_scalar(
+            "SELECT job_id FROM storage_jobs
+             WHERE kind = ? AND status IN ('pending', 'running')
+             ORDER BY created_at_ms DESC
+             LIMIT 1",
+        )
+        .bind(kind.as_str())
+        .fetch_optional(&self.pool)
+        .await?;
+        if let Some(existing_id) = existing_id {
+            if let Some(job) = self.storage_job(&existing_id).await? {
+                return Ok(job);
+            }
+        }
         let job_id = uuid::Uuid::new_v4().to_string();
         let created_at_ms = now_ms();
         {
@@ -368,26 +385,37 @@ impl Store {
         cancel: &CancellationToken,
     ) -> Result<(String, serde_json::Value)> {
         let now = now_ms();
+        let _ = self
+            .update_job_progress(
+                job_id,
+                20,
+                "sweeping expired caches, call details, and logs",
+            )
+            .await;
         let report = self.retention_pass(now).await?;
         if cancel.is_cancelled() {
             return Ok(("cancelled".into(), serde_json::json!({})));
         }
         let _ = self
-            .update_job_progress(job_id, 60, "reclaiming database freelist")
+            .update_job_progress(job_id, 65, "reclaiming database freelist")
             .await;
         let maintain = self.maintain(false).await?;
-        let reclaimed_bytes = report.removed_bytes().saturating_add(
-            maintain.released_bytes(
-                self.storage_report()
-                    .await
-                    .map(|r| r.page_size)
-                    .unwrap_or(4096),
-            ),
-        );
+        let page_size = self
+            .storage_report()
+            .await
+            .map(|r| r.page_size)
+            .unwrap_or(4096);
+        let freelist_released = maintain.released_bytes(page_size);
+        let reclaimed_bytes = report.removed_bytes().saturating_add(freelist_released);
         let payload = serde_json::json!({
             "retention": report,
             "maintenance": maintain,
             "reclaimed_bytes": reclaimed_bytes,
+            "freelist_released_bytes": freelist_released,
+            "removed_call_details": report.removed_call_details,
+            "removed_call_detail_bytes": report.removed_call_detail_bytes,
+            "removed_log_files": report.logs.removed_files,
+            "removed_log_bytes": report.logs.removed_bytes,
         });
         let _ = self
             .record_storage_event(

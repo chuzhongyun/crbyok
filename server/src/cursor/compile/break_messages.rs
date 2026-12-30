@@ -304,7 +304,7 @@ pub async fn compile_background(
     )?
     .timestamp;
     let text = format!(
-        "<timestamp>{timestamp}</timestamp>\n{}\n<user_query>{}</user_query>",
+        "<timestamp>{timestamp}</timestamp>\n{}\n<user_query>\n{}\n</user_query>",
         action_context.trim(),
         user.text
     );

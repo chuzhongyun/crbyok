@@ -4,6 +4,7 @@ package agent.v1;
 
 import "google/protobuf/empty.proto";
 import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/chuzhongyun/crbyok/cursor-proto/gen/agent/v1;agentv1";
 
@@ -166,16 +167,195 @@ enum AgentHostInteractionResponseStatus {
 message AgentHostPendingInteraction {
   string interaction_id = 1;
   string turn_id = 2;
-  InteractionQuery query = 3;
+  oneof question {
+    InteractionQuery interaction_query = 3;
+    AgentHostApprovalRequest exec_approval = 4;
+    AgentHostMcpElicitationRequest mcp_elicitation = 5;
+  }
+}
+
+// Only fields used to display and answer a single approval.
+message AgentHostApprovalRequest {
+  string tool_call_id = 1;
+  AgentHostApprovalOperation operation = 2;
+}
+message AgentHostApprovalOperation {
+  oneof details {
+    AgentHostApprovalWriteDetails write = 2;
+    AgentHostApprovalReadDetails read = 3;
+    AgentHostApprovalShellDetails shell = 4;
+    AgentHostApprovalDeleteDetails delete = 5;
+    AgentHostApprovalMcpDetails mcp = 6;
+  }
+}
+message AgentHostApprovalWriteDetails {
+  string path = 1;
+  string reason = 2;
+  bool is_new_file = 3;
+  string diff_string = 4;
+}
+message AgentHostApprovalReadDetails {
+  string path = 1;
+  optional string reason = 2;
+}
+message AgentHostApprovalShellDetails {
+  string command = 1;
+  string working_directory = 2;
+  optional string reason = 4;
+  optional bool is_sandbox_enabled = 7;
+}
+message AgentHostApprovalDeleteDetails { string path = 1; }
+message AgentHostApprovalMcpDetails {
+  string name = 1;
+  string tool_name = 2;
+}
+message AgentHostApprovalResult {
+  bool approved = 1;
+  optional string reason = 2;
+  optional bool answered_by_the_person = 4;
+}
+message AgentHostMcpElicitationRequest {
+  string server_name = 1;
+  string tool_name = 2;
 }
 
 // Copied from: local:agent.v1.AgentHostSession (var: f4e)
+message AgentHostWorkspace {
+  repeated string workspace_paths = 1;
+  optional string worktree_main_path = 2;
+  optional string display_path = 3;
+}
+
+message ListAgentHostWorkspacesRequest {}
+
+message ListAgentHostWorkspacesResponse {
+  repeated AgentHostWorkspace workspaces = 1;
+}
+
+// Cursor 3.35.11 AgentHostService catalogue and task streams.
+message AgentHostSessionMarks {
+  bool is_archived = 1;
+  optional int64 pinned_at_ms = 2;
+  bool is_unread = 3;
+  optional int64 archived_at_ms = 4;
+}
+message SetAgentHostSessionTitleRequest { string session_id = 1; optional string title = 2; }
+message SetAgentHostSessionTitleResponse {}
+message SetAgentHostSessionPinnedRequest { string session_id = 1; bool pinned = 2; optional int64 pinned_at_ms = 3; }
+message SetAgentHostSessionPinnedResponse {}
+message SetAgentHostSessionArchivedRequest { string session_id = 1; bool archived = 2; optional int64 archived_at_ms = 3; }
+message SetAgentHostSessionArchivedResponse {}
+message WatchAgentHostSessionShellOutputRequest {
+  string session_id = 1;
+  string shell_id = 2;
+  optional bool include_snapshot = 3;
+  optional uint64 from_output_offset = 4;
+}
+message WatchAgentHostSessionShellOutputEvent {
+  oneof event {
+    AgentHostShellOutputSnapshot snapshot = 1;
+    AgentHostShellOutputChunk output = 2;
+    AgentHostShellLifecycle lifecycle = 3;
+  }
+}
+enum AgentHostShellLifecycleState {
+  AGENT_HOST_SHELL_LIFECYCLE_STATE_UNSPECIFIED = 0;
+  AGENT_HOST_SHELL_LIFECYCLE_STATE_STARTING = 1;
+  AGENT_HOST_SHELL_LIFECYCLE_STATE_RUNNING = 2;
+  AGENT_HOST_SHELL_LIFECYCLE_STATE_EXITED = 3;
+  AGENT_HOST_SHELL_LIFECYCLE_STATE_ABORTED = 4;
+}
+message AgentHostShellOutputSnapshot {
+  string shell_id = 1;
+  string command = 2;
+  string cwd = 3;
+  AgentHostShellLifecycleState state = 4;
+  bytes buffered_output = 5;
+  uint64 next_output_offset = 6;
+  optional string tool_call_id = 7;
+  optional string title = 8;
+  bool adopted = 9;
+}
+message AgentHostShellOutputChunk {
+  string shell_id = 1;
+  uint64 output_offset = 2;
+  oneof stream { bytes stdout = 3; bytes stderr = 4; }
+  bool is_backpressured = 5;
+}
+message AgentHostShellLifecycle {
+  string shell_id = 1;
+  AgentHostShellLifecycleState state = 2;
+  optional int32 exit_code = 3;
+  optional string abort_reason = 4;
+}
+message AgentHostRequestedModel {
+  string model_id = 1;
+  bool max_mode = 2;
+  repeated RequestedModel.ModelParameterValue parameters = 3;
+}
+
 message AgentHostSession {
+  optional AgentHostSessionMarks marks = 16;
   string session_id = 1;
   AgentHostSessionStatus status = 2;
   uint64 last_event_id = 3;
   optional string forked_from_session_id = 4;
   optional SessionParent parent = 5;
+  optional string title = 6;
+  optional google.protobuf.Timestamp updated_at = 7;
+  optional string model_id = 8;
+  optional string running_turn_id = 11;
+  optional AgentHostWorkspace workspace = 13;
+  optional AgentHostTurnOutcome last_turn_outcome = 14;
+  optional AgentHostRequestedModel requested_model = 15;
+  optional google.protobuf.Timestamp created_at = 19;
+}
+
+message AgentHostSessionBlob {
+  bytes blob_id = 1;
+  bytes data = 2;
+}
+
+message GetAgentHostSessionBlobsRequest {
+  string session_id = 1;
+  repeated bytes blob_ids = 2;
+  optional uint64 max_response_bytes = 3;
+}
+
+message GetAgentHostSessionBlobsResponse {
+  repeated AgentHostSessionBlob blobs = 1;
+  repeated bytes missing_blob_ids = 2;
+  repeated bytes remaining_blob_ids = 3;
+  repeated bytes oversize_blob_ids = 4;
+}
+
+enum AgentHostSkillSource {
+  AGENT_HOST_SKILL_SOURCE_UNSPECIFIED = 0;
+  AGENT_HOST_SKILL_SOURCE_USER = 1;
+  AGENT_HOST_SKILL_SOURCE_WORKSPACE = 2;
+  AGENT_HOST_SKILL_SOURCE_NESTED_WORKSPACE = 3;
+  AGENT_HOST_SKILL_SOURCE_TEAM = 4;
+  AGENT_HOST_SKILL_SOURCE_BUILT_IN = 5;
+  AGENT_HOST_SKILL_SOURCE_PLUGIN = 6;
+}
+
+message AgentHostSkill {
+  SkillDescriptor skill = 1;
+  string qualified_name = 2;
+  bool is_default = 3;
+  AgentHostSkillSource source = 4;
+}
+
+message ListAgentHostSkillsRequest {
+  string session_id = 1;
+  repeated string workspace_paths = 2;
+  bool refresh = 3;
+  string client_instance_id = 4;
+}
+
+message ListAgentHostSkillsResponse {
+  repeated AgentHostSkill skills = 1;
+  repeated string workspace_paths = 3;
 }
 
 // Copied from: local:agent.v1.AgentHostSessionAdded (var: eRd)
@@ -261,7 +441,11 @@ message AgentHostTurnAwaitingInput {
   string turn_id = 1;
   string request_id = 2;
   string interaction_id = 3;
-  InteractionQuery query = 4;
+  oneof question {
+    InteractionQuery interaction_query = 4;
+    AgentHostApprovalRequest exec_approval = 5;
+    AgentHostMcpElicitationRequest mcp_elicitation = 6;
+  }
 }
 
 // Copied from: local:agent.v1.AgentHostTurnOptions (var: Ueo)
@@ -3615,6 +3799,9 @@ message KvServerMessage {
 message ListAgentHostSessionsRequest {
   optional bool include_children = 1;
   optional string parent_session_id = 2;
+  optional uint32 limit = 3;
+  optional bool all_workspaces = 8;
+  optional bool include_archived = 12;
 }
 
 // Copied from: local:agent.v1.ListAgentHostSessionsResponse (var: JDd)
@@ -6000,7 +6187,10 @@ message ResolveCommentAction {
 message RespondToAgentHostInteractionRequest {
   string session_id = 1;
   string interaction_id = 2;
-  InteractionResponse response = 3;
+  oneof answer {
+    InteractionResponse interaction_response = 3;
+    AgentHostApprovalResult exec_approval = 4;
+  }
 }
 
 // Copied from: local:agent.v1.RespondToAgentHostInteractionResponse (var: z3i)
@@ -7181,6 +7371,14 @@ message SmartModeClassifierArgs {
 message SmartModeClassifierConversationMessage {
   string role = 1;
   string content = 2;
+  optional int32 position = 3;
+  repeated SmartModeClassifierInvokedFile invoked_files = 4;
+}
+
+// Copied from: local:agent.v1.SmartModeClassifierInvokedFile
+message SmartModeClassifierInvokedFile {
+  string path = 1;
+  string content = 2;
 }
 
 // Copied from: local:agent.v1.SmartModeClassifierDecision (var: ATl)
@@ -7207,6 +7405,14 @@ message SmartModeClassifierResult {
 message SmartModeClassifierSuccess {
   SmartModeClassifierDecision decision = 1;
   optional string block_reason = 2;
+  optional string proposed_allow_rule = 3;
+  optional string proposed_allow_rule_replaces = 5;
+  optional string blocked_effect = 6;
+  optional bool irreversible = 7;
+  optional string action_description = 8;
+  optional string block_reason_category = 9;
+  optional string jev_path = 10;
+  optional bool high_stakes = 11;
 }
 
 // Copied from: local:agent.v1.SmartModeRiskTarget (var: DTl)
@@ -8438,6 +8644,8 @@ message WatchAgentHostSessionsEvent {
 
 // Copied from: local:agent.v1.WatchAgentHostSessionsRequest (var: Ieo)
 message WatchAgentHostSessionsRequest {
+  optional bool all_workspaces = 5;
+  optional bool include_archived = 6;
 }
 
 // Copied from: local:agent.v1.WatchStatusResponse (var: GCf)
@@ -8595,6 +8803,14 @@ message WriteArgs {
   bool return_file_content_after_write = 4;
   bytes file_bytes = 5;
   optional string encoding_hint = 6;
+  bool plan_mode = 7;
+  bool confine_to_workspace = 8;
+  WriteStepOf part_of_another_tool_call = 1001;
+}
+
+enum WriteStepOf {
+  WRITE_STEP_OF_UNSPECIFIED = 0;
+  WRITE_STEP_OF_GENERATE_IMAGE = 1;
 }
 
 // Copied from: local:agent.v1.WriteBinaryFileRequest (var: sCf)
@@ -8716,6 +8932,10 @@ message ZoomSelection {
 
 // Source: agent.v1.AgentHostService (var: Tkf)
 service AgentHostService {
+  rpc SetSessionTitle(SetAgentHostSessionTitleRequest) returns (SetAgentHostSessionTitleResponse) {}
+  rpc SetSessionPinned(SetAgentHostSessionPinnedRequest) returns (SetAgentHostSessionPinnedResponse) {}
+  rpc SetSessionArchived(SetAgentHostSessionArchivedRequest) returns (SetAgentHostSessionArchivedResponse) {}
+  rpc WatchAgentHostSessionShellOutput(WatchAgentHostSessionShellOutputRequest) returns (stream WatchAgentHostSessionShellOutputEvent) {}
   rpc CreateSession(CreateAgentHostSessionRequest) returns (CreateAgentHostSessionResponse) {}
   rpc ForkSession(ForkAgentHostSessionRequest) returns (ForkAgentHostSessionResponse) {}
   rpc ListSessions(ListAgentHostSessionsRequest) returns (ListAgentHostSessionsResponse) {}

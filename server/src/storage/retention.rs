@@ -5,7 +5,12 @@
 //! else — unreferenced CAS objects, staging leftovers, diagnostic traces, call
 //! summaries — and reacts when the runtime footprint approaches the configured
 //! disk budget.
-use std::{path::Path, time::SystemTime};
+mod pressure;
+
+use std::{
+    path::{Path, PathBuf},
+    time::SystemTime,
+};
 
 use serde::Serialize;
 
@@ -24,6 +29,11 @@ const PRESSURE_IMAGE_GRACE_MS: i64 = 60 * 60 * 1000;
 const CACHE_RETENTION_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 /// Raw diagnostic payloads behind trace artifacts.
 const TRACE_PAYLOAD_RETENTION_MS: i64 = 7 * 24 * 60 * 60 * 1000;
+/// Full request/response bodies captured when Detailed Observability is enabled.
+/// Summary rows in `llm_calls` remain intact for `CALL_SUMMARY_RETENTION_MS`.
+const CALL_DETAIL_RETENTION_MS: i64 = 7 * 24 * 60 * 60 * 1000;
+/// Daily application log files under `<data_dir>/logs`.
+const LOG_RETENTION_DAYS: i64 = 14;
 /// Trace summaries, after their payloads are gone.
 const TRACE_SUMMARY_RETENTION_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 /// Call summaries, after their request/response detail is gone.
@@ -39,10 +49,10 @@ const INDEX_CACHE_RETENTION_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 /// Abandoned cache writes (`.cache-*`, `.clone-*`, `*.tmp`).
 const CACHE_STAGING_RETENTION_MS: i64 = 60 * 60 * 1000;
 /// Cache subdirectory whose contents are expensive to re-download. It is
-/// counted against the quota but only a pressure pass may remove it.
+/// excluded from the quota and from automatic eviction.
 const MODEL_CACHE_DIRECTORY: &str = "models";
 /// Cache subdirectory holding user-managed local privacy redaction models
-/// (for example AstrLink Guard). Counted against the quota, never auto-swept;
+/// (for example AstrLink Guard). Excluded from the quota, never auto-swept;
 /// removed only when the user clears the model in Settings.
 const REDACTION_MODEL_CACHE_DIRECTORY: &str = "redaction";
 
@@ -78,6 +88,9 @@ pub struct RetentionReport {
     /// high watermark.
     pub pressure_objects: CasSweepReport,
     pub cache: CacheSweepReport,
+    pub logs: ClearLogsReport,
+    pub removed_call_details: i64,
+    pub removed_call_detail_bytes: i64,
     pub removed_trace_summaries: i64,
     pub removed_call_summaries: i64,
 }
@@ -88,6 +101,8 @@ impl RetentionReport {
             && self.pressure_objects.is_empty()
             && self.cache.removed_files == 0
             && self.cache.failed_deletes == 0
+            && self.logs.removed_files == 0
+            && self.removed_call_details == 0
             && self.removed_trace_summaries == 0
             && self.removed_call_summaries == 0
     }
@@ -97,6 +112,8 @@ impl RetentionReport {
             .removed_bytes
             .saturating_add(self.pressure_objects.removed_bytes)
             .saturating_add(self.cache.removed_bytes)
+            .saturating_add(self.logs.removed_bytes)
+            .saturating_add(self.removed_call_detail_bytes)
     }
 }
 
@@ -110,13 +127,31 @@ pub struct QuotaStatus {
     pub limit_bytes: i64,
     pub used_bytes: i64,
     pub object_bytes: i64,
-    /// Derived caches under `storage-v1/cache` (Semble indexes, web content).
+    /// Rebuildable caches under `storage-v1/cache` (Semble indexes, web/ad caches),
+    /// excluding local AI models (`redaction/`, `models/`).
     pub cache_bytes: i64,
     pub database_bytes: i64,
+    /// Local AI models (`storage-v1/cache/redaction` and `storage-v1/cache/models`).
+    pub local_models_bytes: i64,
+    /// Installed plugins and plugin runtime under `<data_dir>/plugins`.
+    pub plugins_bytes: i64,
+    /// Daily log files under `<data_dir>/logs`.
+    pub logs_bytes: i64,
+    /// Durable config database and settings under `storage-v1/config`.
+    pub config_bytes: i64,
+    /// Estimated bytes reclaimable by safe cleanup (SQLite freelist + unreferenced
+    /// CAS objects + disposable caches).
+    pub reclaimable_bytes: i64,
     pub free_bytes: Option<i64>,
     /// The limit this machine would be offered on first launch.
     pub suggested_limit_bytes: i64,
     pub level: QuotaLevel,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize)]
+pub struct ClearLogsReport {
+    pub removed_files: i64,
+    pub removed_bytes: i64,
 }
 
 impl QuotaStatus {
@@ -139,15 +174,15 @@ impl Store {
             ..RetentionReport::default()
         };
         report.cache = self.sweep_cache(now_ms, false).await?;
+        report.logs = self.sweep_expired_logs(now_ms).await?;
         let records = self.prune_expired_records(now_ms).await?;
+        report.removed_call_details = records.call_details;
+        report.removed_call_detail_bytes = records.call_detail_bytes;
         report.removed_trace_summaries = records.trace_summaries;
         report.removed_call_summaries = records.call_summaries;
 
+        self.relieve_pressure(now_ms, &mut report).await?;
         let quota = self.quota_status().await?;
-        if quota.level >= QuotaLevel::High {
-            report.pressure_objects = self.sweep_under_pressure(now_ms).await?;
-            report.cache.merge(self.sweep_cache(now_ms, true).await?);
-        }
         if !report.is_empty() {
             self.record_storage_event(
                 now_ms,
@@ -203,9 +238,11 @@ impl Store {
         Ok(report)
     }
 
-    /// Deletes trace and call summaries past their TTL.
+    /// Deletes expired call detail bodies (keeping `llm_calls` summaries) as
+    /// well as trace and call summaries past their TTL.
     async fn prune_expired_records(&self, now_ms: i64) -> Result<RecordPruneReport> {
         let _write = self.writes.lock_low().await;
+        let call_detail_cutoff_ms = now_ms - CALL_DETAIL_RETENTION_MS;
         let trace_cutoff_ms = now_ms - TRACE_SUMMARY_RETENTION_MS;
         let expired_objects = sqlx::query_scalar::<_, Vec<u8>>(
             "SELECT DISTINCT a.digest FROM cursor_run_trace_artifacts a
@@ -216,23 +253,69 @@ impl Store {
         .fetch_all(&self.pool)
         .await?;
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let (expired_req_bytes, expired_chunk_bytes): (i64, i64) = sqlx::query_as(
+            "SELECT
+                (SELECT COALESCE(SUM(r.byte_count), 0)
+                 FROM llm_call_requests r
+                 JOIN llm_calls c ON c.call_id = r.call_id
+                 WHERE c.created_at_ms < ?1),
+                (SELECT COALESCE(SUM(ch.byte_count), 0)
+                 FROM llm_call_response_chunks ch
+                 JOIN llm_calls c ON c.call_id = ch.call_id
+                 WHERE c.created_at_ms < ?1)",
+        )
+        .bind(call_detail_cutoff_ms)
+        .fetch_one(&mut *tx)
+        .await?;
+        let removed_reqs = sqlx::query(
+            "DELETE FROM llm_call_requests
+             WHERE call_id IN (SELECT call_id FROM llm_calls WHERE created_at_ms < ?)",
+        )
+        .bind(call_detail_cutoff_ms)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected() as i64;
+        let removed_chunks = sqlx::query(
+            "DELETE FROM llm_call_response_chunks
+             WHERE call_id IN (SELECT call_id FROM llm_calls WHERE created_at_ms < ?)",
+        )
+        .bind(call_detail_cutoff_ms)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected() as i64;
         let trace_summaries = sqlx::query("DELETE FROM cursor_run_traces WHERE received_at_ms < ?")
             .bind(trace_cutoff_ms)
             .execute(&mut *tx)
             .await?
             .rows_affected() as i64;
+        for statement in [
+            "DELETE FROM route_requests WHERE started_at_ms < ?",
+            "DELETE FROM route_bindings WHERE updated_at_ms < ?",
+        ] {
+            sqlx::query(statement)
+                .bind(now_ms - CALL_SUMMARY_RETENTION_MS)
+                .execute(&mut *tx)
+                .await?;
+        }
         let call_summaries = sqlx::query("DELETE FROM llm_calls WHERE created_at_ms < ?")
             .bind(now_ms - CALL_SUMMARY_RETENTION_MS)
             .execute(&mut *tx)
             .await?
             .rows_affected() as i64;
+        if call_summaries > 0 {
+            super::overview::aggregate::expired(&mut tx, now_ms - CALL_SUMMARY_RETENTION_MS)
+                .await?;
+        }
         tx.commit().await?;
         let objects = expired_objects
             .into_iter()
             .filter_map(|raw| super::BlobId::from_bytes(&raw).ok())
             .collect::<Vec<_>>();
         self.reclaim_objects(&objects).await?;
+        let call_details = removed_reqs.max(if removed_chunks > 0 { 1 } else { 0 });
         Ok(RecordPruneReport {
+            call_details,
+            call_detail_bytes: expired_req_bytes.saturating_add(expired_chunk_bytes),
             trace_summaries,
             call_summaries,
         })
@@ -245,6 +328,7 @@ impl Store {
     pub async fn quota_status(&self) -> Result<QuotaStatus> {
         let quota = self.storage_quota().await?;
         let (_, object_bytes) = self.object_usage().await?;
+        let global = self.global_disk_usage().await?;
         if self.is_memory() {
             return Ok(QuotaStatus {
                 enabled: false,
@@ -252,15 +336,28 @@ impl Store {
                 limit_bytes: 0,
                 used_bytes: object_bytes,
                 object_bytes,
-                cache_bytes: 0,
+                cache_bytes: global.disposable_cache_bytes,
                 database_bytes: 0,
+                local_models_bytes: global.local_models_bytes,
+                plugins_bytes: global.plugins_bytes,
+                logs_bytes: global.logs_bytes,
+                config_bytes: global.config_bytes,
+                reclaimable_bytes: global.disposable_cache_bytes,
                 free_bytes: None,
                 suggested_limit_bytes: 0,
                 level: QuotaLevel::Normal,
             });
         }
-        let cache_bytes = self.cache_bytes().await?;
         let database = self.storage_report().await?;
+        let unreferenced_cas_bytes = self.unreferenced_object_bytes().await?;
+        let expired_call_detail_bytes = self
+            .expired_call_detail_bytes(super::now_ms() - CALL_DETAIL_RETENTION_MS)
+            .await?;
+        let freelist_bytes = database.freelist_count.saturating_mul(database.page_size);
+        let reclaimable_bytes = freelist_bytes
+            .saturating_add(unreferenced_cas_bytes)
+            .saturating_add(expired_call_detail_bytes)
+            .saturating_add(global.disposable_cache_bytes);
         let directory = self
             .database_path()
             .parent()
@@ -272,19 +369,136 @@ impl Store {
         let used = database
             .file_bytes
             .saturating_add(object_bytes)
-            .saturating_add(cache_bytes);
+            .saturating_add(global.disposable_cache_bytes);
         Ok(QuotaStatus {
             enabled: limit > 0,
             configured_limit_bytes: quota.limit_bytes,
             limit_bytes: limit,
             used_bytes: used,
             object_bytes,
-            cache_bytes,
+            cache_bytes: global.disposable_cache_bytes,
             database_bytes: database.file_bytes,
+            local_models_bytes: global.local_models_bytes,
+            plugins_bytes: global.plugins_bytes,
+            logs_bytes: global.logs_bytes,
+            config_bytes: global.config_bytes,
+            reclaimable_bytes,
             free_bytes: free,
             suggested_limit_bytes: suggested,
             level: quota_level(limit, used, free),
         })
+    }
+
+    /// Removes historical `crbyok.*.log` files while preserving today's active
+    /// log file (both local and UTC dates to stay safe across daily rollover).
+    pub async fn clear_old_logs(&self) -> Result<ClearLogsReport> {
+        let Some(logs_dir) = self.logs_root() else {
+            return Ok(ClearLogsReport::default());
+        };
+        let local_today = format!("crbyok.{}.log", chrono::Local::now().format("%Y-%m-%d"));
+        let utc_today = format!("crbyok.{}.log", chrono::Utc::now().format("%Y-%m-%d"));
+        let report = tokio::task::spawn_blocking(move || {
+            clear_old_logs_in(&logs_dir, &[local_today.as_str(), utc_today.as_str()])
+        })
+        .await
+        .map_err(|error| Error::Store(format!("clear logs task failed: {error}")))?;
+        if report.removed_files > 0 {
+            let _ = self
+                .record_storage_event(
+                    super::now_ms(),
+                    "manual",
+                    "clear_logs",
+                    "logs",
+                    report.removed_bytes,
+                    &report,
+                )
+                .await;
+        }
+        Ok(report)
+    }
+
+    async fn expired_call_detail_bytes(&self, cutoff_ms: i64) -> Result<i64> {
+        let (req_bytes, chunk_bytes): (i64, i64) = sqlx::query_as(
+            "SELECT
+                (SELECT COALESCE(SUM(r.byte_count), 0)
+                 FROM llm_call_requests r
+                 JOIN llm_calls c ON c.call_id = r.call_id
+                 WHERE c.created_at_ms < ?1),
+                (SELECT COALESCE(SUM(ch.byte_count), 0)
+                 FROM llm_call_response_chunks ch
+                 JOIN llm_calls c ON c.call_id = ch.call_id
+                 WHERE c.created_at_ms < ?1)",
+        )
+        .bind(cutoff_ms)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(req_bytes.saturating_add(chunk_bytes))
+    }
+
+    async fn sweep_expired_logs(&self, now_ms: i64) -> Result<ClearLogsReport> {
+        let Some(logs_dir) = self.logs_root() else {
+            return Ok(ClearLogsReport::default());
+        };
+        let local_today = format!("crbyok.{}.log", chrono::Local::now().format("%Y-%m-%d"));
+        let utc_today = format!("crbyok.{}.log", chrono::Utc::now().format("%Y-%m-%d"));
+        let cutoff_ms = now_ms - LOG_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+        tokio::task::spawn_blocking(move || {
+            sweep_expired_logs_in(
+                &logs_dir,
+                &[local_today.as_str(), utc_today.as_str()],
+                cutoff_ms,
+            )
+        })
+        .await
+        .map_err(|error| Error::Store(format!("log sweep task failed: {error}")))
+    }
+
+    async fn unreferenced_object_bytes(&self) -> Result<i64> {
+        // Use a single compound `NOT IN` list subquery so SQLite builds an
+        // ephemeral B-tree in O(N + M) instead of scanning
+        // `cursor_run_trace_artifacts` (which has no `digest` index) per row.
+        let bytes: i64 = sqlx::query_scalar(
+            "SELECT COALESCE(SUM(c.byte_count), 0) FROM cas_objects c
+             WHERE c.state = 'live'
+               AND c.digest NOT IN (
+                   SELECT digest FROM message_attachments
+                   UNION ALL
+                   SELECT digest FROM cursor_run_trace_artifacts
+               )",
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(bytes)
+    }
+
+    fn storage_root(&self) -> Option<PathBuf> {
+        if !self.is_memory() {
+            let runtime = self.database_path.parent()?;
+            if runtime.file_name()? != crate::config::RUNTIME_DIR_NAME {
+                return None;
+            }
+            return runtime.parent().map(Path::to_path_buf);
+        }
+        if cfg!(test) {
+            return None;
+        }
+        crate::config::managed_data_dir()
+            .ok()
+            .map(|dir| dir.join(crate::config::STORAGE_DIRECTORY_NAME))
+    }
+
+    fn data_root(&self) -> Option<PathBuf> {
+        if let Some(storage_root) = self.storage_root() {
+            return storage_root.parent().map(Path::to_path_buf);
+        }
+        if cfg!(test) {
+            return None;
+        }
+        crate::config::managed_data_dir().ok()
+    }
+
+    fn logs_root(&self) -> Option<PathBuf> {
+        self.data_root().map(|root| root.join("logs"))
     }
 
     /// Directory that holds rebuildable caches for this runtime.
@@ -293,29 +507,48 @@ impl Store {
     /// (`storage-v1/runtime/…` → `storage-v1/cache`). A database opened through
     /// a custom URL does not imply a cache location, so it is reported as
     /// absent rather than guessed.
-    fn cache_root(&self) -> Option<std::path::PathBuf> {
-        let runtime = self.database_path.parent()?;
-        if runtime.file_name()? != crate::config::RUNTIME_DIR_NAME {
-            return None;
-        }
-        runtime.parent().map(|root| root.join("cache"))
+    fn cache_root(&self) -> Option<PathBuf> {
+        self.storage_root().map(|root| root.join("cache"))
     }
 
-    async fn cache_bytes(&self) -> Result<i64> {
-        let Some(root) = self.cache_root() else {
-            return Ok(0);
-        };
-        let (_, bytes) = tokio::task::spawn_blocking(move || directory_usage(&root))
-            .await
-            .map_err(|error| Error::Store(format!("cache usage task failed: {error}")))?;
-        Ok(bytes)
+    async fn global_disk_usage(&self) -> Result<GlobalDiskUsage> {
+        let cache_root = self.cache_root();
+        let config_root = self.storage_root().map(|root| root.join("config"));
+        let plugins_root = self.data_root().map(|root| root.join("plugins"));
+        let logs_root = self.logs_root();
+        tokio::task::spawn_blocking(move || {
+            let (disposable_cache_bytes, local_models_bytes) = cache_root
+                .as_deref()
+                .map(cache_directory_breakdown)
+                .unwrap_or((0, 0));
+            let config_bytes = config_root
+                .as_deref()
+                .map(|root| directory_usage(root).1)
+                .unwrap_or(0);
+            let plugins_bytes = plugins_root
+                .as_deref()
+                .map(|root| directory_usage(root).1)
+                .unwrap_or(0);
+            let logs_bytes = logs_root
+                .as_deref()
+                .map(|root| directory_usage(root).1)
+                .unwrap_or(0);
+            GlobalDiskUsage {
+                disposable_cache_bytes,
+                local_models_bytes,
+                config_bytes,
+                plugins_bytes,
+                logs_bytes,
+            }
+        })
+        .await
+        .map_err(|error| Error::Store(format!("disk usage task failed: {error}")))
     }
 
     /// Removes expired cache files, or every cache file under pressure.
     ///
     /// `models/` is excluded from the TTL pass because the embedding model is
-    /// large and checksum-verified; it is still reclaimed when the quota is
-    /// over its high watermark.
+    /// excluded from the runtime quota, even under pressure.
     pub async fn sweep_cache(&self, now_ms: i64, pressure: bool) -> Result<CacheSweepReport> {
         let Some(root) = self.cache_root() else {
             return Ok(CacheSweepReport::default());
@@ -356,8 +589,114 @@ impl Store {
 }
 
 struct RecordPruneReport {
+    call_details: i64,
+    call_detail_bytes: i64,
     trace_summaries: i64,
     call_summaries: i64,
+}
+
+#[derive(Clone, Copy, Default)]
+struct GlobalDiskUsage {
+    disposable_cache_bytes: i64,
+    local_models_bytes: i64,
+    config_bytes: i64,
+    plugins_bytes: i64,
+    logs_bytes: i64,
+}
+
+/// Splits `storage-v1/cache` into disposable derived caches vs local AI models
+/// (`redaction/` and `models/`).
+fn cache_directory_breakdown(root: &Path) -> (i64, i64) {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return (0, 0);
+    };
+    let mut disposable = 0_i64;
+    let mut local_models = 0_i64;
+    for entry in entries.flatten() {
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        let path = entry.path();
+        if file_type.is_dir() {
+            let is_local_model = entry.file_name().to_str().is_some_and(|name| {
+                name == REDACTION_MODEL_CACHE_DIRECTORY || name == MODEL_CACHE_DIRECTORY
+            });
+            let (_, bytes) = directory_usage(&path);
+            if is_local_model {
+                local_models = local_models.saturating_add(bytes);
+            } else {
+                disposable = disposable.saturating_add(bytes);
+            }
+        } else if file_type.is_file() {
+            if let Ok(metadata) = entry.metadata() {
+                disposable = disposable.saturating_add(metadata.len() as i64);
+            }
+        }
+    }
+    (disposable, local_models)
+}
+
+fn clear_old_logs_in(root: &Path, keep_names: &[&str]) -> ClearLogsReport {
+    sweep_expired_logs_in(root, keep_names, i64::MAX)
+}
+
+fn sweep_expired_logs_in(root: &Path, keep_names: &[&str], cutoff_ms: i64) -> ClearLogsReport {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return ClearLogsReport::default();
+    };
+    let mut report = ClearLogsReport::default();
+    for entry in entries.flatten() {
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if !file_type.is_file() {
+            continue;
+        }
+        let file_name = entry.file_name();
+        let Some(name) = file_name.to_str() else {
+            continue;
+        };
+        if !(name.starts_with("crbyok.") && name.ends_with(".log")) {
+            continue;
+        }
+        if keep_names.contains(&name) {
+            continue;
+        }
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
+        if cutoff_ms < i64::MAX {
+            let file_ms = log_file_timestamp_ms(name, &metadata);
+            if file_ms >= cutoff_ms {
+                continue;
+            }
+        }
+        let size = metadata.len() as i64;
+        if std::fs::remove_file(entry.path()).is_ok() {
+            report.removed_files += 1;
+            report.removed_bytes = report.removed_bytes.saturating_add(size);
+        }
+    }
+    report
+}
+
+fn log_file_timestamp_ms(name: &str, metadata: &std::fs::Metadata) -> i64 {
+    if let Some(date_str) = name
+        .strip_prefix("crbyok.")
+        .and_then(|rest| rest.strip_suffix(".log"))
+    {
+        if let Ok(date) = chrono::NaiveDate::parse_from_str(date_str, "%Y-%m-%d") {
+            if let Some(dt) = date.and_hms_opt(23, 59, 59) {
+                return dt.and_utc().timestamp_millis();
+            }
+        }
+    }
+    metadata
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 /// File count and byte size of a directory tree, without following symlinks.
@@ -388,8 +727,7 @@ fn directory_usage(root: &Path) -> (i64, i64) {
 
 /// Deletes expired cache files under `root`.
 ///
-/// `pressure` switches every category to the staging cutoff and also reclaims
-/// the embedding model, which the normal TTL pass keeps.
+/// `pressure` switches disposable categories to the staging cutoff.
 fn sweep_cache_directory(root: &Path, now_ms: i64, pressure: bool) -> CacheSweepReport {
     let mut report = CacheSweepReport::default();
     let mut directories = vec![root.to_path_buf()];
@@ -415,7 +753,6 @@ fn sweep_cache_directory(root: &Path, now_ms: i64, pressure: bool) -> CacheSweep
                 if path
                     .file_name()
                     .is_some_and(|name| name == MODEL_CACHE_DIRECTORY)
-                    && !pressure
                 {
                     continue;
                 }
@@ -435,13 +772,11 @@ fn sweep_cache_directory(root: &Path, now_ms: i64, pressure: bool) -> CacheSweep
             if age.is_none_or(|mtime| mtime >= cutoff) {
                 continue;
             }
+            let bytes = entry.metadata().map_or(0, |metadata| metadata.len() as i64);
             match std::fs::remove_file(&path) {
                 Ok(()) => {
                     report.removed_files += 1;
-                    if let Ok(metadata) = entry.metadata() {
-                        report.removed_bytes =
-                            report.removed_bytes.saturating_add(metadata.len() as i64);
-                    }
+                    report.removed_bytes = report.removed_bytes.saturating_add(bytes);
                 }
                 Err(error) => {
                     // Windows sharing violations and files that vanished
@@ -556,11 +891,12 @@ pub fn validate_quota(quota: StorageQuota) -> Result<StorageQuota> {
 #[cfg(test)]
 mod tests {
     use super::{
-        cache_file_cutoff, quota_level, suggested_limit_bytes, sweep_cache_directory,
-        AD_CACHE_RETENTION_MS, CACHE_STAGING_RETENTION_MS, INDEX_CACHE_RETENTION_MS,
-        WEB_CACHE_RETENTION_MS,
+        cache_directory_breakdown, cache_file_cutoff, clear_old_logs_in, quota_level,
+        suggested_limit_bytes, sweep_cache_directory, sweep_expired_logs_in, AD_CACHE_RETENTION_MS,
+        CACHE_STAGING_RETENTION_MS, CALL_DETAIL_RETENTION_MS, INDEX_CACHE_RETENTION_MS,
+        LOG_RETENTION_DAYS, WEB_CACHE_RETENTION_MS,
     };
-    use crate::storage::QuotaLevel;
+    use crate::storage::{QuotaLevel, Store};
 
     const GIB: i64 = 1024 * 1024 * 1024;
 
@@ -677,8 +1013,9 @@ mod tests {
         assert!(redaction_model.exists());
 
         let pressure = sweep_cache_directory(root, now_ms, true);
-        assert_eq!(pressure.removed_files, 1);
-        assert!(!embedding_model.exists());
+        assert_eq!(normal.removed_bytes, 7);
+        assert_eq!(pressure.removed_files, 0);
+        assert!(embedding_model.exists());
         assert!(
             redaction_model.exists(),
             "user-managed local privacy redaction model must not be auto-swept"
@@ -691,5 +1028,123 @@ mod tests {
             quota_level(i64::MAX, i64::MAX / 2, Some(100 * GIB)),
             QuotaLevel::Normal
         );
+    }
+
+    #[test]
+    fn cache_breakdown_separates_local_ai_models_from_disposable_caches() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+
+        let redaction = root.join("redaction/guard/model.onnx");
+        let embed = root.join("models/embed.onnx");
+        let web = root.join("web/page.html");
+        let semble = root.join("semble/index.bin");
+        for (path, payload) in [
+            (&redaction, vec![1u8; 100]),
+            (&embed, vec![2u8; 50]),
+            (&web, vec![3u8; 20]),
+            (&semble, vec![4u8; 30]),
+        ] {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, payload).unwrap();
+        }
+
+        let (disposable, local_models) = cache_directory_breakdown(root);
+        assert_eq!(disposable, 50);
+        assert_eq!(local_models, 150);
+    }
+
+    #[test]
+    fn clear_old_logs_removes_historical_files_and_preserves_active_day() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::write(root.join("crbyok.2026-12-15.log"), "old-1").unwrap();
+        std::fs::write(root.join("crbyok.2026-12-16.log"), "old-two").unwrap();
+        std::fs::write(root.join("crbyok.2026-12-17.log"), "today-active").unwrap();
+        std::fs::write(root.join("unrelated.txt"), "keep").unwrap();
+
+        let report = clear_old_logs_in(root, &["crbyok.2026-12-17.log"]);
+        assert_eq!(report.removed_files, 2);
+        assert_eq!(report.removed_bytes, 12);
+        assert!(!root.join("crbyok.2026-12-15.log").exists());
+        assert!(!root.join("crbyok.2026-12-16.log").exists());
+        assert!(root.join("crbyok.2026-12-17.log").exists());
+        assert!(root.join("unrelated.txt").exists());
+    }
+
+    #[test]
+    fn sweep_expired_logs_respects_retention_cutoff_and_keeps_recent_days() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::write(root.join("crbyok.2026-11-20.log"), "very-old").unwrap();
+        std::fs::write(root.join("crbyok.2026-12-10.log"), "recent").unwrap();
+        std::fs::write(root.join("crbyok.2026-12-17.log"), "today").unwrap();
+
+        let now_ms = chrono::NaiveDate::from_ymd_opt(2026, 12, 17)
+            .unwrap()
+            .and_hms_opt(12, 0, 0)
+            .unwrap()
+            .and_utc()
+            .timestamp_millis();
+        let cutoff_ms = now_ms - LOG_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+
+        let report = sweep_expired_logs_in(root, &["crbyok.2026-12-17.log"], cutoff_ms);
+        assert_eq!(report.removed_files, 1);
+        assert_eq!(report.removed_bytes, 8);
+        assert!(!root.join("crbyok.2026-11-20.log").exists());
+        assert!(root.join("crbyok.2026-12-10.log").exists());
+        assert!(root.join("crbyok.2026-12-17.log").exists());
+    }
+
+    #[tokio::test]
+    async fn prune_expired_records_drops_old_call_details_but_keeps_summaries() {
+        let store = Store::connect("sqlite::memory:").await.unwrap();
+        let now_ms = 100 * 24 * 60 * 60 * 1000_i64;
+        let old_ms = now_ms - CALL_DETAIL_RETENTION_MS - 1_000;
+        let recent_ms = now_ms - 60_000;
+
+        for (call_id, created_at_ms) in [("old-call", old_ms), ("new-call", recent_ms)] {
+            sqlx::query(
+                "INSERT INTO llm_calls (
+                    call_id, run_id, conversation_id, provider_call_index,
+                    provider_type, provider_url, request_type, request_url,
+                    model_id, display_name, status, created_at_ms,
+                    message_count, tool_count, detailed
+                 ) VALUES (?, 'r1', 'c1', 0, 'openai', 'https://api.example.com',
+                    'responses', 'https://api.example.com/v1/responses',
+                    'gpt-5', 'GPT-5', 'ok', ?, 1, 0, 1)",
+            )
+            .bind(call_id)
+            .bind(created_at_ms)
+            .execute(&store.pool)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO llm_call_requests(call_id, headers_json, body_json, byte_count)
+                 VALUES (?, '{}', '{\"big\":true}', 4096)",
+            )
+            .bind(call_id)
+            .execute(&store.pool)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO llm_call_response_chunks(call_id, seq, received_offset_ms, data, byte_count)
+                 VALUES (?, 1, 10, X'6162', 1024)",
+            )
+            .bind(call_id)
+            .execute(&store.pool)
+            .await
+            .unwrap();
+        }
+
+        let report = store.prune_expired_records(now_ms).await.unwrap();
+        assert_eq!(report.call_details, 1);
+        assert_eq!(report.call_detail_bytes, 5120);
+        assert_eq!(report.call_summaries, 0);
+
+        let stats = store.statistics_storage().await.unwrap();
+        assert_eq!(stats.call_count, 2);
+        assert_eq!(stats.detailed_call_count, 1);
+        assert_eq!(stats.detail_bytes, 5120);
     }
 }

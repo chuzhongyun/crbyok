@@ -7,11 +7,12 @@ use axum::{
     routing::{get, on},
     Router,
 };
+use prost::Message;
 use tower_http::decompression::RequestDecompressionLayer;
 
 use crate::{
     api::cursor::{
-        bidi, body,
+        agent_review, auto_review, bidi, body,
         proxy::{self, CursorProxy},
         run_sse,
     },
@@ -22,10 +23,10 @@ use crate::{
             routes,
         },
         services::{
-            account, analytics, commit_message, compatibility, entitlement::FreeEntitlementCache,
-            knowledge, model_catalog, server_config, tab,
+            account, analytics, auto_review::AutoReviewReplayCache, commit_message, compatibility,
+            entitlement::FreeEntitlementCache, knowledge, model_catalog, server_config, tab,
         },
-        transport::{TransportParent, TransportRegistry},
+        transport::{inference_event, TransportParent, TransportRegistry},
     },
     Result,
 };
@@ -33,22 +34,46 @@ use crate::{
 pub fn router(
     registry: TransportRegistry,
     clients: crate::network::NetworkClients,
+    remote_host_rpc: crate::cursor::remote_host::RemoteHostRpc,
 ) -> Result<Router> {
     let proxy = CursorProxy::cursor(clients);
     let knowledge = knowledge::KnowledgeService::managed()?;
-    Ok(router_with_proxy(registry, proxy, knowledge))
+    Ok(router_with_proxy(
+        registry,
+        proxy,
+        knowledge,
+        remote_host_rpc,
+    ))
 }
 
 fn router_with_proxy(
     registry: TransportRegistry,
     proxy: CursorProxy,
     knowledge_service: knowledge::KnowledgeService,
+    remote_host_rpc: crate::cursor::remote_host::RemoteHostRpc,
 ) -> Router {
     let web_cache = registry.web_cache().router();
     let free_entitlements = FreeEntitlementCache::default();
+    let review_registry = agent_review::AgentReviewRegistry::default();
+    let auto_review_cache = AutoReviewReplayCache::default();
     let router = Router::new().route("/__byok-api__/healthz", get(health));
     let router = register(router, routes::RUN_SSE, run_sse_handler);
     let router = register(router, routes::BIDI_APPEND, bidi_handler);
+    let router = register(
+        router,
+        routes::STREAM_BUGBOT_AGENTIC_SSE,
+        agent_review::sse_handler,
+    );
+    let router = register(
+        router,
+        routes::STREAM_BUGBOT_AGENTIC,
+        agent_review::bidi_stream_handler,
+    );
+    let router = register(
+        router,
+        routes::CLASSIFY_AGENT_AUTO_REVIEW,
+        auto_review::classify_agent_auto_review,
+    );
     let router = register(
         router,
         routes::AVAILABLE_DOCS,
@@ -158,7 +183,12 @@ fn router_with_proxy(
         .layer(Extension(proxy))
         .layer(Extension(knowledge_service))
         .layer(Extension(free_entitlements))
+        .layer(Extension(review_registry))
+        .layer(Extension(auto_review_cache))
         .with_state(registry)
+        .merge(crate::cursor::remote_host::presence::router(
+            remote_host_rpc,
+        ))
         .merge(web_cache)
 }
 
@@ -200,8 +230,12 @@ async fn run_sse_handler(
     Extension(proxy): Extension<CursorProxy>,
     request: Request<Body>,
 ) -> Result<Response<Body>> {
-    let (parts, body) = buffered(request, body::RUN_SSE_LIMIT).await?;
-    let request: agent::BidiRequestId = connect::decode_unary(&body)?;
+    let (parts, body) = buffered(request, body::RUN_SSE_LIMIT)
+        .await
+        .inspect_err(|_| tracing::warn!(stage = %"sse_body", "Cursor inference stage"))?;
+    let request: agent::BidiRequestId = connect::decode_unary(&body)
+        .inspect_err(|_| tracing::warn!(stage = %"sse_decode", "Cursor inference stage"))?;
+    inference_event("sse", &request.request_id);
     let route = registry.wait_route(&request.request_id).await;
     let trace = registry.trace(&request.request_id);
     trace.resume();
@@ -219,7 +253,11 @@ async fn run_sse_handler(
                 Extension(proxy),
                 Request::from_parts(parts, Body::from(body)),
             )
-            .await?;
+            .await
+            .inspect_err(|error| {
+                registry.finish_upstream(request.request_id.clone(), generation);
+                trace.finish(Some(&error.to_string()));
+            })?;
             Ok(run_sse::upstream(
                 registry,
                 request.request_id,
@@ -230,6 +268,7 @@ async fn run_sse_handler(
             .await)
         }
         crate::cursor::transport::TransportRoute::Failed(message) => {
+            inference_event("route_failed", &request.request_id);
             tracing::warn!(request_id = request.request_id, "RunSSE route wait failed");
             trace.finish(Some(&message));
             Err(crate::Error::Protocol(message))
@@ -240,30 +279,68 @@ async fn run_sse_handler(
 async fn bidi_handler(
     State(registry): State<TransportRegistry>,
     Extension(proxy): Extension<CursorProxy>,
+    Extension(review_registry): Extension<agent_review::AgentReviewRegistry>,
     request: Request<Body>,
 ) -> Result<Response<Body>> {
-    let (parts, body) = buffered(request, body::BIDI_APPEND_LIMIT).await?;
-    let request: ai::BidiAppendRequest = connect::decode_unary(&body)?;
-    let decoded = bidi::decode(&request)?;
+    let (mut parts, body) = buffered(request, body::BIDI_APPEND_LIMIT)
+        .await
+        .inspect_err(|_| tracing::warn!(stage = %"bidi_body", "Cursor inference stage"))?;
+    // Consume the proxy's ingress measurement before any upstream forwarding.
+    let observed = parts.headers.remove(proxy::CLIENT_HTTP_HEADER);
+    let http_version = if parts.headers.contains_key(proxy::UPSTREAM_URL_HEADER) {
+        match observed.as_ref().map(HeaderValue::as_bytes) {
+            Some(b"HTTP/1.1") => Some("HTTP/1.1"),
+            Some(b"HTTP/2") => Some("HTTP/2"),
+            _ => None,
+        }
+    } else {
+        proxy::client_http_version(parts.version)
+    };
+    let request: ai::BidiAppendRequest = connect::decode_unary(&body)
+        .inspect_err(|_| tracing::warn!(stage = %"bidi_decode", "Cursor inference stage"))?;
+    if request
+        .request_id
+        .as_ref()
+        .is_some_and(|id| review_registry.has_session(&id.request_id))
+    {
+        let (request_id, raw_payload) = bidi::raw_payload(&request)?;
+        let client_message = ai::StreamBugBotAgenticClientMessage::decode(raw_payload.as_slice())?;
+        review_registry.deliver(&request_id, client_message).await;
+        let mut response = Response::new(axum::body::Body::empty());
+        *response.status_mut() = StatusCode::OK;
+        response.headers_mut().insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/proto"),
+        );
+        return Ok(response);
+    }
+    let decoded = bidi::decode(&request)
+        .inspect_err(|_| tracing::warn!(stage = %"message_decode", "Cursor inference stage"))?;
+    let _admission = registry.admit_append(&decoded.request_id).await;
     let first_model = decoded.model_id().map(str::to_owned);
     let conversation_id = decoded.conversation_id().map(str::to_owned);
     let trace_metadata = decoded.trace_metadata();
     let trace = registry.trace(&decoded.request_id);
     let local = if let Some(model_id) = decoded.model_id() {
         // 插件模型 ID 只在本地有意义,永远不转发到 Cursor 官方上游。
-        let is_configured_model = if model_id.starts_with(crate::plugin::ADAPTER_ID_PREFIX) {
-            true
-        } else {
-            match registry.store().model(model_id).await {
-                Ok(model) => model.is_some(),
-                Err(error) => {
-                    registry
-                        .fail_route(&decoded.request_id, error.to_string())
-                        .await;
-                    return Err(error);
-                }
+        let is_configured_model = match bidi::local_model(&registry, model_id).await {
+            Ok(local) => local,
+            Err(error) => {
+                inference_event("lookup_failed", &decoded.request_id);
+                registry
+                    .fail_route(&decoded.request_id, error.to_string())
+                    .await;
+                return Err(error);
             }
         };
+        inference_event(
+            if is_configured_model {
+                "byok"
+            } else {
+                "official"
+            },
+            &decoded.request_id,
+        );
         if is_configured_model {
             tracing::info!(
                 request_id = decoded.request_id,
@@ -283,6 +360,14 @@ async fn bidi_handler(
         true
     } else if registry.upstream(&decoded.request_id).await {
         false
+    } else if registry.recently_finished(&decoded.request_id)
+        && matches!(
+            &decoded.message.message,
+            Some(agent::agent_client_message::Message::ClientHeartbeat(_))
+        )
+    {
+        inference_event("late_heartbeat", &decoded.request_id);
+        return Ok(append_ack());
     } else {
         trace.resume();
         trace.request(
@@ -290,12 +375,24 @@ async fn bidi_handler(
             body.clone(),
             trace_outcome(trace_metadata, false, "missing_transport", None),
         );
+        inference_event("missing_model", &decoded.request_id);
         let error = crate::Error::Protocol("first BidiAppend message must select a model".into());
         registry
             .fail_route(&decoded.request_id, error.to_string())
             .await;
         return Err(error);
     };
+    if first_model.is_some()
+        && (if local {
+            registry.upstream(&decoded.request_id).await
+        } else {
+            registry.local(&decoded.request_id).await.is_some()
+        })
+    {
+        return Err(crate::Error::Protocol(
+            "cannot change active Bidi destination".into(),
+        ));
+    }
     if first_model.is_some() {
         trace.begin(
             conversation_id.as_deref(),
@@ -305,12 +402,13 @@ async fn bidi_handler(
                 "cursor_official"
             },
             first_model.as_deref(),
+            http_version,
         );
     } else {
         trace.resume();
     }
     if !local {
-        if first_model.is_some() {
+        if first_model.is_some() && !registry.upstream(&decoded.request_id).await {
             registry.mark_upstream(&decoded.request_id).await;
         }
         trace.request(
@@ -338,11 +436,12 @@ async fn bidi_handler(
                     Some(error.to_string()),
                 ),
             );
+            inference_event("invalid_parent", &request_id);
             registry.fail_route(&request_id, error.to_string()).await;
             return Err(error);
         }
     };
-    match bidi::append(&registry, decoded, parent).await {
+    match bidi::append(&registry, decoded, parent, http_version).await {
         Ok(_) => trace.request(
             "bidi_request",
             body,
@@ -359,17 +458,22 @@ async fn bidi_handler(
                     Some(error.to_string()),
                 ),
             );
+            inference_event("append_failed", &request_id);
             registry.fail_route(&request_id, error.to_string()).await;
             return Err(error);
         }
     }
+    Ok(append_ack())
+}
+
+fn append_ack() -> Response<Body> {
     let mut response = Response::new(axum::body::Body::empty());
     *response.status_mut() = StatusCode::OK;
     response.headers_mut().insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/proto"),
     );
-    Ok(response)
+    response
 }
 
 fn trace_outcome(
@@ -397,7 +501,7 @@ async fn buffered(
     Ok((parts, body))
 }
 
-fn parent_headers(headers: &HeaderMap) -> Result<Option<TransportParent>> {
+pub(super) fn parent_headers(headers: &HeaderMap) -> Result<Option<TransportParent>> {
     let request_id = header_text(headers, "x-parent-request-id")?;
     let tool_call_id = header_text(headers, "x-parent-agent-tool-call-id")?;
     match (request_id, tool_call_id) {

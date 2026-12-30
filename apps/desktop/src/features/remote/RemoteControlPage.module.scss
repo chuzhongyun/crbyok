@@ -1,0 +1,77 @@
+@use "../../styles/typography" as type;
+
+.qr {
+  width: 240px;
+  height: 240px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid var(--oa-border-subtle);
+}
+
+.qr svg {
+  width: 100%;
+  height: 100%;
+}
+
+.stack,
+.safety {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.safety {
+  padding: 12px;
+  margin: 10px 0;
+  border-radius: 8px;
+  border: 1px solid var(--oa-status-warning);
+}
+
+.mono {
+  font-family: monospace;
+  font-size: type.$font-size-xs;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.code {
+  font: 700 type.$font-size-xl monospace;
+  letter-spacing: 0.1em;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  padding: 12px 0;
+}
+
+.hint {
+  font-size: type.$font-size-xs;
+  color: var(--oa-text-secondary);
+}
+
+.clientControl {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.panels {
+  display: grid;
+  gap: var(--oa-space-card);
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.panels > button {
+  justify-self: start;
+}
+.webLock {
+  flex-wrap: wrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+}

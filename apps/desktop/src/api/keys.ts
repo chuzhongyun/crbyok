@@ -3,12 +3,12 @@ import type { ChangeTopic } from "./generated";
 /**
  * Query key layout.
  *
- * Every key starts with `byok/<backend instance>/<topic>`, which makes
+ * Every business key starts with `byok/<backend instance>/<topic>`, which makes
  * invalidation exact: a model mutation clears the models topic of the current
  * backend and nothing else. Legacy v1 endpoints use the same layout so the
  * migration in Stage 6 only swaps the fetcher, not the cache topology.
  */
-export const metaKey = ["byok", "meta"] as const;
+export const metaKey = ["byok-meta"] as const;
 
 export function sessionMetaKey(epoch: number) {
   return [...metaKey, epoch] as const;
@@ -23,6 +23,8 @@ export function topicKey(instanceId: string, topic: ChangeTopic) {
 }
 
 export type CallListFilters = {
+  group_by?: string;
+  client?: string;
   model_hash?: string | null;
   status?: string | null;
   from_ms?: number | null;
@@ -60,4 +62,11 @@ export const apiKeys = {
     [...topicKey(instanceId, "storage"), key] as const,
   about: (instanceId: string, locale: string) =>
     [...topicKey(instanceId, "meta"), "about", locale] as const,
+  remoteWeb: (instanceId: string) => [...topicKey(instanceId, "remote"), "web"] as const,
+  remoteStatus: (instanceId: string) =>
+    [...topicKey(instanceId, "remote"), "status"] as const,
+  remoteSettings: (instanceId: string) =>
+    [...topicKey(instanceId, "remote"), "settings"] as const,
+  remoteNotify: (instanceId: string) =>
+    [...topicKey(instanceId, "remote"), "notify"] as const,
 };

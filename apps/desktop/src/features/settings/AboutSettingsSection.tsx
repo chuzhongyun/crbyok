@@ -23,6 +23,7 @@ import { SettingRow } from "../../ui/SettingRow";
 import { TitledCard } from "../../ui/TitledCard";
 import { useMessage } from "../../ui/message";
 import styles from "./AppLifecycleSettingsCard.module.scss";
+import { LegalNoticesCard } from "./LegalNoticesCard";
 
 function formatLastChecked(timestamp: number, locale: string): string {
   return new Intl.DateTimeFormat(locale, {
@@ -197,6 +198,8 @@ export function AboutSettingsSection() {
           </div>
         </div>
       </TitledCard>
+
+      <LegalNoticesCard />
 
       <TitledCard title={t("相关链接")}>
         {links.map((item) => (

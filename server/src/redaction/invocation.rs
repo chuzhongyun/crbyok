@@ -25,12 +25,10 @@ use super::{
 
 #[derive(Debug)]
 pub(crate) enum RedactionDecision {
-    /// Proceed with `invocation` (either unchanged or masked), `audit` (if any hits or degradation),
-    /// and `active_shaped_tokens` that `RestoreStream` must watch for in addition to `{{...}}`.
+    /// Proceed with `invocation` (either unchanged or masked) and optional `audit` (if any hits or degradation).
     Proceed {
         invocation: ModelInvocation,
         audit: Option<RedactionAudit>,
-        active_shaped_tokens: Vec<String>,
     },
     /// Sensitive content matched and the user configured a trusted unmasked reroute model.
     Reroute {
@@ -48,7 +46,6 @@ pub(crate) enum RedactionDecision {
 
 struct AuditAccumulator {
     items: BTreeMap<(String, String, String), RedactionAuditItem>,
-    shaped_tokens: BTreeSet<String>,
     total_masked: usize,
     total_warned: usize,
     blocked: bool,
@@ -60,7 +57,6 @@ impl AuditAccumulator {
     fn new() -> Self {
         Self {
             items: BTreeMap::new(),
-            shaped_tokens: BTreeSet::new(),
             total_masked: 0,
             total_warned: 0,
             blocked: false,
@@ -78,15 +74,11 @@ impl AuditAccumulator {
         value: &str,
         is_secret: bool,
         action: RedactionAction,
-        is_shaped: bool,
     ) {
         match action {
             RedactionAction::Mask => {
                 self.total_masked += 1;
                 self.any_change = true;
-                if is_shaped {
-                    self.shaped_tokens.insert(placeholder.clone());
-                }
             }
             RedactionAction::Warn => {
                 self.total_warned += 1;
@@ -113,6 +105,7 @@ impl AuditAccumulator {
                 head: audit_head(value, is_secret),
                 len: value.chars().count(),
                 count: 1,
+                restored: 0,
                 action,
             });
     }
@@ -144,7 +137,6 @@ pub(crate) async fn evaluate_invocation(
         return RedactionDecision::Proceed {
             invocation,
             audit: None,
-            active_shaped_tokens: Vec::new(),
         };
     }
 
@@ -225,16 +217,11 @@ pub(crate) async fn evaluate_invocation(
         }
     }
 
-    let shaped_tokens: Vec<String> = acc.shaped_tokens.iter().cloned().collect();
     let has_audit = !acc.items.is_empty() || model_degraded;
     let audit = has_audit.then(|| acc.into_audit(None, model_degraded));
 
     if instructions_changed.is_none() && history_changed.is_none() {
-        return RedactionDecision::Proceed {
-            invocation,
-            audit,
-            active_shaped_tokens: shaped_tokens,
-        };
+        return RedactionDecision::Proceed { invocation, audit };
     }
 
     let mut next_prompt = invocation.request.prompt.clone();
@@ -260,7 +247,6 @@ pub(crate) async fn evaluate_invocation(
     RedactionDecision::Proceed {
         invocation: next_invocation,
         audit,
-        active_shaped_tokens: shaped_tokens,
     }
 }
 
@@ -292,8 +278,8 @@ fn mask_single_text(
     for span in resolved {
         let value = &text[span.start..span.end];
         let action = settings.action_for(&span.kind);
-        let (token, is_shaped) = if action == RedactionAction::Warn {
-            (String::new(), false)
+        let token = if action == RedactionAction::Warn {
+            String::new()
         } else {
             vault.issue_token(
                 &span.kind,
@@ -310,7 +296,6 @@ fn mask_single_text(
             value,
             span.is_secret,
             action,
-            is_shaped,
         );
         if action == RedactionAction::Warn {
             continue;

@@ -75,7 +75,7 @@ impl Store {
             &mut tx,
             &prepared.conversation_id,
             &prepared.run_id,
-            &self.instance_id,
+            self.instance_id(),
             now,
         )
         .await?;
@@ -86,8 +86,8 @@ impl Store {
             "INSERT INTO runs
              (run_id, cursor_request_id, conversation_id, base_checkpoint_id, head_checkpoint_id,
               parent_run_id, parent_tool_call_id, run_kind, subagent_kind,
-              status, created_at_ms, updated_at_ms)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?)",
+              status, created_at_ms, updated_at_ms,cursor_http_version)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?)",
         )
         .bind(prepared.run_id.as_str())
         .bind(prepared.cursor_request_id.as_deref())
@@ -100,6 +100,7 @@ impl Store {
         .bind(subagent_kind)
         .bind(now)
         .bind(now)
+        .bind(prepared.cursor_http_version.as_deref())
         .execute(&mut *tx)
         .await?;
 
@@ -220,6 +221,12 @@ impl Store {
                 )))
             }
         };
+        super::overview::aggregate::finish(
+            &mut tx,
+            super::overview::aggregate::Running::Run(run_id.as_str()),
+            call_status,
+        )
+        .await?;
         sqlx::query(
             "UPDATE llm_calls SET status = ?, finished_at_ms = ?,
              duration_ms = MAX(0, ? - created_at_ms), error_kind = ?, error_message = ?

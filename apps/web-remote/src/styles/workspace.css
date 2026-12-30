@@ -1,0 +1,171 @@
+main:has(.workbench) {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.workbench {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--rail-width, 260px) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  flex: 1;
+  background: var(--surface);
+}
+.workbench aside,
+.rail-toggle {
+  background: var(--canvas);
+  border: 0;
+  border-right: 1px solid var(--rule);
+  border-radius: 0;
+}
+.rail-toggle {
+  grid-area: 1/1;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: left;
+  padding: 12px 18px;
+}
+.rail-toggle:before {
+  content: "◧";
+  margin-right: 8px;
+  color: var(--link);
+}
+.workbench aside {
+  grid-area: 2/1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 14px 32px;
+  font-size: 14px;
+}
+.workbench aside h2 {
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  margin: 18px 0 10px;
+}
+.workbench aside > button {
+  width: 100%;
+  margin-top: 12px;
+  color: var(--link);
+}
+.workbench aside nav button,
+.inbox button {
+  display: block;
+  width: 100%;
+  border-color: transparent;
+  background: none;
+  text-align: left;
+  margin-bottom: 4px;
+  padding: 8px;
+}
+.workbench aside nav button[aria-current="true"] {
+  background: var(--selected);
+  color: var(--link);
+}
+.workbench aside nav button:enabled:hover {
+  background: var(--surface);
+}
+aside nav strong,
+aside nav button > small,
+.computer strong {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+aside nav button > small {
+  margin: 4px 0;
+}
+aside nav button div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+aside nav button div small {
+  font-size: 11px;
+  font-weight: 400;
+}
+.section-title,
+.computer,
+.inspector-tools,
+.drawer-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.computer {
+  padding: 10px 0;
+  border-block: 1px solid var(--rule);
+}
+.computer select {
+  max-width: 52%;
+}
+.filters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 8px 0;
+}
+.filters select,
+.computer select {
+  padding-inline: 4px;
+  font-size: 13px;
+}
+.permissions,
+.inbox {
+  padding-block: 4px;
+  border-bottom: 1px solid var(--rule);
+}
+.filters + nav {
+  margin-top: 16px;
+}
+.workbench.collapsed:not(.phone) {
+  grid-template-columns: 52px minmax(0, 1fr);
+}
+.collapsed:not(.phone) aside,
+.phone.in-chat aside {
+  display: none;
+}
+.collapsed .rail-toggle {
+  grid-row: 1/-1;
+  writing-mode: vertical-rl;
+  align-self: stretch;
+  justify-self: stretch;
+  padding: 16px;
+}
+.collapsed .rail-toggle:before {
+  margin: 0 0 10px;
+}
+
+.rail-resize {
+  grid-area: 1/1/-1/2;
+  justify-self: end;
+  margin-right: -4px;
+  z-index: 2;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.rail-resize:is(:focus-visible, :hover, :active) {
+  background: linear-gradient(
+    90deg,
+    transparent 3px,
+    var(--link) 3px 5px,
+    transparent 5px
+  );
+}
+.workbench aside nav button {
+  min-height: 32px;
+  border-radius: 8px;
+}
+.workbench aside nav button[aria-current] {
+  background: var(--selected);
+  color: var(--link);
+}
+@media (max-width: 759px) {
+  .workbench aside nav button {
+    min-height: 44px;
+  }
+}

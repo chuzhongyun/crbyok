@@ -46,6 +46,8 @@ pub(crate) struct DesktopRuntime {
     #[cfg(target_os = "macos")]
     dock_icon_mode: Mutex<DockIconMode>,
     #[cfg(target_os = "macos")]
+    applied_dock_policy: Mutex<DockActivationPolicy>,
+    #[cfg(target_os = "macos")]
     dock_policy_updates: tokio::sync::Mutex<()>,
 }
 
@@ -129,30 +131,107 @@ async fn open_external_url_handler(
         .map_err(|error| (StatusCode::BAD_REQUEST, error))
 }
 
+async fn open_data_dir_handler(
+    Extension(app): Extension<AppHandle>,
+) -> std::result::Result<StatusCode, (StatusCode, String)> {
+    let dir = crbyok_server::config::managed_data_dir()
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+    app.opener()
+        .open_path(dir.to_string_lossy().as_ref(), None::<&str>)
+        .map(|_| StatusCode::NO_CONTENT)
+        .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
+}
+
+async fn open_logs_dir(
+    Extension(app): Extension<AppHandle>,
+) -> std::result::Result<StatusCode, StatusCode> {
+    let error = StatusCode::INTERNAL_SERVER_ERROR;
+    let path = crbyok_server::config::managed_data_dir()
+        .map_err(|_| error)?
+        .join("logs");
+    std::fs::create_dir_all(&path).map_err(|_| error)?;
+    let meta = std::fs::symlink_metadata(&path).map_err(|_| error)?;
+    if !meta.is_dir() {
+        return Err(error);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if meta.file_attributes() & 0x400 != 0 {
+            return Err(error);
+        }
+    }
+    app.opener()
+        .open_path(path.to_str().ok_or(error)?, None::<&str>)
+        .map_err(|_| error)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 fn desktop_api_router(app: AppHandle) -> Router {
     Router::new()
+        .route(
+            "/__byok-api__/api/v2/desktop/open-logs-dir",
+            post(open_logs_dir),
+        )
         .route(
             "/__byok-api__/api/v2/desktop/open-external-url",
             post(open_external_url_handler),
         )
+        .route(
+            "/__byok-api__/api/v2/desktop/open-data-dir",
+            post(open_data_dir_handler),
+        )
         .layer(Extension(app))
 }
 
-fn create_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+fn preview_scope() -> Option<u64> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    if [
+        "CRBYOK_DATABASE_URL",
+        "CRBYOK_CONFIG_DATABASE_URL",
+        "CRBYOK_RUNTIME_DATABASE_URL",
+        "CRBYOK_RUN_MODE",
+    ]
+    .iter()
+    .any(|key| std::env::var_os(key).is_some())
+    {
+        return None;
+    }
+    let path = crbyok_server::config::config_db_path().ok()?;
+    let created = path.parent()?.metadata().ok()?.created().ok()?;
+    let mut hash = DefaultHasher::new();
+    path.hash(&mut hash);
+    created.hash(&mut hash);
+    Some(hash.finish())
+}
+
+fn create_main_window(app: &AppHandle, hash_route: Option<&str>) -> tauri::Result<WebviewWindow> {
     // The window paints the packaged assets right away. The backend binds its
     // listener in a background task and is reached over
     // `http://127.0.0.1:<port>` once ready.
-    let builder =
-        WebviewWindowBuilder::new(app, MAIN_WINDOW_LABEL, WebviewUrl::App("index.html".into()))
-            .title("CR BYOK")
-            .inner_size(820.0, 558.0)
-            .min_inner_size(820.0, 558.0)
-            .center()
-            .background_color(Color(20, 20, 20, 255))
-            .decorations(cfg!(target_os = "macos"))
-            .shadow(true)
-            .resizable(true)
-            .visible(false);
+    let entry = match hash_route {
+        Some(route) if !route.is_empty() => format!("index.html{route}"),
+        _ => "index.html".to_owned(),
+    };
+    let builder = WebviewWindowBuilder::new(app, MAIN_WINDOW_LABEL, WebviewUrl::App(entry.into()))
+        .title("CR BYOK")
+        .inner_size(1024.0, 820.0)
+        .prevent_overflow_with_margin(tauri::LogicalSize::new(32.0, 32.0))
+        .min_inner_size(820.0, 558.0)
+        .center()
+        .background_color(Color(20, 20, 20, 255))
+        .decorations(cfg!(target_os = "macos"))
+        .shadow(true)
+        .resizable(true)
+        .visible(false);
+
+    // Keep the preview scoped to this installation, including custom data roots.
+    // Never expose a filesystem path, credentials or a control session to the page.
+    let builder = if let Some(scope) = preview_scope() {
+        builder.initialization_script(format!("window.__previewScope='{scope:x}'"))
+    } else {
+        builder
+    };
 
     #[cfg(target_os = "macos")]
     let builder = builder
@@ -188,27 +267,44 @@ fn apply_dock_activation_policy(
     mode: DockIconMode,
     has_open_window: bool,
 ) -> tauri::Result<()> {
-    let policy = match dock_activation_policy(mode, has_open_window) {
+    let policy = dock_activation_policy(mode, has_open_window);
+    let runtime = app.state::<DesktopRuntime>();
+    let mut applied = runtime
+        .applied_dock_policy
+        .lock()
+        .expect("applied_dock_policy lock poisoned");
+    if *applied == policy {
+        return Ok(());
+    }
+    let activation_policy = match policy {
         DockActivationPolicy::Regular => ActivationPolicy::Regular,
         DockActivationPolicy::Accessory => ActivationPolicy::Accessory,
     };
-    app.set_activation_policy(policy)
+    // macOS can report Regular while the Dock still has no tile after
+    // starting as an accessory. Update the Dock alongside the app policy.
+    app.set_dock_visibility(policy == DockActivationPolicy::Regular)?;
+    app.set_activation_policy(activation_policy)?;
+    *applied = policy;
+    Ok(())
 }
 
 #[cfg(target_os = "macos")]
-async fn apply_dock_activation_policy_confirmed(
+async fn apply_dock_icon_mode(
     app: &AppHandle,
     mode: DockIconMode,
-    has_open_window: bool,
 ) -> std::result::Result<(), String> {
     let (sender, receiver) = tokio::sync::oneshot::channel();
     let callback_app = app.clone();
     app.run_on_main_thread(move || {
-        let _ = sender.send(apply_dock_activation_policy(
-            &callback_app,
-            mode,
-            has_open_window,
-        ));
+        // A window may have closed or reopened while this callback was queued.
+        let has_open_window = callback_app.get_webview_window(MAIN_WINDOW_LABEL).is_some();
+        let result = apply_dock_activation_policy(&callback_app, mode, has_open_window);
+        if result.is_ok() {
+            callback_app
+                .state::<DesktopRuntime>()
+                .set_cached_dock_icon_mode(mode);
+        }
+        let _ = sender.send(result);
     })
     .map_err(|error| format!("failed to dispatch the Dock icon setting: {error}"))?;
     receiver
@@ -240,13 +336,7 @@ async fn set_dock_icon_mode(app: AppHandle, mode: DockIconMode) -> std::result::
             .set_dock_icon_mode(mode)
             .await
             .map_err(|error| format!("failed to save the Dock icon setting: {error}"))?;
-        runtime.set_cached_dock_icon_mode(mode);
-
-        let has_open_window = app.get_webview_window(MAIN_WINDOW_LABEL).is_some();
-        if let Err(policy_error) =
-            apply_dock_activation_policy_confirmed(&app, mode, has_open_window).await
-        {
-            runtime.set_cached_dock_icon_mode(previous);
+        if let Err(policy_error) = apply_dock_icon_mode(&app, mode).await {
             let rollback = store.set_dock_icon_mode(previous).await;
             return Err(match rollback {
                 Ok(_) => policy_error,
@@ -267,52 +357,66 @@ async fn set_dock_icon_mode(app: AppHandle, mode: DockIconMode) -> std::result::
 
 /// 按需打开主窗口:webview 仅在需要界面时创建,关闭窗口即销毁释放内存。
 pub(crate) fn open_main_window(app: &AppHandle) -> tauri::Result<()> {
+    open_main_window_at(app, None)
+}
+
+/// 打开主窗口并定位到指定前端 Hash 路由（例如 `#/remote`）。
+pub(crate) fn open_main_window_route(app: &AppHandle, hash_route: &str) -> tauri::Result<()> {
+    open_main_window_at(app, Some(hash_route))
+}
+
+fn open_main_window_at(app: &AppHandle, hash_route: Option<&str>) -> tauri::Result<()> {
     let runtime = app.state::<DesktopRuntime>();
+    let existing = app.get_webview_window(MAIN_WINDOW_LABEL);
+    let reopening = existing.is_some();
+    let window = match existing {
+        Some(window) => window,
+        None => create_main_window(app, hash_route)?,
+    };
     #[cfg(target_os = "macos")]
     {
         let mode = runtime.dock_icon_mode();
-        if dock_activation_policy(mode, true) == DockActivationPolicy::Regular {
-            if let Err(error) = apply_dock_activation_policy(app, mode, true) {
-                tracing::warn!(%error, "failed to show Dock icon when opening main window");
-            }
+        if let Err(error) = apply_dock_activation_policy(app, mode, true) {
+            tracing::warn!(%error, "failed to update Dock icon when opening main window");
         }
     }
-    if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+    if reopening {
         window.unminimize()?;
-        window.show()?;
-        window.set_focus()?;
-        runtime.window_opened.store(true, Ordering::Relaxed);
-        return Ok(());
     }
-    let window = create_main_window(app)?;
     window.show()?;
-    window.set_focus()?;
+    if let (true, Some(route)) = (reopening, hash_route) {
+        if let Ok(encoded) = serde_json::to_string(route) {
+            let _ = window.eval(format!("window.location.hash = {encoded};"));
+        }
+    }
     runtime.window_opened.store(true, Ordering::Relaxed);
-    Ok(())
+    window.set_focus()
 }
 
 /// Starts the embedded backend in the background and supervises it.
 ///
-/// The window is already on screen when this runs, so failures are reported
-/// through [`BackendTracker`] instead of aborting the first paint.
+/// Start in parallel with WebView construction. BackendTracker retains the
+/// outcome even when the window has not yet subscribed to events.
 fn spawn_backend(app: &AppHandle) {
     let runtime = app.state::<DesktopRuntime>();
     if !runtime.backend.begin_start() {
         return;
     }
+    let mut lifecycle = runtime.lifecycle.lock().expect("lifecycle lock poisoned");
+    let Some(supervisor) = lifecycle.supervisor.as_mut() else {
+        return;
+    };
     let handle = app.clone();
     // Spawn through the raw tokio handle: the supervisor joins these tasks
     // itself, so it needs the tokio handle rather than Tauri's wrapper.
     let task = tauri::async_runtime::handle()
         .inner()
         .spawn(async move { run_backend(handle).await });
-    let mut lifecycle = runtime.lifecycle.lock().expect("lifecycle lock poisoned");
-    if let Some(supervisor) = lifecycle.supervisor.as_mut() {
-        supervisor.supervise("backend", task);
-    }
+    supervisor.supervise("backend", task);
 }
 
 async fn run_backend(app: AppHandle) {
+    let started = std::time::Instant::now();
     let server = match prepare_backend(&app).await {
         Ok(server) => server,
         Err(message) => {
@@ -323,6 +427,11 @@ async fn run_backend(app: AppHandle) {
             return;
         }
     };
+    tracing::debug!(
+        phase = "prepared",
+        elapsed_ms = started.elapsed().as_millis() as u64,
+        "desktop startup"
+    );
     let listener = match server.bind().await {
         Ok(listener) => listener,
         Err(error) => {
@@ -333,6 +442,11 @@ async fn run_backend(app: AppHandle) {
             return;
         }
     };
+    tracing::debug!(
+        phase = "bound",
+        elapsed_ms = started.elapsed().as_millis() as u64,
+        "desktop startup"
+    );
     let address = match listener.local_addr() {
         Ok(address) => address,
         Err(error) => {
@@ -347,79 +461,82 @@ async fn run_backend(app: AppHandle) {
     let control_token = server.mint_control_session();
     let store = server.store();
 
-    let desktop_settings = store.desktop_settings().await.unwrap_or_default();
-    let started_by_autostart = std::env::args_os().any(|arg| arg == AUTOSTART_ARG);
-    let already_opened = app
-        .state::<DesktopRuntime>()
-        .window_opened
-        .load(Ordering::Relaxed);
-    let should_open_window =
-        !already_opened && !(started_by_autostart && desktop_settings.silent_start);
-
-    #[cfg(target_os = "macos")]
     {
-        let dock_icon_mode = desktop_settings.dock_icon_mode;
-        app.state::<DesktopRuntime>()
-            .set_cached_dock_icon_mode(dock_icon_mode);
-        let has_open_window =
-            app.get_webview_window(MAIN_WINDOW_LABEL).is_some() || should_open_window;
-        if let Err(error) =
-            apply_dock_activation_policy_confirmed(&app, dock_icon_mode, has_open_window).await
-        {
-            tracing::warn!(%error, "failed to restore the Dock icon preference");
-        }
-    }
-
-    let shutdown = {
-        let lifecycle = app.state::<DesktopRuntime>();
-        let lifecycle = lifecycle.lifecycle.lock().expect("lifecycle lock poisoned");
-        lifecycle
-            .supervisor
-            .as_ref()
-            .map(Supervisor::shutdown_token)
-    };
-    let Some(shutdown) = shutdown else {
-        tracing::warn!("backend started while the application is shutting down");
-        return;
-    };
-
-    let serve_app = app.clone();
-    let serve = tokio::spawn(async move {
-        if let Err(error) = server.serve_on(listener, shutdown.clone()).await {
-            if !shutdown.is_cancelled() {
-                tracing::error!(%error, "desktop server stopped unexpectedly");
-                serve_app.exit(1);
-            }
-        }
-    });
-    {
+        // Keep claiming the shutdown token and registering its task atomic
+        // with respect to ExitRequested taking the supervisor.
         let runtime = app.state::<DesktopRuntime>();
         let mut lifecycle = runtime.lifecycle.lock().expect("lifecycle lock poisoned");
-        if let Some(supervisor) = lifecycle.supervisor.as_mut() {
-            supervisor.supervise("backend-serve", serve);
-        }
+        let Some(supervisor) = lifecycle.supervisor.as_mut() else {
+            return;
+        };
+        let shutdown = supervisor.shutdown_token();
+        let serve_app = app.clone();
+        let serve = tokio::spawn(async move {
+            if let Err(error) = server.serve_on(listener, shutdown.clone()).await {
+                if !shutdown.is_cancelled() {
+                    tracing::error!(%error, "desktop server stopped unexpectedly");
+                    serve_app.exit(1);
+                }
+            }
+        });
+        supervisor.supervise("backend-serve", serve);
     }
 
+    tracing::debug!(
+        phase = "publishing",
+        elapsed_ms = started.elapsed().as_millis() as u64,
+        "desktop startup"
+    );
     app.state::<DesktopRuntime>().backend.publish_ready(
         &app,
         format!("http://{address}"),
         control_token,
     );
 
-    // Honour silent autostart, which can only be read once the store exists.
+    // The service can answer while AppKit is still creating the window.
     if app
         .state::<DesktopRuntime>()
-        .window_opened
-        .load(Ordering::Relaxed)
+        .exiting
+        .load(Ordering::Acquire)
     {
         return;
     }
+    let desktop_settings = {
+        // Serialize startup's read and apply with changes made in Settings.
+        #[cfg(target_os = "macos")]
+        let runtime = app.state::<DesktopRuntime>();
+        #[cfg(target_os = "macos")]
+        let _update = runtime.dock_policy_updates.lock().await;
+        let settings = store.desktop_settings().await.unwrap_or_default();
+        #[cfg(target_os = "macos")]
+        if let Err(error) = apply_dock_icon_mode(&app, settings.dock_icon_mode).await {
+            tracing::warn!(%error, "failed to restore the Dock icon preference");
+        }
+        settings
+    };
+    let started_by_autostart = std::env::args_os().any(|arg| arg == AUTOSTART_ARG);
+
+    tracing::debug!(
+        phase = "preferences",
+        elapsed_ms = started.elapsed().as_millis() as u64,
+        "desktop startup"
+    );
+    // Honour silent autostart, which can only be read once the store exists.
     if started_by_autostart && desktop_settings.silent_start {
-        tracing::info!("silent autostart enabled; starting without the main window");
         return;
     }
-    if let Err(error) = open_main_window(&app) {
-        tracing::warn!(%error, "failed to open the main window after startup");
+    let callback_app = app.clone();
+    if let Err(error) = app.run_on_main_thread(move || {
+        let runtime = callback_app.state::<DesktopRuntime>();
+        if !runtime.window_opened.load(Ordering::Relaxed)
+            && !runtime.exiting.load(Ordering::Acquire)
+        {
+            if let Err(error) = open_main_window(&callback_app) {
+                tracing::warn!(%error, "failed to open the main window after startup");
+            }
+        }
+    }) {
+        tracing::warn!(%error, "failed to schedule opening the main window after startup");
     }
 }
 
@@ -437,7 +554,7 @@ async fn prepare_backend(app: &AppHandle) -> std::result::Result<App, String> {
                 .expect("Vite development URL"),
         ));
     }
-    let server = App::new(config)
+    let server = App::prepare_desktop(config)
         .await
         .map_err(|error| error.to_string())?
         .merge_router(desktop_api_router(app.clone()));
@@ -523,8 +640,13 @@ pub fn run() -> ExitCode {
         ])
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
             if !args.iter().any(|arg| arg == AUTOSTART_ARG) {
-                if let Err(error) = open_main_window(app) {
-                    tracing::warn!(%error, "failed to open the main window for a second instance");
+                let callback_app = app.clone();
+                if let Err(error) = app.run_on_main_thread(move || {
+                    if let Err(error) = open_main_window(&callback_app) {
+                        tracing::warn!(%error, "failed to open the main window for a second instance");
+                    }
+                }) {
+                    tracing::warn!(%error, "failed to schedule opening the main window for a second instance");
                 }
             }
         }))
@@ -550,30 +672,47 @@ pub fn run() -> ExitCode {
                 #[cfg(target_os = "macos")]
                 dock_icon_mode: Mutex::new(DockIconMode::default()),
                 #[cfg(target_os = "macos")]
+                // Keep Tauri's normal foreground launch. A hide/show round trip
+                // during startup can leave a Regular app without a Dock tile.
+                applied_dock_policy: Mutex::new(DockActivationPolicy::Regular),
+                #[cfg(target_os = "macos")]
                 dock_policy_updates: tokio::sync::Mutex::new(()),
             });
-            if !started_by_autostart {
-                open_main_window(app.handle())?;
+            // Only the isolated benchmark bundle accepts a graceful quit on stdin.
+            if app.config().identifier == "dev.crbyok.startupbench" {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    let mut command = String::new();
+                    if std::io::stdin().read_line(&mut command).is_ok() && command.trim() == "quit" {
+                        handle.exit(0);
+                    }
+                });
             }
             spawn_backend(app.handle());
+            if !started_by_autostart {
+                let started = std::time::Instant::now();
+                if let Err(error) = open_main_window(app.handle()) {
+                    let runtime = app.state::<DesktopRuntime>();
+                    let mut lifecycle = runtime.lifecycle.lock().expect("lifecycle lock poisoned");
+                    if let Some(supervisor) = lifecycle.supervisor.take() {
+                        supervisor.shutdown_token().cancel();
+                    }
+                    return Err(error.into());
+                }
+                tracing::debug!(elapsed_ms = started.elapsed().as_millis() as u64, "main window created");
+            }
             tray::create(app)?;
             crate::update::signal_ready_if_requested()?;
             Ok(())
         })
         .build(tauri::generate_context!());
-    let mut app = match app {
+    let app = match app {
         Ok(app) => app,
         Err(error) => {
             diagnostics.report_fatal(&error);
             return ExitCode::FAILURE;
         }
     };
-
-    // Start as an accessory before the event loop becomes ready. The backend
-    // restores the persisted policy once the store is open, avoiding a
-    // transient Dock icon while the window paints.
-    #[cfg(target_os = "macos")]
-    app.set_activation_policy(ActivationPolicy::Accessory);
 
     app.run(|app, event| match event {
         // code 为 None 表示所有窗口已被关闭(轻量模式),阻止退出,

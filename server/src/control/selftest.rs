@@ -32,7 +32,7 @@ use super::ControlService;
 
 const TCP_TIMEOUT: Duration = Duration::from_secs(3);
 const HTTPS_TIMEOUT: Duration = Duration::from_secs(8);
-const UPSTREAM_TIMEOUT: Duration = Duration::from_secs(5);
+
 const MODEL_TIMEOUT: Duration = Duration::from_secs(45);
 const MODEL_OUTPUT_TOKENS: u64 = 256;
 const CONNECTED_URL: &str = "https://api2.cursor.sh/aiserver.v1.NetworkService/IsConnected";
@@ -253,6 +253,7 @@ pub async fn run(
         }
     }
 
+    tracing::info!("Cursor self-test finished");
     Ok(Json(SelfTestReport {
         passed: !checks
             .iter()
@@ -564,31 +565,21 @@ async fn model_checks(
 }
 
 async fn upstream_check(client: &Client, url: Url) -> SelfTestCheck {
-    let started = Instant::now();
-    match tokio::time::timeout(
-        UPSTREAM_TIMEOUT,
-        client.head(url).timeout(UPSTREAM_TIMEOUT).send(),
-    )
-    .await
-    {
-        Ok(Ok(response)) => {
-            let mut check =
-                SelfTestCheck::new("upstream", CheckStatus::Passed, "upstream_reachable");
-            check.http_status = Some(response.status().as_u16());
-            check
-        }
-        Ok(Err(error)) => SelfTestCheck::new(
-            "upstream",
-            CheckStatus::Failed,
-            if error.is_timeout() {
-                "upstream_timeout"
-            } else {
-                "upstream_failed"
-            },
-        ),
-        Err(_) => SelfTestCheck::new("upstream", CheckStatus::Failed, "upstream_timeout"),
+    let result = super::connectivity::probe(client, url).await;
+    let (state, code) = if result.http_status.is_some() {
+        (CheckStatus::Passed, "upstream_reachable")
+    } else if result.timed_out {
+        (CheckStatus::Failed, "upstream_timeout")
+    } else {
+        (CheckStatus::Failed, "upstream_failed")
+    };
+    SelfTestCheck {
+        layer: "upstream",
+        status: state,
+        code,
+        duration_ms: result.duration_ms,
+        http_status: result.http_status,
     }
-    .elapsed(started)
 }
 
 async fn minimal_model_check(
@@ -607,7 +598,7 @@ async fn minimal_model_check(
             ProviderType::OpenAiResponses => ProviderKind::OpenAiResponses,
             ProviderType::Anthropic => ProviderKind::Anthropic,
             ProviderType::Gemini => ProviderKind::Gemini,
-            ProviderType::Plugin => {
+            ProviderType::OpenAiImages | ProviderType::Plugin => {
                 return Err(Error::Config(
                     "select a saved HTTP model for self-test".into(),
                 ))
@@ -637,7 +628,9 @@ async fn minimal_model_check(
             }
             ProviderType::Anthropic => Arc::new(AnthropicProvider::new(client.clone(), config)),
             ProviderType::Gemini => Arc::new(GeminiProvider::new(client.clone(), config)),
-            ProviderType::Plugin => unreachable!("HTTP model selected"),
+            ProviderType::OpenAiImages | ProviderType::Plugin => {
+                unreachable!("HTTP model selected")
+            }
         };
         let mut spec = ModelSpec::new(&model.model_id);
         spec.max_output_tokens = Some(MODEL_OUTPUT_TOKENS);
@@ -739,6 +732,9 @@ mod tests {
             anthropic_max_tokens: None,
             anthropic_thinking_effort: None,
             thinking_budget_tokens: None,
+            preset_context: None,
+            preset_effort: None,
+            preset_fast: None,
             created_at_ms: 0,
             updated_at_ms: 0,
         }

@@ -26,6 +26,8 @@ pub(crate) enum CheckpointKind {
         stable_checkpoint_id: CheckpointId,
     },
     ToolSettled(CheckpointId),
+    GoalStarted(pb::GoalState),
+    GoalControl(Box<pb::UserMessage>),
     BackgroundSubagent(Box<pb::ToolCall>),
     BackgroundCompletion(pb::BackgroundTaskCompletionAction),
     Final {
@@ -60,7 +62,26 @@ impl CheckpointWorker {
         let (jobs, mut receiver) = mpsc::channel::<CheckpointJob>(32);
         let (failures, failure_receiver) = mpsc::channel(1);
         let task = tokio::spawn(async move {
+            let mut used_tools = false;
             while let Some(job) = receiver.recv().await {
+                if matches!(job.kind, CheckpointKind::ToolStarted { .. }) {
+                    used_tools = true;
+                }
+                if let Some(goal) = builder.base.goal_state.as_mut() {
+                    for step in &job.presentation.steps {
+                        if let Some(pb::conversation_step::Message::ToolCall(call)) = &step.message
+                        {
+                            crate::cursor::goal::apply_update(goal, call);
+                        }
+                    }
+                    if matches!(job.kind, CheckpointKind::Final { .. }) {
+                        crate::cursor::goal::finish(
+                            goal,
+                            used_tools,
+                            crate::cursor::tools::runtime::now_ms(),
+                        );
+                    }
+                }
                 builder.record_context_tokens(job.context_tokens);
                 let presentation = job.presentation;
                 let ready = job.ready;
@@ -91,6 +112,21 @@ impl CheckpointWorker {
                             &presentation,
                         )
                         .await
+                    }
+                    CheckpointKind::GoalControl(user) => {
+                        if let Some(command) = crate::cursor::goal::command(&user) {
+                            crate::cursor::goal::control(
+                                command,
+                                &mut builder.base.goal_state,
+                                crate::cursor::tools::runtime::now_ms(),
+                            );
+                        }
+                        Ok(())
+                    }
+                    CheckpointKind::GoalStarted(goal) => {
+                        builder.base.goal_state = Some(goal);
+                        used_tools = false;
+                        Ok(())
                     }
                     CheckpointKind::BackgroundSubagent(call) => {
                         builder.record_background_subagent(&call);

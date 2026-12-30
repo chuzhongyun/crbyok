@@ -103,6 +103,7 @@ struct AttemptState {
     dropped_bytes: i64,
     dropped_events: i64,
     redaction: Option<crate::redaction::RedactionAudit>,
+    redaction_restore: Option<crate::redaction::RestoreHandle>,
 }
 
 impl AttemptState {
@@ -118,6 +119,7 @@ impl AttemptState {
             dropped_bytes: 0,
             dropped_events: 0,
             redaction: None,
+            redaction_restore: None,
         }
     }
 }
@@ -168,9 +170,16 @@ struct FinishTelemetry {
 }
 
 impl CallRecorder {
-    pub async fn start(store: Store, mut call: NewLlmCall) -> Result<Self> {
-        call.detailed = store.detailed_logging().await?;
-        store.start_llm_call(&call).await?;
+    pub async fn start(store: Store, call: NewLlmCall) -> Result<Self> {
+        Self::start_routed(store, call, None).await
+    }
+    pub(crate) async fn start_routed(
+        store: Store,
+        mut call: NewLlmCall,
+        route: Option<&str>,
+    ) -> Result<Self> {
+        call.detailed = store.capture_details().await?;
+        store.start_routed_call(&call, route).await?;
         let (telemetry, receiver) = mpsc::channel(TELEMETRY_CAPACITY);
         tokio::spawn(run_writer(store.clone(), receiver));
         Ok(Self {
@@ -313,7 +322,19 @@ impl CallRecorder {
     }
 
     pub async fn set_redaction(&self, audit: crate::redaction::RedactionAudit) {
-        self.inner.attempt.lock().await.redaction = Some(audit);
+        let mut attempt = self.inner.attempt.lock().await;
+        attempt.redaction = Some(audit);
+        attempt.redaction_restore = None;
+    }
+
+    pub(crate) async fn set_redaction_tracking(
+        &self,
+        audit: Option<crate::redaction::RedactionAudit>,
+        restore: Option<crate::redaction::RestoreHandle>,
+    ) {
+        let mut attempt = self.inner.attempt.lock().await;
+        attempt.redaction = audit;
+        attempt.redaction_restore = restore;
     }
 
     pub async fn completed(&self, reason: FinishReason) -> Result<()> {
@@ -348,6 +369,10 @@ impl CallRecorder {
         }
         let mut attempt = self.inner.attempt.lock().await;
         self.flush_locked(&mut attempt);
+        let redaction = match attempt.redaction_restore.take() {
+            Some(handle) => handle.finalize_audit(attempt.redaction.take()),
+            None => attempt.redaction.take(),
+        };
         let (done, acked) = oneshot::channel();
         let message = Telemetry::Finish(Box::new(FinishTelemetry {
             call_id: attempt.call_id.clone(),
@@ -361,7 +386,7 @@ impl CallRecorder {
             usage: attempt.usage,
             dropped_bytes: attempt.dropped_bytes,
             dropped_events: attempt.dropped_events,
-            redaction: attempt.redaction.clone(),
+            redaction,
             done,
         }));
         drop(attempt);
@@ -574,6 +599,9 @@ mod tests {
                 anthropic_max_tokens: None,
                 anthropic_thinking_effort: None,
                 thinking_budget_tokens: None,
+                preset_context: None,
+                preset_effort: None,
+                preset_fast: None,
             })
             .await
             .unwrap();
@@ -688,5 +716,142 @@ mod tests {
         assert_eq!(call.http_status, Some(200));
         assert!(call.first_valid_response_at_ms.is_some());
         assert!(call.first_text_at_ms.is_some());
+    }
+
+    #[tokio::test]
+    async fn redaction_restore_counts_persist_on_error_and_cancel_on_drop() {
+        use futures_util::StreamExt;
+
+        use crate::{
+            model::{
+                ContentPart, ModelInvocation, ModelRequest, ModelSpec, ProjectedContent,
+                ProjectedMessage, PromptSpec, Role,
+            },
+            provider::ProviderStream,
+            redaction::{RedactionDecision, RedactionEngine, RedactionSettings},
+        };
+
+        let directory = tempfile::tempdir().unwrap();
+        let store = Store::connect(&format!(
+            "sqlite://{}",
+            directory.path().join("redaction-finish.db").display()
+        ))
+        .await
+        .unwrap();
+        let engine = RedactionEngine::new();
+        let settings = RedactionSettings {
+            enabled: true,
+            mask_secrets: true,
+            ..Default::default()
+        };
+        let secret = "sk-proj-AbCdEf1234567890GhIjKlMnOpQrStUv";
+        let inv = ModelInvocation {
+            call_id: "err-call".into(),
+            run_id: "run".into(),
+            conversation_id: "conv".into(),
+            provider_call_index: 0,
+            request: Arc::new(ModelRequest::new(
+                PromptSpec {
+                    instructions: String::new(),
+                    tools: Vec::new(),
+                },
+                ModelSpec::new("test-model"),
+                vec![ProjectedMessage {
+                    message_id: "m1".into(),
+                    role: Role::User,
+                    content: ProjectedContent::Parts(vec![ContentPart::Text {
+                        text: format!("Key is {secret}"),
+                    }]),
+                }],
+            )),
+        };
+        let RedactionDecision::Proceed {
+            invocation: masked,
+            audit,
+        } = engine.evaluate_invocation(&settings, inv).await
+        else {
+            panic!("expected proceed");
+        };
+        let ProjectedContent::Parts(parts) = &masked.request.history[0].content else {
+            panic!("expected parts");
+        };
+        let ContentPart::Text { text } = &parts[0] else {
+            panic!("expected text");
+        };
+        let placeholder = text.strip_prefix("Key is ").unwrap().to_owned();
+
+        let make_call = |call_id: &str| NewLlmCall {
+            call_id: call_id.into(),
+            run_id: "run".into(),
+            conversation_id: "conv".into(),
+            provider_call_index: 0,
+            model_hash: "model".into(),
+            provider_type: ProviderType::OpenAiChat,
+            provider_url: "https://example.com".into(),
+            request_type: ProviderType::OpenAiChat,
+            request_url: "https://example.com/v1/chat/completions".into(),
+            model_id: "test-model".into(),
+            display_name: "Test Model".into(),
+            reasoning_effort: None,
+            fast: false,
+            message_count: 1,
+            tool_count: 0,
+            detailed: false,
+        };
+
+        // 1) Error path: stream yields one restored delta then fails.
+        let err_recorder = CallRecorder::start(store.clone(), make_call("err-call"))
+            .await
+            .unwrap();
+        let source: ProviderStream = Box::pin(futures_util::stream::iter(vec![
+            Ok(ModelEvent::TextDelta(format!("Echo {placeholder}."))),
+            Err(Error::Provider("upstream reset".into())),
+        ]));
+        let (mut stream, handle) = engine.wrap_restore_stream(source);
+        err_recorder
+            .set_redaction_tracking(audit.clone(), Some(handle))
+            .await;
+        let first = stream.next().await.unwrap().unwrap();
+        assert!(matches!(first, ModelEvent::TextDelta(s) if s == format!("Echo {secret}.")));
+        let err = stream.next().await.unwrap().unwrap_err();
+        err_recorder.failed(&err).await.unwrap();
+
+        let err_saved = store.llm_call("err-call").await.unwrap().unwrap();
+        assert_eq!(err_saved.status, "error");
+        let err_audit = err_saved.redaction.expect("redaction audit saved on error");
+        assert_eq!(err_audit.restored, 1);
+        assert_eq!(err_audit.items[0].restored, 1);
+
+        // 2) CancelOnDrop path: stream yields one restored delta then guard is dropped.
+        let cancel_recorder = CallRecorder::start(store.clone(), make_call("cancel-call"))
+            .await
+            .unwrap();
+        let guard = cancel_recorder.cancel_on_drop();
+        let source: ProviderStream = Box::pin(futures_util::stream::iter(vec![Ok(
+            ModelEvent::TextDelta(format!("Again {placeholder}.")),
+        )]));
+        let (mut stream, handle) = engine.wrap_restore_stream(source);
+        cancel_recorder
+            .set_redaction_tracking(audit, Some(handle))
+            .await;
+        let first = stream.next().await.unwrap().unwrap();
+        assert!(matches!(first, ModelEvent::TextDelta(s) if s == format!("Again {secret}.")));
+        drop(guard);
+
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(1);
+        loop {
+            let saved = store.llm_call("cancel-call").await.unwrap().unwrap();
+            if saved.status == "cancelled" {
+                let cancel_audit = saved.redaction.expect("redaction audit saved on cancel");
+                assert_eq!(cancel_audit.restored, 1);
+                assert_eq!(cancel_audit.items[0].restored, 1);
+                break;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "cancelled recorder did not finish in time"
+            );
+            tokio::task::yield_now().await;
+        }
     }
 }

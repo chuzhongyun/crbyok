@@ -1,59 +1,11 @@
-import type { IconifyIcon } from "@iconify/react/offline";
-import cursorIconUrl from "../../design/assets/icons/cursor.svg";
+import {normalizeHarnessClients} from "../../shared/utils/modelClients";
 import type { HarnessClient } from "../../api/generated";
-import {
-  formatCursorDisplayName,
-  formatCursorShortDisplayName,
-  preferences,
-  useCursorDisplayNameMode,
-  type CursorDisplayNameMode,
-} from "../../app/preferences";
+import { preferences } from "../../app/preferences";
+import { type ClientMeta, getHarnessClientList, useHarnessClientList } from "../../shared/harnessClients";
 import { Icon } from "../../ui/Icon";
 import { TooltipTrigger } from "../../ui/TooltipTrigger";
-import { checkIcon, claudeIcon, openAiIcon } from "../../ui/icons";
+import { checkIcon } from "../../ui/icons";
 import styles from "./ClientTargetPicker.module.scss";
-
-export const ALL_HARNESS_CLIENTS: readonly HarnessClient[] = ["cursor", "codex", "claude_code"];
-
-export type ClientMeta = {
-  id: HarnessClient;
-  label: string;
-  shortLabel: string;
-  icon: IconifyIcon | string;
-};
-
-export function getHarnessClientList(mode: CursorDisplayNameMode): readonly ClientMeta[] {
-  return [
-    {
-      id: "cursor",
-      label: formatCursorDisplayName(mode),
-      shortLabel: formatCursorShortDisplayName(mode),
-      icon: cursorIconUrl,
-    },
-    { id: "codex", label: "Codex", shortLabel: "Codex", icon: openAiIcon },
-    { id: "claude_code", label: "Claude Code", shortLabel: "Claude", icon: claudeIcon },
-  ];
-}
-
-export function useHarnessClientList(): readonly ClientMeta[] {
-  return getHarnessClientList(useCursorDisplayNameMode());
-}
-
-export const HARNESS_CLIENT_LIST: readonly ClientMeta[] = getHarnessClientList("cursor");
-
-export function normalizeHarnessClients(clients: readonly HarnessClient[] | null | undefined): HarnessClient[] {
-  if (!clients) return [...ALL_HARNESS_CLIENTS];
-  return ALL_HARNESS_CLIENTS.filter((client) => clients.includes(client));
-}
-
-export function effectiveModelClients(
-  providerClients: readonly HarnessClient[] | null | undefined,
-  modelOverride: readonly HarnessClient[] | null | undefined,
-): HarnessClient[] {
-  const parent = normalizeHarnessClients(providerClients);
-  if (modelOverride == null) return parent;
-  return parent.filter((client) => modelOverride.includes(client));
-}
 
 export function formatClientBadgeSummary(
   effective: readonly HarnessClient[],
@@ -129,20 +81,52 @@ export function ClientBadges({ clients }: { clients?: readonly HarnessClient[] |
   if (normalized.length === 0) {
     return <span className={`${styles.badge} ${styles.badgeMuted}`}>{t("未分发")}</span>;
   }
-  const items = normalized
-    .map((id) => clientList.find((item) => item.id === id))
-    .filter((item): item is ClientMeta => Boolean(item));
-  const summary = t("已分发：{clients}", {
-    clients: items.map((item) => item.label).join(" · "),
-  });
+
+  const hasClaudeCode = normalized.includes("claude_code");
+  const hasClaudeDesktop = normalized.includes("claude_desktop");
+  const hasAnyClaude = hasClaudeCode || hasClaudeDesktop;
+  const claudePartial = hasClaudeCode !== hasClaudeDesktop;
+
+  const chips: Array<{ key: string; icon: ClientMeta["icon"]; partial?: boolean }> = [];
+  const summaryParts: string[] = [];
+
+  for (const id of ["cursor", "codex"] as const) {
+    if (!normalized.includes(id)) continue;
+    const meta = clientList.find((item) => item.id === id);
+    if (!meta) continue;
+    chips.push({ key: meta.id, icon: meta.icon });
+    summaryParts.push(meta.label);
+  }
+
+  if (hasAnyClaude) {
+    const claudeMeta = clientList.find((item) => item.id === "claude_code");
+    if (claudeMeta) {
+      chips.push({ key: "claude", icon: claudeMeta.icon, partial: claudePartial });
+    }
+    if (hasClaudeCode && hasClaudeDesktop) {
+      summaryParts.push("Claude Code / Claude Desktop");
+    } else if (hasClaudeCode) {
+      summaryParts.push("Claude Code");
+    } else {
+      summaryParts.push("Claude Desktop");
+    }
+  }
+
+  const summary = t("已分发：{clients}", { clients: summaryParts.join(" · ") });
   return (
     <TooltipTrigger label={summary}>
       <span className={styles.iconStrip} aria-label={summary}>
-        {items.map((meta) => (
-          <span key={meta.id} className={styles.iconChip}>
-            {typeof meta.icon === "string"
-              ? <Icon src={meta.icon} size="1em" />
-              : <Icon icon={meta.icon} size="1em" />}
+        {chips.map((chip) => (
+          <span
+            key={chip.key}
+            className={styles.iconChip}
+            data-client-chip={chip.key}
+            data-partial={chip.partial ? "true" : undefined}
+            style={chip.partial ? { opacity: 0.42 } : undefined}
+          >
+            {typeof chip.icon === "string"
+              ? <Icon src={chip.icon} size="1em" />
+              : <Icon icon={chip.icon} size="1em" />}
           </span>
         ))}
       </span>

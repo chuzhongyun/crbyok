@@ -341,7 +341,13 @@ async fn calls_merge_provider_and_official_sources_with_keyset_paging() {
     }
     store.set_detailed_logging(true).await.unwrap();
     store
-        .start_cursor_trace_if_detailed("trace-1", None, "cursor_official", Some("cursor-model"))
+        .start_cursor_trace_if_detailed(
+            "trace-1",
+            None,
+            "cursor_official",
+            Some("cursor-model"),
+            None,
+        )
         .await
         .unwrap();
     store.finish_cursor_trace("trace-1", None).await.unwrap();
@@ -790,4 +796,178 @@ async fn storage_v2_pinning_jobs_markdown_and_portable_archive_round_trip() {
     .await;
     assert_eq!(reset.status, StatusCode::OK);
     assert_eq!(reset.body["scheduled"], true);
+}
+
+#[tokio::test]
+async fn sidebar_clients_validates_complete_ordered_choices() {
+    let (router, _, _dir) = setup().await;
+    let url = "/__byok-api__/api/v2/settings/sidebar-clients";
+    let before = send(router.clone(), "GET", url, None, json!({})).await;
+    assert_eq!(before.body["pending"], true);
+    let items = json!([
+        {"client":"claude_code","visible":true},
+        {"client":"cursor","visible":false},
+        {"client":"codex","visible":false}
+    ]);
+    let saved = send(router.clone(), "PUT", url, None, json!({"items":items})).await;
+    assert_eq!(saved.status, StatusCode::OK);
+    assert_eq!(saved.body, json!({"pending":false,"items":items}));
+    for invalid in [
+        json!([]),
+        json!([items[0]]),
+        json!([items[0], items[1], items[1]]),
+        json!([items[0],items[1],{"client":"other","visible":true}]),
+        json!([items[0],items[1],{"client":"codex","visible":1}]),
+    ] {
+        let result = send(router.clone(), "PUT", url, None, json!({"items":invalid})).await;
+        assert!(result.status.is_client_error());
+    }
+    assert_eq!(
+        send(router, "GET", url, None, json!({})).await.body,
+        saved.body
+    );
+}
+
+#[tokio::test]
+async fn cursor_call_trace_and_http_version_follow_the_original_request() {
+    use crbyok_server::model::ConversationId;
+    let (router, store, _directory) = setup().await;
+    let checkpoint = store
+        .import_checkpoint(
+            &ConversationId::new("shared"),
+            &[fixtures::user("m", "hello")],
+        )
+        .await
+        .unwrap();
+    store.set_detailed_logging(true).await.unwrap();
+    for (id, route) in [
+        ("req:a", "local_byok"),
+        ("req:b", "local_byok"),
+        ("official", "cursor_official"),
+    ] {
+        store
+            .start_cursor_trace_if_detailed(id, Some("shared"), route, Some("model"), None)
+            .await
+            .unwrap();
+        store
+            .append_cursor_trace_artifact(
+                id,
+                "checkpoint",
+                "byok_server",
+                id.as_bytes(),
+                &json!({}),
+            )
+            .await
+            .unwrap();
+        store.finish_cursor_trace(id, None).await.unwrap();
+    }
+    for (run, request) in [
+        ("run-one", "req:a"),
+        ("run-two", "req:a"),
+        ("run-three", "req:b"),
+        ("run-four", "missing"),
+    ] {
+        sqlx::query("INSERT INTO runs(run_id,cursor_request_id,conversation_id,base_checkpoint_id,head_checkpoint_id,run_kind,status,created_at_ms,updated_at_ms) VALUES(?,?,'shared',?,?,'main','completed',1,2)")
+            .bind(run).bind(request).bind(checkpoint.0).bind(checkpoint.0).execute(store.pool()).await.unwrap();
+    }
+    for (i, (run, request)) in [
+        ("run-one", "req:a"),
+        ("run-one", "req:a"),
+        ("run-two", "req:a"),
+        ("run-three", "req:b"),
+        ("run-four", ""),
+        ("req:a", ""),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let id = format!("link-{i}");
+        store
+            .start_llm_call(&NewLlmCall {
+                call_id: id.clone(),
+                run_id: run.into(),
+                conversation_id: "shared".into(),
+                provider_call_index: i as _,
+                model_hash: "m".into(),
+                provider_type: if i == 2 {
+                    ProviderType::Plugin
+                } else {
+                    ProviderType::OpenAiResponses
+                },
+                provider_url: "https://example.com/v1".into(),
+                request_type: ProviderType::OpenAiResponses,
+                request_url: "https://example.com/v1/responses".into(),
+                model_id: "m".into(),
+                display_name: "m".into(),
+                reasoning_effort: None,
+                fast: false,
+                message_count: 1,
+                tool_count: 0,
+                detailed: false,
+            })
+            .await
+            .unwrap();
+        let result = send(
+            router.clone(),
+            "GET",
+            &format!("/__byok-api__/api/v2/calls/{id}/trace"),
+            None,
+            json!({}),
+        )
+        .await;
+        assert_eq!(result.status, StatusCode::OK);
+        if request.is_empty() {
+            assert!(result.body.is_null());
+        } else {
+            assert_eq!(result.body["trace"]["request_id"], request);
+            assert_eq!(result.body["artifacts"][0]["data"], request);
+        }
+    }
+    sqlx::query("UPDATE runs SET cursor_http_version=CASE WHEN run_id='run-three' THEN 'HTTP/2' ELSE 'HTTP/1.1' END").execute(store.pool()).await.unwrap();
+    sqlx::query(
+        "UPDATE cursor_run_traces SET cursor_http_version='HTTP/2' WHERE request_id='official'",
+    )
+    .execute(store.pool())
+    .await
+    .unwrap();
+    for (id, version) in [
+        ("link-0", "HTTP/1.1"),
+        ("link-2", "HTTP/1.1"),
+        ("link-3", "HTTP/2"),
+        ("link-4", "HTTP/1.1"),
+        ("cursor%3Aofficial", "HTTP/2"),
+    ] {
+        let result = send(
+            router.clone(),
+            "GET",
+            &format!("/__byok-api__/api/v2/calls/{id}"),
+            None,
+            json!({}),
+        )
+        .await;
+        assert_eq!(result.status, StatusCode::OK);
+        assert_eq!(result.body["cursor_http_version"], version);
+    }
+    drop(router);
+    let config = store.configuration_path().to_owned();
+    let runtime = store.database_path().to_owned();
+    store.pool().close().await;
+    store.configuration_pool().close().await;
+    drop(store);
+    let reopened = Store::connect_databases_with_vault(
+        &format!("sqlite://{}", config.display()),
+        &format!("sqlite://{}", runtime.display()),
+        Arc::new(crbyok_server::secrets::MemoryVault::default()),
+    )
+    .await
+    .unwrap();
+    for (id, version) in [
+        ("link-0", Some("HTTP/1.1")),
+        ("link-1", Some("HTTP/1.1")),
+        ("link-3", Some("HTTP/2")),
+        ("link-5", None),
+    ] {
+        let call = reopened.llm_call(id).await.unwrap().unwrap();
+        assert_eq!(call.cursor_http_version.as_deref(), version);
+    }
 }

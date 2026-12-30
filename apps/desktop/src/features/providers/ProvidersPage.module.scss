@@ -1,28 +1,59 @@
 @use "../../styles/typography" as type;
 
-.page {
-  display: grid;
-  gap: 16px;
+.detailContent {
+  padding-top: var(--window-safe-top);
 }
 
-.takeoverActions {
+.workspace {
   display: flex;
-  align-items: center;
-  gap: 7px;
+  gap: 20px;
+  height: 100%;
 }
 
-.takeoverStatus {
-  min-width: 39px;
-  color: var(--vscode-descriptionForeground);
-  font-size: type.$font-size-xs;
-  text-align: right;
-  white-space: nowrap;
+.picker {
+  display: none;
+  @media (min-width: 1200px) {
+    display: flex;
+  }
+  flex-direction: column;
+  gap: 12px;
+  width: 260px;
+  padding: 8px 16px 0 0;
+  border-right: 1px solid var(--vscode-sideBar-border);
+  button {
+    display: grid;
+    width: 100%;
+    gap: 4px;
+    padding: 9px 12px;
+    text-align: left;
+    overflow-wrap: anywhere;
+    border: 0;
+    border-radius: var(--oa-radius-control);
+    background: transparent;
+    span {
+      font-size: type.$font-size-2xs;
+      color: var(--vscode-descriptionForeground);
+    }
+    &:hover {
+      background: var(--vscode-list-hoverBackground);
+    }
+    &[aria-current="true"] {
+      color: var(--vscode-list-activeSelectionForeground);
+      background: var(--vscode-list-activeSelectionBackground);
+    }
+  }
 }
 
-.gateActions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.editor {
+  flex: 1;
+  min-width: 0;
+  padding-bottom: 16px;
+}
+
+.detailHeader {
+  flex: 1;
+  min-width: 0;
+  font-weight: 400;
 }
 
 .gate {
@@ -73,15 +104,12 @@
 }
 
 .breadcrumb {
+  flex: 1 1 140px;
   min-width: 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-size: type.$font-size-base;
-}
-
-.breadcrumbMuted {
-  color: var(--vscode-descriptionForeground);
 }
 
 .breadcrumbSep {
@@ -98,6 +126,8 @@
 }
 
 .backLink {
+  white-space: nowrap;
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -108,7 +138,9 @@
   border: 0;
   border-radius: var(--oa-radius-control);
   font-size: type.$font-size-base;
-  transition: color 120ms ease, background-color 120ms ease;
+  transition:
+    color 120ms ease,
+    background-color 120ms ease;
 
   &:hover {
     color: var(--vscode-foreground);
@@ -117,6 +149,7 @@
 }
 
 .dirtyHint {
+  flex: none;
   margin-left: 4px;
   color: var(--oa-status-warning);
   font-size: type.$font-size-2xs;
@@ -132,7 +165,7 @@
 }
 
 .listTopActions {
-  flex: 1 1 280px;
+  flex: 1 1 160px;
   justify-content: flex-end;
 }
 
@@ -413,7 +446,7 @@
 .advancedFields {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 0;
 }
 
 .jsonOption {
@@ -421,32 +454,46 @@
   flex-direction: column;
   gap: 8px;
 
+  padding: 10px 0;
+  &:first-child {
+    padding-top: 0;
+  }
+  &:last-child {
+    padding-bottom: 0;
+  }
+  & + & {
+    border-top: 1px solid var(--oa-divider);
+  }
+  code {
+    font-size: type.$font-size-xs;
+    color: var(--vscode-descriptionForeground);
+  }
+
   > label {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    color: var(--vscode-descriptionForeground);
-    font-size: type.$font-size-xs;
+    color: var(--vscode-foreground);
+    font-size: type.$font-size-base;
+    font-weight: 500;
   }
 }
 
 // ---------------------------------------------------------------------------
-// Provider Models Panel (Left-labeled spacious chip picker)
+// Provider Models Panel
 // ---------------------------------------------------------------------------
 
 .modelsFieldLayout {
-  display: grid;
-  grid-template-columns: 52px minmax(0, 1fr);
-  gap: 14px 16px;
   padding: var(--oa-space-card);
 }
 
-.modelsFieldLabel {
-  padding-top: 6px;
-  color: var(--vscode-foreground);
-  font-size: type.$font-size-base;
-  font-weight: 500;
+.connectionProbe {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--oa-gap-sm);
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
 }
 
 .modelsFieldMain {
@@ -537,7 +584,10 @@
   border: 1px solid var(--vscode-sideBar-border);
   border-radius: var(--oa-radius-pill);
   font-size: type.$font-size-xs;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
 
   &:hover:not(:disabled) {
     background: var(--vscode-list-hoverBackground);
@@ -622,6 +672,7 @@
 
 .manualAdd {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
@@ -673,42 +724,6 @@
 // ---------------------------------------------------------------------------
 // Plugin models panel & Model settings modal
 // ---------------------------------------------------------------------------
-
-.pluginModelList {
-  display: flex;
-  flex-direction: column;
-  padding: 0 var(--oa-space-card);
-}
-
-.pluginModelRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 0;
-  border-top: 1px solid var(--vscode-sideBar-border);
-
-  &:first-child {
-    border-top: 0;
-  }
-}
-
-.pluginModelName {
-  min-width: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-
-  span {
-    font-size: type.$font-size-base;
-  }
-
-  small {
-    color: var(--vscode-descriptionForeground);
-    font-size: type.$font-size-2xs;
-  }
-}
 
 .modelSettingsLayout {
   display: flex;
@@ -836,25 +851,9 @@
   gap: 14px;
 }
 
-.command {
-  margin: 0;
-  padding: 10px;
-  overflow: auto;
-  color: var(--vscode-textLink-foreground);
-  background: var(--vscode-textCodeBlock-background);
-  border-radius: 4px;
-  white-space: pre-wrap;
-  user-select: text;
-}
-
 @media (max-width: 720px) {
-  .grid,
-  .modelsFieldLayout {
+  .grid {
     grid-template-columns: 1fr;
-  }
-
-  .modelsFieldLabel {
-    padding-top: 0;
   }
 
   .fullWidth {
@@ -864,4 +863,25 @@
   .discoveredMeta {
     margin-left: 0;
   }
+}
+
+.probe {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.openProvider {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  text-align: start;
+  background: none;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  flex: 1;
+  cursor: pointer;
 }

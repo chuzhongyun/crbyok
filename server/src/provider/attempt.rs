@@ -45,14 +45,40 @@ where
         return Ok(Attempt::Response(response));
     }
     let status = response.status();
+    let delay = response
+        .headers()
+        .get(reqwest::header::RETRY_AFTER)
+        .and_then(|v| v.to_str().ok())
+        .and_then(retry_after);
     let bytes = tokio::select! {
         _ = cancellation.cancelled() => return Ok(Attempt::Cancelled),
         bytes = response.bytes() => bytes,
     }?;
-    Err(Error::Provider(format!(
-        "{label} {status}: {}",
-        String::from_utf8_lossy(&bytes)
-    )))
+    let message = format!("{label} {status}: {}", String::from_utf8_lossy(&bytes));
+    if matches!(status.as_u16(), 400 | 401 | 403 | 429 | 502 | 503 | 504) {
+        Err(Error::Upstream {
+            message,
+            status: status.as_u16(),
+            delay,
+        })
+    } else {
+        Err(Error::Provider(message))
+    }
+}
+
+pub(crate) fn retry_after(s: &str) -> Option<std::time::Duration> {
+    let s = s.trim();
+    if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) {
+        return Some(std::time::Duration::from_secs(
+            s.parse().unwrap_or(u64::MAX),
+        ));
+    }
+    let date = chrono::DateTime::parse_from_rfc2822(s).ok()?;
+    Some(
+        date.signed_duration_since(chrono::Utc::now())
+            .to_std()
+            .unwrap_or_default(),
+    )
 }
 
 #[cfg(test)]
@@ -94,7 +120,7 @@ mod tests {
             .await
             .unwrap_err();
         assert!(
-            matches!(error, Error::Provider(message) if message.contains("503") && message.contains("down"))
+            matches!(error, Error::Upstream{message,..} if message.contains("503") && message.contains("down"))
         );
     }
 
@@ -121,4 +147,11 @@ mod tests {
             .unwrap_err();
         assert!(matches!(error, Error::Http(_)));
     }
+}
+
+#[test]
+fn retry_after_seconds_dates_and_malformed() {
+    assert_eq!(retry_after("17").unwrap().as_secs(), 17);
+    assert!(retry_after("Fri, 01 Jan 2100 00:00:00 GMT").is_some());
+    assert!(retry_after("-1").is_none());
 }

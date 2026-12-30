@@ -174,12 +174,13 @@ pub(crate) fn apply(spec: &CodexApplySpec) -> Result<()> {
     )
 }
 
-pub(crate) fn restore() -> Result<()> {
+pub(crate) fn restore(token: Option<&str>) -> Result<()> {
     let _guard = CODEX_LOCK.lock();
     restore_paths(
         &config_path()?,
         &catalog_path()?,
         &journal_path(CODEX_JOURNAL_NAME)?,
+        token,
     )
 }
 
@@ -227,7 +228,7 @@ fn inspect_paths(
                 let expected_ref = catalog_config_ref(catalog);
                 if catalog_ref != Some(expected_ref.as_str()) || !catalog.is_file() {
                     return Ok(CodexInspection {
-                        state: HarnessConfigState::PortMismatch,
+                        state: HarnessConfigState::CatalogMissing,
                         conflict_detail: Some(
                             "Codex model_catalog_json is missing or outdated; re-sync to populate CR BYOK models"
                                 .into(),
@@ -270,16 +271,76 @@ fn inspect_paths(
     }
 }
 
+pub(super) fn refresh(spec: &CodexApplySpec, startup: bool) -> Result<()> {
+    let _guard = CODEX_LOCK.lock();
+    refresh_paths(
+        &config_path()?,
+        &catalog_path()?,
+        &journal_path(CODEX_JOURNAL_NAME)?,
+        spec,
+        startup,
+    )
+}
+
+fn refresh_paths(
+    config: &Path,
+    catalog: &Path,
+    journal_file: &Path,
+    spec: &CodexApplySpec,
+    startup: bool,
+) -> Result<()> {
+    let conflict = || Error::Config("Codex configuration changed outside CR BYOK".into());
+    let mut journal = read_journal::<CodexJournal>(journal_file)?.ok_or_else(conflict)?;
+    let raw = read_optional_text(config)?.ok_or_else(conflict)?;
+    let mut doc = raw.parse::<DocumentMut>().map_err(|_| conflict())?;
+    if doc.get("model_provider").and_then(Item::as_str) != Some(CODEX_PROVIDER_KEY) {
+        return Err(conflict());
+    }
+    let provider = doc
+        .get("model_providers")
+        .and_then(|v| v.get(CODEX_PROVIDER_KEY))
+        .ok_or_else(conflict)?;
+    let base = provider
+        .get("base_url")
+        .and_then(Item::as_str)
+        .ok_or_else(conflict)?;
+    if base != journal.applied_base_url
+        || provider
+            .get("experimental_bearer_token")
+            .and_then(Item::as_str)
+            != Some(&spec.token)
+    {
+        return Err(conflict());
+    }
+    if startup && base != spec.base_url {
+        doc["model_providers"][CODEX_PROVIDER_KEY]["base_url"] = value(&spec.base_url);
+        journal.applied_base_url = spec.base_url.clone();
+    }
+    let expected = catalog_config_ref(catalog);
+    if let Some(current) = doc.get("model_catalog_json") {
+        if current.as_str() != Some(&expected) {
+            return Err(conflict());
+        }
+    } else {
+        doc["model_catalog_json"] = value(&expected);
+        journal.applied_model_catalog_json = Some(expected);
+    }
+    if let Some(json) = &spec.catalog_json {
+        atomic_write_text(catalog, json)?;
+    }
+    if doc.to_string() != raw {
+        atomic_write_text(config, &doc.to_string())?;
+    }
+    write_journal(journal_file, &journal)
+}
+
 fn apply_paths(
     config: &Path,
     catalog: &Path,
     journal_file: &Path,
     spec: &CodexApplySpec,
 ) -> Result<()> {
-    // Write crbyok-models.json BEFORE naming it in config.toml so Codex never
-    // observes a dangling model_catalog_json reference.
-    let applied_catalog_ref = if let Some(json) = &spec.catalog_json {
-        atomic_write_text(catalog, json)?;
+    let applied_catalog_ref = if spec.catalog_json.is_some() {
         Some(catalog_config_ref(catalog))
     } else {
         None
@@ -350,7 +411,6 @@ fn apply_paths(
             }
         }
     };
-    write_journal(journal_file, &journal)?;
 
     doc["model_provider"] = value(CODEX_PROVIDER_KEY);
     if let Some(model) = &spec.model {
@@ -400,13 +460,24 @@ fn apply_paths(
     crbyok["http_headers"] = Item::Value(TomlValue::InlineTable(headers));
     providers_table.insert(CODEX_PROVIDER_KEY, Item::Table(crbyok));
 
+    if let Some(json) = &spec.catalog_json {
+        atomic_write_text(catalog, json)?;
+    }
+    write_journal(journal_file, &journal)?;
     let rendered = doc.to_string();
     atomic_write_text(config, &rendered)?;
     Ok(())
 }
 
-fn restore_paths(config: &Path, catalog: &Path, journal_file: &Path) -> Result<()> {
-    let journal: Option<CodexJournal> = read_journal(journal_file)?;
+fn restore_paths(
+    config: &Path,
+    catalog: &Path,
+    journal_file: &Path,
+    token: Option<&str>,
+) -> Result<()> {
+    let Some(journal) = read_journal::<CodexJournal>(journal_file)? else {
+        return Ok(());
+    };
     let Some(current_text) = read_optional_text(config)? else {
         remove_if_exists(catalog)?;
         remove_if_exists(journal_file)?;
@@ -419,91 +490,119 @@ fn restore_paths(config: &Path, catalog: &Path, journal_file: &Path) -> Result<(
         ))
     })?;
 
-    if let Some(journal) = journal {
-        if doc.get("model_provider").and_then(Item::as_str) == Some(CODEX_PROVIDER_KEY) {
-            if let Some(prev) = journal.before_model_provider {
-                doc["model_provider"] = value(prev);
-            } else {
-                doc.remove("model_provider");
-            }
+    if doc.get("model_provider").and_then(Item::as_str) == Some(CODEX_PROVIDER_KEY) {
+        if let Some(prev) = journal.before_model_provider {
+            doc["model_provider"] = value(prev);
+        } else {
+            doc.remove("model_provider");
         }
-        if journal.applied_model.is_some()
-            && doc.get("model").and_then(Item::as_str) == journal.applied_model.as_deref()
-        {
-            if let Some(prev) = journal.before_model {
-                doc["model"] = value(prev);
-            } else {
-                doc.remove("model");
-            }
+    }
+    if journal.applied_model.is_some()
+        && doc.get("model").and_then(Item::as_str) == journal.applied_model.as_deref()
+    {
+        if let Some(prev) = journal.before_model {
+            doc["model"] = value(prev);
+        } else {
+            doc.remove("model");
         }
-        if journal.applied_reasoning_effort.is_some()
-            && doc.get("model_reasoning_effort").and_then(Item::as_str)
-                == journal.applied_reasoning_effort.as_deref()
-        {
-            if let Some(prev) = journal.before_reasoning_effort {
-                doc["model_reasoning_effort"] = value(prev);
-            } else {
-                doc.remove("model_reasoning_effort");
-            }
+    }
+    if journal.applied_reasoning_effort.is_some()
+        && doc.get("model_reasoning_effort").and_then(Item::as_str)
+            == journal.applied_reasoning_effort.as_deref()
+    {
+        if let Some(prev) = journal.before_reasoning_effort {
+            doc["model_reasoning_effort"] = value(prev);
+        } else {
+            doc.remove("model_reasoning_effort");
         }
-        if doc.get("model_catalog_json").and_then(Item::as_str)
-            == journal.applied_model_catalog_json.as_deref()
-            || doc
-                .get("model_catalog_json")
-                .and_then(Item::as_str)
-                .is_some_and(|val| val.ends_with(CODEX_CATALOG_FILENAME))
-        {
-            if let Some(prev) = journal.before_model_catalog_json {
-                doc["model_catalog_json"] = value(prev);
-            } else {
-                doc.remove("model_catalog_json");
-            }
+    }
+    if doc.get("model_catalog_json").and_then(Item::as_str)
+        == journal.applied_model_catalog_json.as_deref()
+    {
+        if let Some(prev) = journal.before_model_catalog_json {
+            doc["model_catalog_json"] = value(prev);
+        } else {
+            doc.remove("model_catalog_json");
         }
-        if let Some(applied_efforts) = journal.applied_desktop_enabled_efforts.as_ref() {
-            if read_desktop_enabled_efforts(&doc).as_ref() == Some(applied_efforts) {
-                if let Some(prev) = journal.before_desktop_enabled_efforts.as_ref() {
-                    write_desktop_enabled_efforts(&mut doc, prev);
-                } else {
-                    let mut remove_desktop = false;
-                    if let Some(desktop) = doc.get_mut("desktop").and_then(Item::as_table_mut) {
-                        desktop.remove("enabled-reasoning-efforts");
-                        if !journal.before_desktop_table_existed && desktop.is_empty() {
-                            remove_desktop = true;
-                        }
+    }
+    if let Some(applied_efforts) = journal.applied_desktop_enabled_efforts.as_ref() {
+        if read_desktop_enabled_efforts(&doc).as_ref() == Some(applied_efforts) {
+            if let Some(prev) = journal.before_desktop_enabled_efforts.as_ref() {
+                write_desktop_enabled_efforts(&mut doc, prev);
+            } else {
+                let mut remove_desktop = false;
+                if let Some(desktop) = doc.get_mut("desktop").and_then(Item::as_table_mut) {
+                    desktop.remove("enabled-reasoning-efforts");
+                    if !journal.before_desktop_table_existed && desktop.is_empty() {
+                        remove_desktop = true;
                     }
-                    if remove_desktop {
-                        doc.remove("desktop");
-                    }
+                }
+                if remove_desktop {
+                    doc.remove("desktop");
                 }
             }
         }
-        remove_crbyok_provider_table(&mut doc);
-
-        // Always update config.toml BEFORE deleting crbyok-models.json so Codex
-        // never fails to start on a missing model_catalog_json path.
-        let rendered = doc.to_string();
-        if !journal.file_existed && rendered.trim().is_empty() {
-            remove_if_exists(config)?;
-        } else {
-            atomic_write_text(config, &rendered)?;
-        }
-        remove_if_exists(catalog)?;
-        remove_if_exists(journal_file)?;
-    } else {
-        if doc.get("model_provider").and_then(Item::as_str) == Some(CODEX_PROVIDER_KEY) {
-            doc.remove("model_provider");
-        }
-        if doc
-            .get("model_catalog_json")
-            .and_then(Item::as_str)
-            .is_some_and(|val| val.ends_with(CODEX_CATALOG_FILENAME))
-        {
-            doc.remove("model_catalog_json");
-        }
-        remove_crbyok_provider_table(&mut doc);
-        atomic_write_text(config, &doc.to_string())?;
-        remove_if_exists(catalog)?;
     }
+    let original = journal
+        .original_text
+        .as_deref()
+        .and_then(|text| text.parse::<DocumentMut>().ok());
+    let previous = original
+        .as_ref()
+        .and_then(|original| original.get("model_providers")?.get(CODEX_PROVIDER_KEY));
+    if let Some(current) = doc
+        .get_mut("model_providers")
+        .and_then(|v| v.get_mut(CODEX_PROVIDER_KEY))
+        .and_then(Item::as_table_mut)
+    {
+        // Remove only values we published. Keep unrelated keys and user edits.
+        let mut restored = previous
+            .and_then(Item::as_table)
+            .cloned()
+            .unwrap_or_default();
+        for (key, item) in current.iter() {
+            let managed = match key {
+                "name" => item.as_str() == Some("CR BYOK"),
+                "wire_api" => item.as_str() == Some("responses"),
+                "requires_openai_auth" => item.as_bool() == Some(false),
+                "base_url" => item.as_str() == Some(&journal.applied_base_url),
+                "experimental_bearer_token" => token.is_some() && item.as_str() == token,
+                "http_headers" if token.is_some() => {
+                    let mut headers = item.clone();
+                    if let Some(table) = headers.as_table_like_mut() {
+                        if table.get(CODEX_TOKEN_HEADER).and_then(Item::as_str) == token {
+                            table.remove(CODEX_TOKEN_HEADER);
+                            if !table.is_empty() {
+                                restored.insert(key, headers);
+                            }
+                            continue;
+                        }
+                    }
+                    false
+                }
+                _ => false,
+            };
+            if !managed {
+                restored.insert(key, item.clone());
+            }
+        }
+        if restored.is_empty() && previous.is_none() {
+            remove_crbyok_provider_table(&mut doc);
+        } else {
+            *current = restored;
+        }
+    }
+
+    // Always update config.toml BEFORE deleting crbyok-models.json so Codex
+    // never fails to start on a missing model_catalog_json path.
+    let rendered = doc.to_string();
+    if !journal.file_existed && rendered.trim().is_empty() {
+        remove_if_exists(config)?;
+    } else {
+        atomic_write_text(config, &rendered)?;
+    }
+    remove_if_exists(catalog)?;
+    remove_if_exists(journal_file)?;
     Ok(())
 }
 
@@ -587,6 +686,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn invalid_config_does_not_publish_catalog() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("config.toml");
+        let catalog = dir.path().join("models.json");
+        std::fs::write(&config, "invalid [").unwrap();
+        let spec = CodexApplySpec {
+            base_url: "http://127.0.0.1:1/harness/codex/v1".into(),
+            token: "test".into(),
+            model: None,
+            reasoning_effort: None,
+            catalog_json: Some("{}".into()),
+            catalog_efforts: vec![],
+        };
+        assert!(apply_paths(&config, &catalog, &dir.path().join("journal"), &spec).is_err());
+        assert!(!catalog.exists());
+    }
+
+    #[test]
     fn codex_apply_and_restore_preserves_comments_and_manages_catalog_file() {
         let dir = tempfile::tempdir().unwrap();
         let config = dir.path().join("config.toml");
@@ -637,6 +754,18 @@ args = [\"-y\", \"@upstash/context7-mcp\"]
         assert_eq!(local.model.as_deref(), Some("OpenAI/gpt-5.4"));
         assert_eq!(local.reasoning_effort.as_deref(), Some("max"));
 
+        let external = applied.replace(
+            "model_provider = \"crbyok\"",
+            "model_provider = \"external\"",
+        );
+        std::fs::write(&config, &external).unwrap();
+        assert!(refresh_paths(&config, &catalog, &journal, &spec, false).is_err());
+        assert_eq!(std::fs::read_to_string(&config).unwrap(), external);
+        let selected = applied.replace("OpenAI/gpt-5.4", "personal-choice");
+        std::fs::write(&config, &selected).unwrap();
+        refresh_paths(&config, &catalog, &journal, &spec, false).unwrap();
+        assert_eq!(std::fs::read_to_string(&config).unwrap(), selected);
+        std::fs::write(&config, &applied).unwrap();
         let status = inspect_paths(&config, &catalog, &journal, &spec.base_url).unwrap();
         assert_eq!(status.state, HarnessConfigState::Applied);
 
@@ -649,7 +778,7 @@ args = [\"-y\", \"@upstash/context7-mcp\"]
         .unwrap();
         assert_eq!(mismatch.state, HarnessConfigState::PortMismatch);
 
-        restore_paths(&config, &catalog, &journal).unwrap();
+        restore_paths(&config, &catalog, &journal, Some(&spec.token)).unwrap();
         let restored = std::fs::read_to_string(&config).unwrap();
         assert!(restored.contains("# Personal Codex config"));
         assert!(restored.contains("model_provider = \"openai\""));
@@ -662,6 +791,17 @@ args = [\"-y\", \"@upstash/context7-mcp\"]
         assert!(!restored.contains("[model_providers.crbyok]"));
         assert!(!catalog.exists());
         assert!(!journal.exists());
+        apply_paths(&config, &catalog, &journal, &spec).unwrap();
+        let edited = std::fs::read_to_string(&config).unwrap().replace(
+            "name = \"CR BYOK\"",
+            "name = \"custom\"\nrequest_max_retries = 3",
+        );
+        std::fs::write(&config, edited).unwrap();
+        restore_paths(&config, &catalog, &journal, Some(&spec.token)).unwrap();
+        let restored = std::fs::read_to_string(&config).unwrap();
+        assert!(restored.contains("request_max_retries = 3"));
+        assert!(restored.contains("name = \"custom\""));
+        assert!(!restored.contains(&spec.token));
     }
 
     #[test]
@@ -683,7 +823,7 @@ args = [\"-y\", \"@upstash/context7-mcp\"]
         assert!(config.exists());
         assert!(catalog.exists());
 
-        restore_paths(&config, &catalog, &journal).unwrap();
+        restore_paths(&config, &catalog, &journal, Some(&spec.token)).unwrap();
         assert!(!config.exists());
         assert!(!catalog.exists());
         assert!(!journal.exists());

@@ -75,7 +75,7 @@ pub(crate) fn report_logging_failure(error: &(dyn Error + 'static)) {
 fn show_fatal_dialog(details: &str, log_directory: Option<&std::path::Path>) {
     let log_guidance = match log_directory {
         Some(directory) => format!(
-            "日志目录 / Log directory:\n{}\n\n请将最新的日志文件发送给开发者。\nPlease send the latest log file to the developer.",
+            "日志目录 / Log directory:\n{}\n\n原始日志可能含敏感信息，请勿直接公开。恢复启动后可在设置中导出诊断包。\nRaw logs may contain private information. Once the app starts, export a diagnostic archive in Settings.",
             directory.display()
         ),
         None => "日志系统也未能启动，因此没有生成日志文件。\nLogging also failed to initialize, so no log file was created."

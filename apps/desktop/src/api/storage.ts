@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApiScope } from "../app/ApiScope";
-import { controlApi, downloadControlV2Resource, uploadPortableArchive } from "./client";
+import { controlApi, downloadControlV2Resource, openDataDir, uploadPortableArchive } from "./client";
 import type {
   QuotaStatus,
   StatisticsStorage,
   StatisticsStorageScope,
   StorageAuditEvent,
-  StorageConversation,
+  StorageConversationList,
+  StorageConversationPreview,
+  StorageConversationsQuery,
   StorageJob,
   StorageJobKind,
   StoragePruneMode,
@@ -20,6 +22,7 @@ export function useStorageQuota() {
   return useQuery<QuotaStatus>({
     queryKey: apiKeys.storage(scope, "quota"),
     queryFn: () => controlApi.storageQuotaGet(),
+    refetchInterval: 60_000,
   });
 }
 
@@ -39,6 +42,7 @@ export function useStorageReport() {
   return useQuery<StorageReport>({
     queryKey: apiKeys.storage(scope, "report"),
     queryFn: () => controlApi.storageReport(),
+    refetchInterval: 60_000,
   });
 }
 
@@ -82,11 +86,29 @@ export function useUpdateStorageRetention() {
   });
 }
 
-export function useStorageConversations() {
+export function useStorageConversations(query: StorageConversationsQuery = { sort: "size_desc" }) {
   const scope = useApiScope();
-  return useQuery<StorageConversation[]>({
-    queryKey: apiKeys.storage(scope, "conversations"),
-    queryFn: async () => (await controlApi.storageConversations()).items,
+  return useQuery<StorageConversationList>({
+    queryKey: [...apiKeys.storage(scope, "conversations"), query],
+    queryFn: () => controlApi.storageConversations(query),
+  });
+}
+
+export function useConversationPreview(conversationId: string | null) {
+  const scope = useApiScope();
+  return useQuery<StorageConversationPreview>({
+    queryKey: [...apiKeys.storage(scope, "conversation-preview"), conversationId],
+    enabled: Boolean(conversationId),
+    queryFn: () => controlApi.storageConversationPreview(conversationId!),
+  });
+}
+
+export function useClearStorageLogs() {
+  const scope = useApiScope();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => controlApi.storageLogsClear(),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["byok", scope, "storage"] }),
   });
 }
 
@@ -181,9 +203,13 @@ export function useImportPortableArchive() {
   });
 }
 
-export function downloadPortableArchive(): Promise<void> {
-  return downloadControlV2Resource("/storage/export/archive", "crbyok-portable-v2.zip", "POST");
+export function downloadPortableArchive(includeConversations = false): Promise<void> {
+  const query = includeConversations ? "?include_conversations=true" : "?include_conversations=false";
+  const fallback = includeConversations ? "crbyok-portable-full-v2.zip" : "crbyok-config-v2.zip";
+  return downloadControlV2Resource(`/storage/export/archive${query}`, fallback, "POST");
 }
+
+export { openDataDir };
 
 export function downloadConversationMarkdown(conversationId: string): Promise<void> {
   return downloadControlV2Resource(

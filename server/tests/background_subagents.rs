@@ -394,6 +394,7 @@ impl Client {
         tokio::time::timeout(
             WAIT,
             self.handle.command(TransportCommand::Append {
+                http_version: None,
                 seqno: self.seqno,
                 message: Box::new(message),
             }),

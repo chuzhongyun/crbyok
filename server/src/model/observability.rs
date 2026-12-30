@@ -126,6 +126,9 @@ mod llm_call {
 
     #[derive(Clone, Debug, Serialize)]
     pub struct LlmCallSummary {
+        pub routing: Option<control_api::RouteTrace>,
+        pub failover: Option<control_api::CallFailover>,
+        pub cursor_http_version: Option<String>,
         pub call_id: String,
         pub run_id: String,
         pub conversation_id: String,
@@ -195,6 +198,7 @@ mod cursor_trace {
 
     #[derive(Clone, Debug, Serialize)]
     pub struct CursorRunTraceSummary {
+        pub cursor_http_version: Option<String>,
         pub request_id: String,
         pub conversation_id: Option<String>,
         pub route: String,

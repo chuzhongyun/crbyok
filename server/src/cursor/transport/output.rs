@@ -187,20 +187,32 @@ impl OutputHub {
     /// queue and a stalled consumer only stalls itself. Requires a Tokio
     /// runtime; every caller is an async request path.
     pub fn subscribe(self: &Arc<Self>) -> mpsc::Receiver<Bytes> {
-        let (sender, receiver) = mpsc::channel(OUTPUT_CAPACITY);
+        self.subscribe_inner(false)
+    }
+
+    pub(crate) fn subscribe_live(self: &Arc<Self>) -> mpsc::Receiver<Bytes> {
+        self.subscribe_inner(true)
+    }
+
+    fn subscribe_inner(self: &Arc<Self>, live: bool) -> mpsc::Receiver<Bytes> {
+        let (sender, receiver) = mpsc::channel(if live { 8 } else { OUTPUT_CAPACITY });
         let start = self.state.lock().oldest_seq;
         let hub = Arc::clone(self);
-        tokio::spawn(async move { hub.pump(start, sender).await });
+        tokio::spawn(async move { hub.pump(start, sender, live).await });
         receiver
     }
 
-    async fn pump(self: Arc<Self>, mut cursor: u64, sender: mpsc::Sender<Bytes>) {
+    async fn pump(self: Arc<Self>, mut cursor: u64, sender: mpsc::Sender<Bytes>, live: bool) {
         loop {
             let notified = self.notify.notified();
             tokio::pin!(notified);
             notified.as_mut().enable();
             loop {
                 match self.read(cursor) {
+                    Batch::TooOld { .. } if live => {
+                        // A live RPC cannot repair a missing tool request by skipping it.
+                        return;
+                    }
                     Batch::TooOld { oldest } => {
                         cursor = oldest;
                     }
@@ -563,6 +575,17 @@ mod tests {
             replayed,
             (0..12).map(|index| index.to_string()).collect::<Vec<_>>()
         );
+    }
+
+    #[tokio::test]
+    async fn live_subscriber_stops_instead_of_skipping_evicted_frames() {
+        let hub = Arc::new(OutputHub::with_spool_limits(32, 1, 64, 128));
+        let mut live = hub.subscribe_live();
+        for index in 0..60 {
+            assert!(hub.emit(frame(index)));
+        }
+        assert!(hub.oldest_retained() > 0);
+        assert!(live.recv().await.is_none());
     }
 
     #[tokio::test]

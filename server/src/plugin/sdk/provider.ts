@@ -106,15 +106,25 @@ export type ProviderInvokeInput = {
 
 /**
  * `resource-error` 把失败归因到选中的资源,宿主据此更新资源状态,
- * 并可在尚未发出任何事件时(未来)换一个资源重试。`patch` 同时用于
+ * 路由组在尚未输出时可以换一个资源重试。`patch` 同时用于
  * 持久化成功调用的副作用,例如刷新后的 access token。
  */
 export type ProviderResult =
   | { status: "completed"; patch?: ResourcePatch }
-  | { status: "resource-error"; message: string; patch: ResourcePatch }
+  | { status: "resource-error"; httpStatus?: 429; message: string; patch: ResourcePatch }
+  | { status: "upstream-error"; httpStatus: 429 | 502 | 503 | 504; message: string; patch?: ResourcePatch }
   | { status: "request-error"; message: string; patch?: ResourcePatch };
 
+export type ImageInvokeInput = Omit<ProviderInvokeInput, "request"> & {
+  request: { prompt: string; size: string };
+};
+export type ImageResult =
+  | { status: "completed"; b64_json: string; patch?: ResourcePatch }
+  | Exclude<ProviderResult, { status: "completed" }>;
+
 export type ProviderSupport = {
+  /** Explicitly opt in to single PNG generation. Input image support is independent. */
+  generateImage?(input: ImageInvokeInput, context: PluginContext): Promise<ImageResult>;
   id: string;
   displayName: LocalizedText;
   description?: LocalizedText;

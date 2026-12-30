@@ -15,6 +15,14 @@ pub enum Error {
     Protocol(String),
     #[error("provider error: {0}")]
     Provider(String),
+    #[error("plugin account unavailable")]
+    PluginResource,
+    #[error("provider error: {message}")]
+    Upstream {
+        message: String,
+        status: u16,
+        delay: Option<std::time::Duration>,
+    },
     #[error("store error: {0}")]
     Store(String),
     #[error("run was cancelled")]
@@ -48,7 +56,7 @@ impl Error {
         match self {
             Self::Config(_) => "config",
             Self::Protocol(_) => "protocol",
-            Self::Provider(_) => "provider",
+            Self::PluginResource | Self::Provider(_) | Self::Upstream { .. } => "provider",
             Self::Store(_) => "store",
             Self::Cancelled => "cancelled",
             Self::RunNotFound(_) => "run_not_found",
@@ -93,7 +101,9 @@ impl IntoResponse for Error {
             }
             Self::PayloadTooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
             Self::RunNotFound(_) => StatusCode::NOT_FOUND,
-            Self::Provider(_) | Self::Http(_) => StatusCode::BAD_GATEWAY,
+            Self::PluginResource | Self::Provider(_) | Self::Upstream { .. } | Self::Http(_) => {
+                StatusCode::BAD_GATEWAY
+            }
             Self::Cancelled => StatusCode::CONFLICT,
             Self::Store(_)
             | Self::Database(_)

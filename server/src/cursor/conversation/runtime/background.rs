@@ -7,6 +7,8 @@
 
 use std::collections::HashSet;
 
+use tokio::time::Instant;
+
 use crate::cursor::protocol::proto::agent::v1 as pb;
 
 #[derive(Default)]
@@ -16,21 +18,36 @@ pub(super) struct BackgroundWakes {
     pub(super) in_flight: Option<BackgroundDelivery>,
     pub(super) next_delivery: u64,
     pub(super) unavailable_generation: Option<u64>,
+    /// Set after `CancelAction` so stale background completions from the
+    /// cancelled generation cannot wake a new turn until a fresh user turn starts.
+    pub(super) cancelled: bool,
 }
 
 pub(super) struct BackgroundDelivery {
     pub(super) id: u64,
     pub(super) generation: u64,
     pub(super) completions: Vec<pb::BackgroundTaskCompletion>,
+    pub(super) started_at: Instant,
 }
 
 impl BackgroundWakes {
     pub(super) fn push(&mut self, action: pb::BackgroundTaskCompletionAction) {
         for completion in action.completions {
-            if self.remember(&completion) {
+            let is_new = self.remember(&completion);
+            if is_new && !self.cancelled {
                 self.pending.push(completion);
             }
         }
+    }
+
+    pub(super) fn cancel_pending(&mut self) {
+        self.pending.clear();
+        self.in_flight = None;
+        self.cancelled = true;
+    }
+
+    pub(super) fn clear_cancelled(&mut self) {
+        self.cancelled = false;
     }
 
     pub(super) fn remember(&mut self, completion: &pb::BackgroundTaskCompletion) -> bool {
@@ -142,6 +159,7 @@ mod background_wake_tests {
                 id: 3,
                 generation: 7,
                 completions: vec![first.clone()],
+                started_at: Instant::now(),
             }),
             pending: vec![second.clone()],
             ..Default::default()
@@ -167,5 +185,36 @@ mod background_wake_tests {
         assert!(wakes.remember(&first_empty));
         assert!(!wakes.remember(&first_none));
         assert!(wakes.remember(&second_empty));
+    }
+
+    #[test]
+    fn cancelled_generation_suppresses_queued_and_late_background_completions() {
+        let mut wakes = BackgroundWakes::default();
+        wakes.push(pb::BackgroundTaskCompletionAction {
+            completions: vec![completion("before-cancel", "tool-1")],
+        });
+        assert_eq!(wakes.pending.len(), 1);
+
+        wakes.cancel_pending();
+        assert!(wakes.pending.is_empty());
+        assert!(wakes.in_flight.is_none());
+        assert!(wakes.cancelled);
+
+        // Late completion from the cancelled generation is recorded as seen and suppressed.
+        wakes.push(pb::BackgroundTaskCompletionAction {
+            completions: vec![completion("late-after-cancel", "tool-2")],
+        });
+        assert!(wakes.pending.is_empty());
+
+        // Starting a fresh user turn clears suppression, while already-seen late completions stay suppressed.
+        wakes.clear_cancelled();
+        wakes.push(pb::BackgroundTaskCompletionAction {
+            completions: vec![
+                completion("late-after-cancel", "tool-2"),
+                completion("fresh-turn-child", "tool-3"),
+            ],
+        });
+        assert_eq!(wakes.pending.len(), 1);
+        assert_eq!(wakes.pending[0].task_id, "fresh-turn-child");
     }
 }

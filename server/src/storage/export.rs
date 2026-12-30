@@ -9,7 +9,7 @@
 //!   mutating any database row.
 //! - Imports only the 2.x portable archive format; never reads v1 databases.
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap},
     io::{Cursor, Read, Write},
 };
 
@@ -27,9 +27,11 @@ use crate::{
 };
 
 use super::{
-    now_ms, BlobId, CommitSettings, DesktopSettings, ExternalApiSettingsInput,
-    PluginRegistrySettings, PortSettings, ProxySettingsInput, StorageQuota, StorageRetention,
-    Store, TabSettings, TokenPricingSettings,
+    now_ms, BlobId, ClaudeCodeHarnessSettings, ClaudeDesktopHarnessSettings, CodexHarnessSettings,
+    CommitSettings, CursorErrorSettings, CursorErrorSettingsInput, DesktopSettings,
+    ExternalApiSettingsInput, PluginRegistrySettings, PortSettings, ProxySettingsInput,
+    ReviewSettings, StorageQuota, StorageRetention, Store, TabSettings,
+    DEFAULT_EXTERNAL_API_BODY_SIZE_MIB,
 };
 
 /// Current portable archive format version.
@@ -59,6 +61,12 @@ pub struct ArchiveManifest {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PluginModelStateRecord {
+    #[serde(default)]
+    pub visible_clients: Option<Vec<control_api::HarnessClient>>,
+    #[serde(default)]
+    pub display_name: Option<String>,
+    #[serde(default)]
+    pub image_generation: bool,
     pub plugin_id: String,
     pub provider_id: String,
     pub model_id: String,
@@ -68,7 +76,13 @@ pub struct PluginModelStateRecord {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum ConfigRecord {
+    RoutingGroup {
+        group: control_api::RoutingGroup,
+    },
     Model {
+        source_id: String,
+        #[serde(default)]
+        image_generation: bool,
         sort_order: i64,
         display_name: String,
         group_name: Option<String>,
@@ -96,6 +110,12 @@ enum ConfigRecord {
         anthropic_max_tokens: Option<u64>,
         anthropic_thinking_effort: Option<String>,
         thinking_budget_tokens: Option<u64>,
+        #[serde(default)]
+        preset_context: Option<String>,
+        #[serde(default)]
+        preset_effort: Option<String>,
+        #[serde(default)]
+        preset_fast: Option<bool>,
         credential_required: bool,
     },
     Settings {
@@ -104,7 +124,8 @@ enum ConfigRecord {
         tab: TabSettings,
         desktop: DesktopSettings,
         commit: CommitSettings,
-        pricing: TokenPricingSettings,
+        #[serde(default)]
+        review: Option<Box<ReviewSettings>>,
         retention: StorageRetention,
         quota: StorageQuota,
         #[serde(default)]
@@ -112,7 +133,21 @@ enum ConfigRecord {
         #[serde(default)]
         default_headers: Option<super::DefaultHeadersSettings>,
         #[serde(default)]
-        redaction: Option<crate::redaction::RedactionSettings>,
+        redaction: Option<Box<crate::redaction::RedactionSettings>>,
+        #[serde(default)]
+        codex_harness: Option<CodexHarnessSettings>,
+        #[serde(default)]
+        claude_code_harness: Option<ClaudeCodeHarnessSettings>,
+        #[serde(default)]
+        claude_desktop_harness: Option<ClaudeDesktopHarnessSettings>,
+        #[serde(default)]
+        cursor_error: Option<CursorErrorSettings>,
+        #[serde(default)]
+        official_models: Option<control_api::CursorOfficialModels>,
+        #[serde(default)]
+        http2_preferred: Option<bool>,
+        #[serde(default)]
+        molten_relay_enabled: Option<bool>,
         proxy_mode: super::ProxyMode,
         proxy_address: String,
         proxy_auth_enabled: bool,
@@ -163,6 +198,15 @@ impl Store {
         &self,
         plugin_model_states: &[PluginModelStateRecord],
     ) -> Result<Vec<u8>> {
+        self.export_portable_archive_with_options(plugin_model_states, true)
+            .await
+    }
+
+    pub async fn export_portable_archive_with_options(
+        &self,
+        plugin_model_states: &[PluginModelStateRecord],
+        include_conversations: bool,
+    ) -> Result<Vec<u8>> {
         let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
 
         // 1. Config JSONL (models + settings, never exporting any secret).
@@ -180,12 +224,20 @@ impl Store {
                 })
             })
             .collect::<HashMap<_, _>>();
-        for model in self.models().await? {
+        let chat = self.models().await?;
+        let images = self.models_by_purpose(true).await?;
+        for (image_generation, model) in chat
+            .into_iter()
+            .map(|m| (false, m))
+            .chain(images.into_iter().map(|m| (true, m)))
+        {
             let supported_reasoning_levels = supported_levels_by_model
                 .get(&(model.provider_id.clone(), model.model_id.clone()))
                 .cloned()
                 .unwrap_or_default();
             let record = ConfigRecord::Model {
+                source_id: model.id.clone(),
+                image_generation,
                 sort_order: model.sort_order,
                 display_name: model.display_name,
                 group_name: model.group_name,
@@ -210,9 +262,24 @@ impl Store {
                 anthropic_max_tokens: model.anthropic_max_tokens,
                 anthropic_thinking_effort: model.anthropic_thinking_effort,
                 thinking_budget_tokens: model.thinking_budget_tokens,
+                preset_context: model.preset_context,
+                preset_effort: model.preset_effort,
+                preset_fast: model.preset_fast,
                 credential_required: model.has_secret,
             };
             config_lines.push(serde_json::to_string(&record)?);
+        }
+        for mut group in self.routing_groups().await? {
+            group.enabled = false;
+            for member in &mut group.members {
+                member.destination.clear();
+                member.options.source_group.clear();
+                member.options.source_revision.clear();
+                member.options.accounts.clear();
+            }
+            config_lines.push(serde_json::to_string(&ConfigRecord::RoutingGroup {
+                group,
+            })?);
         }
         let proxy = self.proxy_settings().await?;
         let external = self.external_api_status().await?;
@@ -222,12 +289,19 @@ impl Store {
             tab: self.tab_settings().await?,
             desktop: self.desktop_settings().await?,
             commit: self.commit_settings().await?,
-            pricing: self.pricing_settings().await?,
+            review: Some(Box::new(self.review_settings().await?)),
             retention: self.storage_retention().await?,
             quota: self.storage_quota().await?,
             plugin_registries: Some(self.plugin_registry_settings().await?),
             default_headers: Some(self.default_headers_settings().await?),
-            redaction: Some(self.redaction_settings().await?),
+            redaction: Some(Box::new(self.redaction_settings().await?)),
+            codex_harness: Some(self.codex_harness_settings().await?),
+            claude_code_harness: Some(self.claude_code_harness_settings().await?),
+            claude_desktop_harness: Some(self.claude_desktop_harness_settings().await?),
+            cursor_error: Some(self.cursor_error_settings().await?),
+            official_models: Some(self.cursor_official_models().await?),
+            http2_preferred: Some(self.cursor_http2_preferred().await?),
+            molten_relay_enabled: self.cursor_molten_relay_preference().await?,
             proxy_mode: proxy.mode,
             proxy_address: proxy.address,
             proxy_auth_enabled: proxy.auth_enabled,
@@ -247,63 +321,65 @@ impl Store {
             config_lines.join("\n").into_bytes(),
         );
 
-        // 2. Conversations JSONL.
-        let conversation_rows = sqlx::query(
-            "SELECT conversation_id, updated_at_ms, pinned
-             FROM conversations
-             ORDER BY updated_at_ms DESC",
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        let mut conversation_lines = Vec::with_capacity(conversation_rows.len());
-        for row in conversation_rows {
-            let record = ConversationRecord {
-                conversation_id: row.try_get("conversation_id")?,
-                updated_at_ms: row.try_get("updated_at_ms")?,
-                pinned: row.try_get::<i64, _>("pinned")? != 0,
-            };
-            conversation_lines.push(serde_json::to_string(&record)?);
-        }
-        files.insert(
-            "conversations.jsonl".to_owned(),
-            conversation_lines.join("\n").into_bytes(),
-        );
-
-        // 3. Messages JSONL.
-        let message_rows = sqlx::query(
-            "SELECT conversation_id, payload_json
-             FROM messages
-             ORDER BY created_at_ms ASC, message_id ASC",
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        let mut message_lines = Vec::with_capacity(message_rows.len());
-        for row in message_rows {
-            let conversation_id: String = row.try_get("conversation_id")?;
-            let payload_json: String = row.try_get("payload_json")?;
-            if let Ok(message) = serde_json::from_str::<CanonicalMessage>(&payload_json) {
-                let record = MessageRecord {
-                    conversation_id,
-                    message,
+        if include_conversations {
+            // 2. Conversations JSONL.
+            let conversation_rows = sqlx::query(
+                "SELECT conversation_id, updated_at_ms, pinned
+                 FROM conversations
+                 ORDER BY updated_at_ms DESC",
+            )
+            .fetch_all(&self.pool)
+            .await?;
+            let mut conversation_lines = Vec::with_capacity(conversation_rows.len());
+            for row in conversation_rows {
+                let record = ConversationRecord {
+                    conversation_id: row.try_get("conversation_id")?,
+                    updated_at_ms: row.try_get("updated_at_ms")?,
+                    pinned: row.try_get::<i64, _>("pinned")? != 0,
                 };
-                message_lines.push(serde_json::to_string(&record)?);
+                conversation_lines.push(serde_json::to_string(&record)?);
             }
-        }
-        files.insert(
-            "messages.jsonl".to_owned(),
-            message_lines.join("\n").into_bytes(),
-        );
+            files.insert(
+                "conversations.jsonl".to_owned(),
+                conversation_lines.join("\n").into_bytes(),
+            );
 
-        // 4. Referenced attachment CAS objects.
-        let attachment_digests = sqlx::query_scalar::<_, Vec<u8>>(
-            "SELECT DISTINCT digest FROM message_attachments ORDER BY digest ASC",
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        for raw in attachment_digests {
-            if let Ok(blob_id) = BlobId::from_bytes(&raw) {
-                if let Some(data) = self.get_blob(&blob_id).await? {
-                    files.insert(format!("attachments/{}", blob_id.to_hex()), data);
+            // 3. Messages JSONL.
+            let message_rows = sqlx::query(
+                "SELECT conversation_id, payload_json
+                 FROM messages
+                 ORDER BY created_at_ms ASC, message_id ASC",
+            )
+            .fetch_all(&self.pool)
+            .await?;
+            let mut message_lines = Vec::with_capacity(message_rows.len());
+            for row in message_rows {
+                let conversation_id: String = row.try_get("conversation_id")?;
+                let payload_json: String = row.try_get("payload_json")?;
+                if let Ok(message) = serde_json::from_str::<CanonicalMessage>(&payload_json) {
+                    let record = MessageRecord {
+                        conversation_id,
+                        message,
+                    };
+                    message_lines.push(serde_json::to_string(&record)?);
+                }
+            }
+            files.insert(
+                "messages.jsonl".to_owned(),
+                message_lines.join("\n").into_bytes(),
+            );
+
+            // 4. Referenced attachment CAS objects.
+            let attachment_digests = sqlx::query_scalar::<_, Vec<u8>>(
+                "SELECT DISTINCT digest FROM message_attachments ORDER BY digest ASC",
+            )
+            .fetch_all(&self.pool)
+            .await?;
+            for raw in attachment_digests {
+                if let Ok(blob_id) = BlobId::from_bytes(&raw) {
+                    if let Some(data) = self.get_blob(&blob_id).await? {
+                        files.insert(format!("attachments/{}", blob_id.to_hex()), data);
+                    }
                 }
             }
         }
@@ -357,6 +433,7 @@ impl Store {
         archive_bytes: &[u8],
         overwrite_existing: bool,
     ) -> Result<ArchiveImportReport> {
+        self.invalidate_receipt();
         if archive_bytes.is_empty() {
             return Err(Error::Config("portable archive is empty".into()));
         }
@@ -459,16 +536,18 @@ impl Store {
             let text = std::str::from_utf8(raw_config)
                 .map_err(|error| Error::Config(format!("config.jsonl is not UTF-8: {error}")))?;
             let existing_models = self.models().await?;
-            let existing_keys: HashSet<(String, String)> = existing_models
-                .iter()
-                .map(|m| (m.display_name.clone(), m.model_id.clone()))
-                .collect();
+            let mut imported = HashMap::new();
+            let mut groups = Vec::new();
+            let existing_images = self.models_by_purpose(true).await?;
             for line in text.lines().filter(|line| !line.trim().is_empty()) {
                 let record: ConfigRecord = serde_json::from_str(line).map_err(|error| {
                     Error::Config(format!("invalid record in config.jsonl: {error}"))
                 })?;
                 match record {
+                    ConfigRecord::RoutingGroup { group } => groups.push(group),
                     ConfigRecord::Model {
+                        source_id,
+                        image_generation,
                         sort_order,
                         display_name,
                         group_name,
@@ -493,10 +572,27 @@ impl Store {
                         anthropic_max_tokens,
                         anthropic_thinking_effort,
                         thinking_budget_tokens,
+                        preset_context,
+                        preset_effort,
+                        preset_fast,
                         credential_required,
                     } => {
-                        let key = (display_name.clone(), model_id.clone());
-                        if existing_keys.contains(&key) && !overwrite_existing {
+                        if image_generation && model_type == ModelType::Anthropic {
+                            return Err(Error::Config(
+                                "Image generation requires OpenAI Images or Gemini".into(),
+                            ));
+                        }
+                        let candidates = if image_generation {
+                            &existing_images
+                        } else {
+                            &existing_models
+                        };
+                        let existing = candidates.iter().find(|m| {
+                            m.display_name == display_name
+                                && m.model_id == model_id
+                                && (!image_generation || m.base_url == base_url)
+                        });
+                        if existing.is_some() && !overwrite_existing {
                             report.models_skipped += 1;
                             continue;
                         }
@@ -527,14 +623,20 @@ impl Store {
                             anthropic_max_tokens,
                             anthropic_thinking_effort,
                             thinking_budget_tokens,
+                            preset_context,
+                            preset_effort,
+                            preset_fast,
                         };
-                        if let Some(existing) = existing_models.iter().find(|m| {
-                            m.display_name == input.display_name && m.model_id == input.model_id
-                        }) {
-                            self.update_model(&existing.id, &input).await?;
+                        // Importing an archive must not grant permission to bill the destination.
+                        let new_id = if let Some(existing) = existing {
+                            self.update_model_by_purpose(&existing.id, &input, image_generation)
+                                .await?;
+                            existing.id.clone()
                         } else {
-                            self.create_model_without_secret(&input).await?;
-                        }
+                            self.create_model_without_secret(&input, image_generation)
+                                .await?
+                        };
+                        imported.insert(source_id, new_id);
                         report.models_imported += 1;
                         if credential_required {
                             report.credential_required_count += 1;
@@ -546,12 +648,19 @@ impl Store {
                         tab,
                         desktop,
                         commit,
-                        pricing,
+                        review,
                         retention,
                         quota,
                         plugin_registries,
                         default_headers,
                         redaction,
+                        codex_harness,
+                        claude_code_harness,
+                        claude_desktop_harness,
+                        cursor_error,
+                        official_models,
+                        http2_preferred,
+                        molten_relay_enabled,
                         proxy_mode,
                         proxy_address,
                         proxy_auth_enabled,
@@ -566,7 +675,9 @@ impl Store {
                         self.set_silent_start(desktop.silent_start).await?;
                         self.set_dock_icon_mode(desktop.dock_icon_mode).await?;
                         self.set_commit_settings(commit).await?;
-                        self.set_pricing_settings(pricing).await?;
+                        if let Some(review) = review {
+                            self.set_review_settings(*review).await?;
+                        }
                         self.set_storage_retention(retention).await?;
                         if quota.limit_bytes.is_some() {
                             self.set_storage_quota(quota).await?;
@@ -578,7 +689,32 @@ impl Store {
                             self.set_default_headers_settings(headers).await?;
                         }
                         if let Some(redaction) = redaction {
-                            self.set_redaction_settings(redaction).await?;
+                            self.set_redaction_settings(*redaction).await?;
+                        }
+                        if let Some(codex) = codex_harness {
+                            self.set_codex_harness_settings(codex).await?;
+                        }
+                        if let Some(claude) = claude_code_harness {
+                            self.set_claude_code_harness_settings(claude).await?;
+                        }
+                        if let Some(claude) = claude_desktop_harness {
+                            self.set_claude_desktop_harness_settings(claude).await?;
+                        }
+                        if let Some(cursor_error) = cursor_error {
+                            self.update_cursor_error_settings(CursorErrorSettingsInput {
+                                localize_enabled: Some(cursor_error.localize_enabled),
+                                interface_locale: Some(cursor_error.interface_locale),
+                            })
+                            .await?;
+                        }
+                        if let Some(mode) = official_models {
+                            self.set_cursor_official_models(mode).await?;
+                        }
+                        if let Some(preferred) = http2_preferred {
+                            self.set_cursor_http2_preferred(preferred).await?;
+                        }
+                        if let Some(enabled) = molten_relay_enabled {
+                            self.set_cursor_molten_relay_enabled(enabled).await?;
                         }
                         self.set_proxy_settings(ProxySettingsInput {
                             mode: proxy_mode,
@@ -601,6 +737,7 @@ impl Store {
                                 .set_external_api_settings(ExternalApiSettingsInput {
                                     enabled: false,
                                     api_key: None,
+                                    max_body_size_mib: DEFAULT_EXTERNAL_API_BODY_SIZE_MIB,
                                     clear_credential: false,
                                 })
                                 .await;
@@ -615,6 +752,61 @@ impl Store {
                     ConfigRecord::PluginModelState(state) => {
                         report.plugin_model_states.push(state);
                     }
+                }
+            }
+            for mut group in groups {
+                let old = group.slug.clone();
+                group.enabled = false;
+                group.id.clear();
+                group.revision.clear();
+                group.members.retain_mut(|m| {
+                    m.destination.clear();
+                    if crate::plugin::parse_model_id(&m.model_id).is_some() {
+                        report.warnings.push(format!(
+                            "Verify plugin member {} before publishing {old}",
+                            m.model_id
+                        ));
+                        return true;
+                    }
+                    if let Some(new) = imported.get(&m.model_id) {
+                        if group.policy.classifier == m.model_id {
+                            group.policy.classifier.clone_from(new);
+                        }
+                        if group.manual_target.as_ref() == Some(&m.model_id) {
+                            group.manual_target = Some(new.clone());
+                        }
+                        for rule in &mut group.policy.rules {
+                            for id in &mut rule.targets {
+                                if *id == m.model_id {
+                                    id.clone_from(new);
+                                }
+                            }
+                        }
+                        m.model_id = new.clone();
+                        true
+                    } else {
+                        report
+                            .warnings
+                            .push(format!("Missing routing member {} in {old}", m.model_id));
+                        false
+                    }
+                });
+                if !group
+                    .members
+                    .iter()
+                    .any(|m| m.enabled && m.model_id == group.policy.classifier)
+                {
+                    group.policy.classifier.clear();
+                }
+                group.policy.rules.retain_mut(|r| {
+                    r.targets
+                        .retain(|id| group.members.iter().any(|m| m.model_id == *id));
+                    !r.targets.is_empty()
+                });
+                if let Err(e) = self.save_routing_group(group, None).await {
+                    report
+                        .warnings
+                        .push(format!("Could not import group {old}: {e}"));
                 }
             }
         }
@@ -896,9 +1088,12 @@ mod tests {
         .unwrap();
 
         let states = vec![PluginModelStateRecord {
+            visible_clients: Some(vec![control_api::HarnessClient::Codex]),
             plugin_id: "community.demo".into(),
             provider_id: "demo".into(),
             model_id: "demo-pro".into(),
+            display_name: Some("Demo art".into()),
+            image_generation: true,
             enabled: false,
         }];
         let bytes = src
@@ -962,5 +1157,105 @@ mod tests {
         assert!(report.settings_imported);
         let imported = dst.redaction_settings().await.unwrap();
         assert_eq!(imported, expected);
+    }
+
+    #[tokio::test]
+    async fn config_only_archive_skips_conversations_and_roundtrips_harness_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = Store::connect(&format!("sqlite://{}", dir.path().join("src.db").display()))
+            .await
+            .unwrap();
+        let dst = Store::connect(&format!("sqlite://{}", dir.path().join("dst.db").display()))
+            .await
+            .unwrap();
+
+        let conv = ConversationId::new("conv-skip-me");
+        let msg = CanonicalMessage {
+            message_id: "m1".into(),
+            role: Role::User,
+            origin: crate::model::Origin::User,
+            content: MessageContent::Parts {
+                parts: vec![ContentPart::Text {
+                    text: "hello".into(),
+                }],
+            },
+            runtime_event_id: None,
+        };
+        let cp = src.import_checkpoint(&conv, &[msg]).await.unwrap();
+        sqlx::query("UPDATE conversations SET current_checkpoint_id = ? WHERE conversation_id = ?")
+            .bind(cp.0)
+            .bind("conv-skip-me")
+            .execute(&src.pool)
+            .await
+            .unwrap();
+
+        src.set_codex_harness_settings(CodexHarnessSettings {
+            enabled: true,
+            default_model_id: Some("model-codex".into()),
+            reasoning_effort: Some("high".into()),
+        })
+        .await
+        .unwrap();
+        src.set_claude_code_harness_settings(ClaudeCodeHarnessSettings {
+            enabled: true,
+            default_model_id: Some("model-claude".into()),
+            opus_model_id: None,
+            sonnet_model_id: Some("model-sonnet".into()),
+            haiku_model_id: None,
+            skip_onboarding: true,
+        })
+        .await
+        .unwrap();
+        src.update_cursor_error_settings(CursorErrorSettingsInput {
+            localize_enabled: Some(false),
+            interface_locale: Some(crate::storage::InterfaceLocale::PtBr),
+        })
+        .await
+        .unwrap();
+        src.set_cursor_official_models(control_api::CursorOfficialModels::AutoOnly)
+            .await
+            .unwrap();
+        src.set_cursor_http2_preferred(false).await.unwrap();
+        src.set_cursor_molten_relay_enabled(true).await.unwrap();
+
+        let bytes = src
+            .export_portable_archive_with_options(&[], false)
+            .await
+            .unwrap();
+        let report = dst.import_portable_archive(&bytes, true).await.unwrap();
+
+        assert!(report.settings_imported);
+        assert_eq!(report.conversations_imported, 0);
+        assert_eq!(
+            dst.codex_harness_settings()
+                .await
+                .unwrap()
+                .default_model_id
+                .as_deref(),
+            Some("model-codex")
+        );
+        assert_eq!(
+            dst.claude_code_harness_settings()
+                .await
+                .unwrap()
+                .sonnet_model_id
+                .as_deref(),
+            Some("model-sonnet")
+        );
+        let cursor_err = dst.cursor_error_settings().await.unwrap();
+        assert!(!cursor_err.localize_enabled);
+        assert_eq!(
+            cursor_err.interface_locale,
+            crate::storage::InterfaceLocale::PtBr
+        );
+        assert_eq!(
+            dst.cursor_official_models().await.unwrap(),
+            control_api::CursorOfficialModels::AutoOnly
+        );
+        assert!(!dst.cursor_http2_preferred().await.unwrap());
+        assert_eq!(
+            dst.cursor_molten_relay_preference().await.unwrap(),
+            Some(true)
+        );
     }
 }

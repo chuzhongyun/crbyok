@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { writeDockIconMode } from "../app/native/appLifecycle";
 import { useApiScope } from "../app/ApiScope";
 import type { Locale } from "../i18n/runtime";
 import { controlApi } from "./client";
 import type {
+  ImageGenerationSettings,
   CommitSettings,
   CommitSettingsView,
   CursorErrorSettings,
@@ -20,21 +22,13 @@ import type {
   RedactionPreview,
   RedactionPreviewInput,
   RedactionSettings,
+  ReviewSettings,
+  ReviewSettingsView,
   RunMode,
   RunModeSettings,
   TabSettings,
-  TokenPricingSettings,
 } from "./generated";
 import { apiKeys } from "./keys";
-
-/** Prices the backend uses until the user saves their own. */
-export const DEFAULT_TOKEN_PRICING: TokenPricingSettings = {
-  enabled: false,
-  input_per_million: 5.0,
-  output_per_million: 25.0,
-  cache_read_per_million: 0.5,
-  cache_write_per_million: 6.25,
-};
 
 export function useObservability() {
   const scope = useApiScope();
@@ -257,11 +251,24 @@ export function useSetTabSettings() {
   });
 }
 
-export function useDesktopSettings() {
+export function useDesktopSettings(enabled: boolean) {
   const scope = useApiScope();
   return useQuery<DesktopSettings>({
+    enabled,
     queryKey: apiKeys.settings(scope, "desktop"),
     queryFn: () => controlApi.settingsDesktopGet(),
+  });
+}
+
+export function useSetDockIconMode() {
+  const scope = useApiScope();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: writeDockIconMode,
+    onSuccess: (_, mode) => {
+      client.setQueryData<DesktopSettings>(apiKeys.settings(scope, "desktop"), (current) =>
+        current && { ...current, dock_icon_mode: mode });
+    },
   });
 }
 
@@ -312,21 +319,43 @@ export function useSetCommitSettings() {
   });
 }
 
-export function usePricing() {
+export function useReviewSettings() {
   const scope = useApiScope();
-  return useQuery<TokenPricingSettings>({
-    queryKey: apiKeys.settings(scope, "pricing"),
-    queryFn: () => controlApi.settingsPricingGet(),
+  return useQuery<ReviewSettingsView>({
+    queryKey: apiKeys.settings(scope, "review"),
+    queryFn: () => controlApi.settingsReviewGet(),
   });
 }
 
-export function useSetPricing() {
+export function useUpdateReviewSettings() {
   const scope = useApiScope();
   const client = useQueryClient();
+  const key = apiKeys.settings(scope, "review");
   return useMutation({
-    mutationFn: (pricing: TokenPricingSettings) => controlApi.settingsPricingUpdate(pricing),
+    mutationFn: (input: ReviewSettings) => controlApi.settingsReviewUpdate(input),
     onSuccess: (data) => {
-      client.setQueryData(apiKeys.settings(scope, "pricing"), data);
+      client.setQueryData(key, data);
     },
   });
+}
+
+export function useImageGeneration() {
+  const scope = useApiScope();
+  const client = useQueryClient();
+  const queryKey = apiKeys.settings(scope, "image-generation");
+  const view = useQuery({
+    queryKey,
+    queryFn: () => controlApi.settingsImageGenerationGet(),
+    refetchOnMount: "always",
+  });
+  const save = useMutation({
+    mutationFn: (settings: ImageGenerationSettings) => controlApi.settingsImageGenerationUpdate(settings),
+    onSuccess: (data) => client.setQueryData(queryKey, data),
+  });
+  const test = useMutation({
+    gcTime: 0,
+    retry: false,
+    mutationFn: (model_hash: string) => controlApi.settingsImageGenerationTest({ model_hash, confirm_paid: true }),
+  });
+  return { view, save, test };
 }

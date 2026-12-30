@@ -109,6 +109,10 @@ impl TransportHandle {
         let _ = self.commands.send(TransportCommand::Disconnect).await;
     }
 
+    pub(crate) fn subscribe_live(&self) -> tokio::sync::mpsc::Receiver<Bytes> {
+        self.output.subscribe_live()
+    }
+
     pub fn subscribe(&self) -> tokio::sync::mpsc::Receiver<Bytes> {
         self.output.subscribe()
     }

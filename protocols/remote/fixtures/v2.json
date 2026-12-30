@@ -1,0 +1,8 @@
+[
+  {"id":1,"m":"open","p":{"session":"a","epoch":9,"serial":1}},
+  {"id":2,"r":{"session_id":"a","turn_id":"t"}},
+  {"id":3,"e":{"code":"expired","message":"expired"}},
+  {"ev":"session","d":{"serial":1,"session_id":"a","start":0,"count":1,"partial":false,"items":[{"kind":"assistant","id":"1","text":"hello"}],"state":"running","active_turn_id":"t"}},
+  {"ev":"session","d":{"serial":1,"session_id":"a","start":1,"count":1,"partial":true,"append":{"index":0,"path":"text","text":" world"}}},
+  {"ev":"session","d":{"serial":1,"session_id":"a","start":1,"count":1,"partial":true,"state":"idle","active_turn_id":null,"context_usage":null,"mode":null}}
+]

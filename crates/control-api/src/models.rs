@@ -66,6 +66,12 @@ pub struct Model {
     pub anthropic_max_tokens: Option<u64>,
     pub anthropic_thinking_effort: Option<String>,
     pub thinking_budget_tokens: Option<u64>,
+    #[serde(default)]
+    pub preset_context: Option<String>,
+    #[serde(default)]
+    pub preset_effort: Option<String>,
+    #[serde(default)]
+    pub preset_fast: Option<bool>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
 }
@@ -118,6 +124,12 @@ pub struct ModelInput {
     pub anthropic_thinking_effort: Option<String>,
     #[serde(default)]
     pub thinking_budget_tokens: Option<u64>,
+    #[serde(default)]
+    pub preset_context: Option<String>,
+    #[serde(default)]
+    pub preset_effort: Option<String>,
+    #[serde(default)]
+    pub preset_fast: Option<bool>,
 }
 
 /// A model list together with the revision it was read at.

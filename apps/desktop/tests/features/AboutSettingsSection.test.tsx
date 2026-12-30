@@ -1,9 +1,12 @@
+import { readFileSync } from "node:fs";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiScopeProvider } from "../../src/app/ApiScope";
+import { verifyTestInstance } from "./verifiedScope";
 import { AboutSettingsSection } from "../../src/features/settings/AboutSettingsSection";
 import { MessageProvider } from "../../src/ui/MessageProvider";
+
+const VerifiedScope = verifyTestInstance("test-about");
 
 const openExternalMock = vi.fn<(_url: string) => Promise<void>>();
 
@@ -44,10 +47,10 @@ function renderAbout(aboutPayload: unknown = null) {
     fetchMock,
     ...render(
       <QueryClientProvider client={client}>
-        <ApiScopeProvider instanceId="test-about">
+        <VerifiedScope>
           <AboutSettingsSection />
           <MessageProvider />
-        </ApiScopeProvider>
+        </VerifiedScope>
       </QueryClientProvider>,
     ),
   };
@@ -85,6 +88,17 @@ describe("AboutSettingsSection", () => {
     await waitFor(() => {
       expect(openExternalMock).toHaveBeenCalledWith("https://qm.qq.com/q/iUWS4FLR2U");
     });
+  });
+
+  it.each(["LICENSE", "NOTICE"])("displays the complete local %s without opening a URL", async (name) => {
+    renderAbout(null);
+    await screen.findByText(/2\.0\.5/);
+    fireEvent.click(screen.getByRole("button", { name }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.querySelector("pre")?.textContent).toBe(readFileSync(`../../${name}`, "utf8"));
+    expect(openExternalMock).not.toHaveBeenCalled();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("uses remote links when backend returns remote config", async () => {

@@ -31,13 +31,19 @@ pub struct TransportRegistry {
     inner: Arc<RegistryInner>,
 }
 
+const RUN_SLOTS: usize = 128;
 const WAIT_ROUTE_TIMEOUT: Duration = Duration::from_secs(30);
 const FAILED_ROUTE_TTL: Duration = Duration::from_secs(30);
 
 struct RegistryInner {
+    last_agent_http: parking_lot::RwLock<Option<&'static str>>,
+    run_slots: Arc<tokio::sync::Semaphore>,
     local: Mutex<HashMap<String, LocalTransport>>,
+    official_models: parking_lot::RwLock<[std::collections::HashSet<String>; 2]>,
     next_local_generation: AtomicU64,
     upstream: Mutex<HashMap<String, u64>>,
+    finished: parking_lot::Mutex<HashMap<String, Instant>>,
+    admissions: parking_lot::Mutex<HashMap<String, std::sync::Weak<Mutex<()>>>>,
     failed: Mutex<HashMap<String, FailedRoute>>,
     route_changed: Notify,
     store: Store,
@@ -55,6 +61,7 @@ struct LocalTransport {
     handle: TransportHandle,
 }
 
+#[derive(Clone)]
 struct FailedRoute {
     reason: String,
     recorded_at: Instant,
@@ -127,9 +134,14 @@ impl TransportRegistry {
         let tasks = TaskGroup::new("transport");
         Self {
             inner: Arc::new(RegistryInner {
+                last_agent_http: Default::default(),
+                run_slots: Arc::new(tokio::sync::Semaphore::new(RUN_SLOTS)),
                 local: Mutex::new(HashMap::new()),
+                official_models: Default::default(),
                 next_local_generation: AtomicU64::new(1),
                 upstream: Mutex::new(HashMap::new()),
+                finished: Default::default(),
+                admissions: Default::default(),
                 failed: Mutex::new(HashMap::new()),
                 route_changed: Notify::new(),
                 traces: CursorTraceService::new(store.clone(), &tasks),
@@ -138,6 +150,7 @@ impl TransportRegistry {
                     provider,
                     compiler,
                     web_cache.clone(),
+                    plugins.clone(),
                     local_rules_dir,
                     tasks.clone(),
                 ),
@@ -147,6 +160,46 @@ impl TransportRegistry {
                 tasks,
             }),
         }
+    }
+
+    pub(crate) fn try_run_slot(&self) -> Option<tokio::sync::OwnedSemaphorePermit> {
+        self.inner.run_slots.clone().try_acquire_owned().ok()
+    }
+
+    pub(crate) async fn agent_busy(&self) -> bool {
+        if self.inner.run_slots.available_permits() < RUN_SLOTS {
+            return true;
+        }
+        if !self.inner.local.lock().await.is_empty() {
+            return true;
+        }
+        !self.inner.upstream.lock().await.is_empty()
+    }
+
+    pub(crate) fn observe_agent_http(&self, version: Option<&'static str>) {
+        *self.inner.last_agent_http.write() = version;
+    }
+
+    pub(crate) fn last_agent_http(&self) -> Option<String> {
+        self.inner.last_agent_http.read().map(str::to_owned)
+    }
+
+    pub(crate) fn record_catalog(&self, usable: bool, ids: impl Iterator<Item = String>) {
+        let ids = ids
+            .filter(|id| !id.is_empty() && id.len() <= 512)
+            .take(8192)
+            .collect();
+        self.inner.official_models.write()[usize::from(usable)] = ids;
+    }
+
+    pub(crate) fn official_model(&self, id: &str) -> bool {
+        id == "default"
+            || self
+                .inner
+                .official_models
+                .read()
+                .iter()
+                .any(|list| list.contains(id))
     }
 
     pub fn store(&self) -> &Store {
@@ -238,9 +291,41 @@ impl TransportRegistry {
             .map(|transport| transport.handle.clone())
     }
 
+    // Serialize only admissions for this request. A slow model lookup must
+    // never hold a registry-wide lock while awaiting SQLite or the network.
+    pub(crate) async fn admit_append(&self, id: &str) -> tokio::sync::OwnedMutexGuard<()> {
+        let gate = {
+            let mut map = self.inner.admissions.lock();
+            if map.len() > 256 {
+                map.retain(|_, v| v.strong_count() > 0);
+            }
+            match map.get(id).and_then(std::sync::Weak::upgrade) {
+                Some(gate) => gate,
+                None => {
+                    let gate = Arc::new(Mutex::new(()));
+                    map.insert(id.to_owned(), Arc::downgrade(&gate));
+                    gate
+                }
+            }
+        };
+        gate.lock_owned().await
+    }
+
+    pub(crate) fn recently_finished(&self, id: &str) -> bool {
+        self.inner
+            .finished
+            .lock()
+            .get(id)
+            .is_some_and(|t| t.elapsed() <= FAILED_ROUTE_TTL)
+    }
+
     pub async fn mark_upstream(&self, request_id: &str) {
         let mut upstream = self.inner.upstream.lock().await;
-        let generation = upstream.get(request_id).copied().unwrap_or_default() + 1;
+        let generation = self
+            .inner
+            .next_local_generation
+            .fetch_add(1, Ordering::Relaxed);
+        self.inner.finished.lock().remove(request_id);
         upstream.insert(request_id.into(), generation);
         self.inner.failed.lock().await.remove(request_id);
         drop(upstream);
@@ -300,7 +385,7 @@ impl TransportRegistry {
                 {
                     return TransportRoute::Upstream(generation);
                 }
-                if let Some(entry) = self.inner.failed.lock().await.remove(request_id) {
+                if let Some(entry) = self.inner.failed.lock().await.get(request_id).cloned() {
                     if Instant::now().saturating_duration_since(entry.recorded_at)
                         <= FAILED_ROUTE_TTL
                     {
@@ -328,22 +413,29 @@ impl TransportRegistry {
                 let mut upstream = registry.inner.upstream.lock().await;
                 if upstream.get(&request_id) == Some(&generation) {
                     upstream.remove(&request_id);
+                    let mut finished = registry.inner.finished.lock();
+                    finished.retain(|_, t| t.elapsed() <= FAILED_ROUTE_TTL);
+                    if finished.len() < 4096 {
+                        finished.insert(request_id, Instant::now());
+                    }
                 }
             });
     }
 
-    pub async fn shutdown(&self) {
+    pub async fn shutdown(&self) -> bool {
+        let mut closed = true;
         self.inner.conversations.shutdown().await;
         let handles = std::mem::take(&mut *self.inner.local.lock().await);
         self.inner.upstream.lock().await.clear();
         self.inner.failed.lock().await.clear();
         for transport in handles.into_values() {
             transport.handle.disconnect().await;
-            let _ = tokio::time::timeout(
+            closed &= tokio::time::timeout(
                 std::time::Duration::from_secs(2),
                 transport.handle.wait_transport_closed(),
             )
-            .await;
+            .await
+            .is_ok();
         }
         let report = self
             .inner
@@ -356,5 +448,6 @@ impl TransportRegistry {
             failed = report.failed,
             "transport task group stopped"
         );
+        closed && report.failed == 0 && report.aborted == 0
     }
 }

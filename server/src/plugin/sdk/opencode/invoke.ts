@@ -1,6 +1,6 @@
 import type { ModelDefinition } from "../model.ts";
 import type { NetworkEventStream, PluginContext } from "../plugin.ts";
-import type { ProviderSupport } from "../provider.ts";
+import type { ProviderSupport, ProviderInvokeInput, ImageInvokeInput, ProviderOutput, ProviderResult, ImageResult } from "../provider.ts";
 import { HttpError as AnthropicHttpError, streamAnthropicMessages } from "../protocol/anthropic_messages.ts";
 import { HttpError as ChatHttpError, streamOpenAiChat } from "../protocol/openai_chat.ts";
 import { HttpError as ResponsesHttpError, streamOpenAiResponses } from "../protocol/openai_responses.ts";
@@ -169,41 +169,10 @@ export function buildProviderSupport(args: {
     authUpdateListeners,
   } = args;
 
-  return {
-    id: providerId,
-    displayName,
-    description: {
-      "zh-CN": `OpenCode 社区插件提供商 (${rawProviderId})`,
-      "en-US": `OpenCode community provider (${rawProviderId})`,
-    },
-    providerType,
-    resourceType,
-    models: {
-      async list({ resource }) {
-        const authData = resource ? (asRecord(resource.privateData) ?? undefined) : undefined;
-        let discovered: unknown = null;
-        if (typeof providerHook?.models === "function") {
-          try {
-            discovered = await providerHook.models(cfgProvider, { auth: authData });
-          } catch {
-            discovered = null;
-          }
-        }
-        if (!discovered && typeof authHook.models === "function") {
-          try {
-            discovered = await authHook.models(async () => authData, cfgProvider);
-          } catch {
-            discovered = null;
-          }
-        }
-        const live = normalizeModels(discovered, defaultNpm, defaultApi);
-        if (live.length > 0) return live;
-        const staticModels = normalizeModels(cfgProvider.models, defaultNpm, defaultApi);
-        if (staticModels.length > 0) return staticModels;
-        throw new Error(`No models discovered for OpenCode provider '${rawProviderId}'`);
-      },
-    },
-    async invoke({ model, resource, request, defaultHeaders }, output, context) {
+  async function run(input: ImageInvokeInput, output: null, context: PluginContext): Promise<ImageResult>;
+  async function run(input: ProviderInvokeInput, output: ProviderOutput, context: PluginContext): Promise<ProviderResult>;
+  async function run({ model, resource, request, defaultHeaders }: ImageInvokeInput | ProviderInvokeInput,
+      output: ProviderOutput | null, context: PluginContext): Promise<ImageResult | ProviderResult> {
       let authData = resource ? { ...(asRecord(resource.privateData) ?? {}) } : {};
       let authMutated = false;
 
@@ -261,7 +230,7 @@ export function buildProviderSupport(args: {
               {
                 model: { id: model.id, providerID: rawProviderId },
                 provider: { info: { id: rawProviderId } },
-                sessionID: request.cacheKey ?? undefined,
+                sessionID: "cacheKey" in request ? request.cacheKey ?? undefined : undefined,
               },
               { headers },
             );
@@ -269,7 +238,7 @@ export function buildProviderSupport(args: {
             // Optional header hook should not abort requests.
           }
         }
-        if (request.reasoning.effort) {
+        if ("reasoning" in request && request.reasoning.effort) {
           headers["x-magpie-effort"] = request.reasoning.effort;
         }
         if (defaultHeaders) {
@@ -305,6 +274,29 @@ export function buildProviderSupport(args: {
           context.observability,
         );
 
+        if ("prompt" in request) {
+          if (effectiveNpm.includes("anthropic")) throw new Error("Images endpoint unavailable");
+          const url = new URL(baseUrl);
+          const path = url.pathname.replace(/\/+$/, "").replace(/\/(chat\/completions|responses)$/, "");
+          if (!path.endsWith("/images/generations")) {
+            url.pathname = (path || "/v1") + "/images/generations";
+          }
+          const auth = new Headers(headers);
+          if (apiKey && !auth.has("authorization")) auth.set("authorization", "Bearer " + apiKey);
+          auth.set("content-type", "application/json");
+          const response = await fetchImpl(url.toString(), {
+            method: "POST", headers: Object.fromEntries(auth), signal: context.signal, redirect: "error",
+            body: JSON.stringify({ model: model.id, prompt: request.prompt, size: request.size, n: 1 }),
+          });
+          if (!response.ok) throw new ChatHttpError(response.status, "Image service rejected request");
+          const data = (await response.json()).data;
+          if (!Array.isArray(data) || data.length !== 1 || typeof data[0]?.b64_json !== "string") {
+            throw new Error("Expected one Base64 PNG");
+          }
+          return { status: "completed", b64_json: data[0].b64_json,
+            ...(authMutated ? { patch: { privateData: asJson(authData) } } : {}) };
+        }
+        if (!output) throw new Error("Missing provider output");
         if (effectiveNpm.includes("anthropic")) {
           if (apiKey && !headers["x-api-key"]) headers["x-api-key"] = apiKey;
           const url = baseUrl.endsWith("/messages") ? baseUrl : `${baseUrl}/messages`;
@@ -355,13 +347,17 @@ export function buildProviderSupport(args: {
         }
         if (status === 429) {
           return {
-            status: "resource-error",
+            status: "resource-error", httpStatus: 429,
             message,
             patch: {
               ...(authMutated ? { privateData: asJson(authData) } : {}),
               state: { status: "cooling", retryAtMs: Date.now() + 60_000, message },
             },
           };
+        }
+        if (status === 502 || status === 503 || status === 504) {
+          return { status: "upstream-error", httpStatus: status, message,
+            ...(authMutated ? { patch: { privateData: asJson(authData) } } : {}) };
         }
         return {
           status: "request-error",
@@ -371,6 +367,45 @@ export function buildProviderSupport(args: {
       } finally {
         authUpdateListeners.delete(rawProviderId);
       }
+  }
+
+  return {
+    id: providerId,
+    displayName,
+    description: {
+      "zh-CN": `OpenCode 社区插件提供商 (${rawProviderId})`,
+      "en-US": `OpenCode community provider (${rawProviderId})`,
     },
+    providerType,
+    resourceType,
+    models: {
+      async list({ resource }) {
+        const authData = resource ? (asRecord(resource.privateData) ?? undefined) : undefined;
+        let discovered: unknown = null;
+        if (typeof providerHook?.models === "function") {
+          try {
+            discovered = await providerHook.models(cfgProvider, { auth: authData });
+          } catch {
+            discovered = null;
+          }
+        }
+        if (!discovered && typeof authHook.models === "function") {
+          try {
+            discovered = await authHook.models(async () => authData, cfgProvider);
+          } catch {
+            discovered = null;
+          }
+        }
+        const live = normalizeModels(discovered, defaultNpm, defaultApi);
+        if (live.length > 0) return live;
+        const staticModels = normalizeModels(cfgProvider.models, defaultNpm, defaultApi);
+        if (staticModels.length > 0) return staticModels;
+        throw new Error(`No models discovered for OpenCode provider '${rawProviderId}'`);
+      },
+    },
+    ...(providerType === "openai" ? {
+      generateImage: (input: ImageInvokeInput, context: PluginContext) => run(input, null, context),
+    } : {}),
+    invoke: (input, output, context) => run(input, output, context),
   };
 }

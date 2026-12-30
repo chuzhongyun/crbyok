@@ -32,6 +32,17 @@
   transition: opacity 200ms ease, transform 200ms ease;
 }
 
+.action {
+  margin-inline-start: 12px;
+  color: inherit;
+  background: none;
+  border: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font: inherit;
+  cursor: pointer;
+}
+
 .leaving {
   opacity: 0;
   transform: translateY(-8px);

@@ -49,6 +49,9 @@ pub fn model_account(secret_ref: &str) -> String {
 
 pub const PROXY_PASSWORD_ACCOUNT: &str = "proxy/password";
 pub const EXTERNAL_API_KEY_ACCOUNT: &str = "external_api/api_key";
+pub const REMOTE_IDENTITY_KEY_ACCOUNT: &str = "remote/identity_ed25519";
+pub(crate) const REMOTE_WEB_KEY_ACCOUNT: &str = "remote/web_identity_v1";
+pub const REMOTE_NOTIFY_SECRET_ACCOUNT: &str = "remote/notify_secret";
 
 pub fn harness_token_account(harness_id: &str) -> String {
     format!("harness/{harness_id}/token")

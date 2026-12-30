@@ -24,7 +24,6 @@ use crate::{
 };
 
 use super::protocol::Protocol;
-
 #[derive(Clone)]
 pub struct NativeForwarder {
     store: Store,
@@ -55,9 +54,9 @@ impl NativeForwarder {
         incoming_headers: &HeaderMap,
         mut body: Value,
         model: &ModelConfig,
-        api_key: &str,
     ) -> Result<Response> {
         let call_id = format!("{call_prefix}:{}", uuid::Uuid::new_v4());
+        let api_key = self.store.model_api_key(model).await?;
         let request_url = model.request_url()?;
         let new_call = NewLlmCall {
             call_id: call_id.clone(),
@@ -143,6 +142,7 @@ impl NativeForwarder {
                     ensure_anthropic_1m_beta_header(&mut upstream_headers);
                 }
             }
+            Protocol::Chat | Protocol::Responses if api_key.is_empty() => {}
             Protocol::Chat | Protocol::Responses => {
                 upstream_headers.insert(
                     header::AUTHORIZATION,

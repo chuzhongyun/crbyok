@@ -28,7 +28,7 @@ describe("query keys", () => {
   it("separates two backends and two connection epochs", () => {
     expect(apiKeys.models("backend-a")).not.toEqual(apiKeys.models("backend-b"));
     expect(sessionMetaKey(1)).not.toEqual(sessionMetaKey(2));
-    expect(sessionMetaKey(1).slice(0, 2)).toEqual(["byok", "meta"]);
+    expect(sessionMetaKey(1).slice(0, 2)).not.toEqual(instanceKey("meta"));
   });
 
   it("includes the call filters in the list key", () => {

@@ -1,12 +1,16 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApiScope } from "../app/ApiScope";
 import { controlApi } from "./client";
-import { MAX_PAGE_SIZE, type CallRequest, type CallResponse, type CallSummary, type CursorTraceDetail } from "./generated";
+import {
+  MAX_PAGE_SIZE,
+  type CallRequest,
+  type CallResponse,
+  type CallSummary,
+  type CursorTraceDetail,
+} from "./generated";
 import { apiKeys, type CallListFilters } from "./keys";
 
-// One request keeps the list at the same depth the v1 endpoint returned; the
-// keyset cursor is still honoured so Stage 6 can page through a virtualized
-// list without changing the contract.
 const PAGE_SIZE = MAX_PAGE_SIZE;
 const MAX_CACHED_PAGES = 10;
 const LIVE_REFRESH_MS = 2_000;
@@ -17,14 +21,18 @@ const LIVE_REFRESH_MS = 2_000;
  * The query polls only while the calls route is mounted and the window is
  * visible; a background window keeps the pages it already has.
  */
-export function useCalls(filters: CallListFilters) {
+export function useCalls(filters: CallListFilters, paused: boolean) {
   const scope = useApiScope();
-  return useInfiniteQuery({
-    queryKey: apiKeys.calls(scope, filters),
+  const client = useQueryClient();
+  const queryKey = apiKeys.calls(scope, filters);
+  const history = useInfiniteQuery({
+    queryKey,
     queryFn: ({ pageParam, signal }) =>
       controlApi.callsList(
         {
-          limit: PAGE_SIZE,
+          limit: filters.group_by === "session" ? 12 : PAGE_SIZE,
+          group_by: filters.group_by,
+          client: filters.client,
           cursor: pageParam,
           model_hash: filters.model_hash || null,
           status: filters.status || null,
@@ -36,9 +44,40 @@ export function useCalls(filters: CallListFilters) {
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.next_cursor ?? undefined,
     maxPages: MAX_CACHED_PAGES,
-    refetchInterval: () => (document.visibilityState === "visible" ? LIVE_REFRESH_MS : false),
+    refetchInterval: (query) =>
+      !paused &&
+      query.state.data?.pages.length === 1 &&
+      query.state.data.pages[0].items.some((c) => c.status === "running")
+        ? LIVE_REFRESH_MS
+        : false,
+    refetchOnMount: false,
     refetchIntervalInBackground: false,
   });
+  // Poll only the head while reading history. Refetching every cursor would
+  // move the row being read and multiply the request rate by the page count.
+  const pages = history.data?.pages;
+  const reading = paused || (pages?.length ?? 0) > 1 || Boolean(history.data?.pageParams[0]);
+  const head = useQuery({
+    queryKey: [...queryKey, "head"],
+    queryFn: ({ signal }) => controlApi.callsList({ ...filters, group_by: "attempt", limit: 1 }, { signal }),
+    enabled: !!pages,
+    refetchOnMount: "always",
+    refetchInterval: LIVE_REFRESH_MS,
+    refetchIntervalInBackground: false,
+  });
+  const latest = head.data?.items[0];
+  const first = pages?.[0]?.items[0];
+  const changed =
+    !!latest && (!first || (latest.call_id !== first.call_id && latest.created_at_ms >= first.created_at_ms));
+  const { refetch } = history;
+  useEffect(() => {
+    if (!reading && changed && head.dataUpdatedAt > history.dataUpdatedAt && !history.isFetching) void refetch();
+  }, [reading, changed, head.dataUpdatedAt, history.dataUpdatedAt, history.isFetching, refetch]);
+  return {
+    ...history,
+    hasNew: reading && changed,
+    restart: () => client.resetQueries({ queryKey, exact: true }),
+  };
 }
 
 export function useCallSummary(callId: string) {

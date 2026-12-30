@@ -1,5 +1,9 @@
+import { usePageData } from "../../shell/ConnectionProvider";
+import { RoutePlaceholder } from "../../shell/RoutePlaceholder";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import {useLocation} from "react-router-dom";
+import {useDestination,usePageTab} from "../../routes/useDestination";
+
 import { usePreferences } from "../../app/preferences";
 import type {
   InstallRemotePluginRequest,
@@ -63,12 +67,17 @@ function createTaskId(prefix: string): string {
 }
 
 export function ExtensionsPage() {
-  const navigate = useNavigate();
+  const navigate = useDestination();
   const message = useMessage();
   const { developerMode } = usePreferences();
   const { data: pluginRuntime = null } = usePluginRuntime();
-  const { data: plugins = [] } = usePlugins();
-  const [tab, setTab] = useState<ExtensionsTab>("installed");
+  const pluginsQuery = usePlugins();
+  usePageData("extensions", !!pluginsQuery.data);
+  const { data: plugins = [] } = pluginsQuery;
+  const [currentTab,setTab]=usePageTab();
+  const runtimeFocus=new URLSearchParams(useLocation().search).get("focus")==="runtime";
+  const tab: ExtensionsTab = currentTab === "marketplace" ? "marketplace" : "installed";
+
   const [registrySettingsOpen, setRegistrySettingsOpen] = useState(false);
   const [activeTasks, setActiveTasks] = useState<Map<string, ActivePluginTask>>(() => new Map());
   const [batchUpdating, setBatchUpdating] = useState(false);
@@ -423,6 +432,8 @@ export function ExtensionsPage() {
       ? Math.max(320, Math.ceil(plugins.length / 3) * 180)
       : 320;
 
+  if (!pluginsQuery.data) return <RoutePlaceholder retry={pluginsQuery.isError ? () => void pluginsQuery.refetch() : undefined} />;
+
   return (
     <>
       {runtimeReady && (
@@ -480,8 +491,8 @@ export function ExtensionsPage() {
         </>
       )}
       <PageContent
-        title={t("扩展管理")}
-        sections={[{ key: tab === "marketplace" ? "plugin-marketplace" : "installed-plugins", estimatedHeight, content }]}
+        title={t("插件管理")}
+        sections={[{ key: tab === "marketplace" ? "plugin-marketplace" : "installed-plugins", estimatedHeight, content:runtimeFocus?<div data-focus="runtime">{runtimeReady&&<p>{t("插件运行时 {version} 已安装，可以开始使用插件。",{version:pluginRuntime.version??""})}</p>}{content}</div>:content }]}
       />
       {fileDropActive && (
         <div className={styles.dropOverlay} aria-live="polite">
@@ -608,7 +619,7 @@ function ExtensionCard({
   return (
     <Card className={styles.pluginCard}>
       <div className={styles.pluginCardTop}>
-        <img className={styles.pluginIcon} src={plugin.icon} />
+        {plugin.icon?<img className={styles.pluginIcon} src={plugin.icon} alt=""/>:<span aria-hidden="true">{plugin.name.slice(0,1)}</span>}
         <div className={styles.pluginIdentity}>
           <span className={styles.pluginName}>{plugin.name}</span>
           <span className={styles.pluginId}>{subtitle}</span>
@@ -660,7 +671,7 @@ function ExtensionCard({
             size="small"
             variant="primary"
             disabled={uninstalling}
-            label={uninstalling ? t("卸载中…") : t("配置供应商")}
+            label={uninstalling ? t("卸载中…") : plugin.resources.length?t("配置账号"):t("配置供应商")}
             onClick={() => onOpenProvider(plugin.id)}
           />
         )}

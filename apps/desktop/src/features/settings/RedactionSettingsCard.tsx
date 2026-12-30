@@ -1,3 +1,5 @@
+import {useDraftGuard} from "../../routes/useDestination";
+import { PendingContent } from "../../shell/RoutePlaceholder";
 import { useEffect, useMemo, useState } from "react";
 import type {
   CustomRedactionRule,
@@ -221,13 +223,16 @@ export function RedactionSettingsCard() {
 
   const busy = update.isPending;
 
+  useDraftGuard(dirty);
+  if (!query.data) return <PendingContent retry={query.isError ? () => void query.refetch() : undefined} />;
+
   return (
     <TitledCard title={t("隐私脱敏")}>
       <div className={styles.body}>
         <SettingRow
           title={<strong>{t("启用出站隐私脱敏")}</strong>}
           description={t(
-            "发送给上游模型前在本地将密钥、敏感词与个人数据替换为确定性占位符，响应流式返回时自动还原；原值仅存于内存、绝不落盘，且不破坏前缀缓存。",
+            "发送前在本机替换敏感内容，返回时还原。原值仅存于内存。",
           )}
           control={
             <Switch
@@ -243,7 +248,7 @@ export function RedactionSettingsCard() {
           <>
             <SettingRow
               title={<strong>{t("脱敏密钥与凭据")}</strong>}
-              description={t("自动识别 API Key、PEM 私钥、JWT、数据库连接串密码及常见 SECRET/PASSWORD 赋值。")}
+              description={t("识别 API Key、私钥、JWT、连接串密码和常见密码变量。")}
               control={
                 <Switch
                   checked={draft.mask_secrets}
@@ -256,7 +261,7 @@ export function RedactionSettingsCard() {
 
             <SettingRow
               title={<strong>{t("保留密钥格式")}</strong>}
-              description={t("密钥以同样格式的虚构密钥发出（如 sk-proj-… 仍是 sk-proj-…），而非占位符，回来时还原。")}
+              description={t("用相同格式的虚拟密钥替换原密钥。")}
               control={
                 <Switch
                   checked={draft.shape_secrets}
@@ -269,7 +274,7 @@ export function RedactionSettingsCard() {
 
             <SettingRow
               title={<strong>{t("脱敏个人数据")}</strong>}
-              description={t("自动识别邮箱、手机号、18 位身份证号（带校验位）、银行卡号（Luhn 校验）及内网 IPv4。")}
+              description={t("识别邮箱、手机号、身份证号、银行卡号和内网 IPv4。")}
               control={
                 <Switch
                   checked={draft.mask_personal}
@@ -283,7 +288,7 @@ export function RedactionSettingsCard() {
             <SettingRow
               title={<strong>{t("记录脱敏审计日志")}</strong>}
               description={t(
-                "开启后在调用详情中记录并展示脱敏命中计数、分类、前缀提示与占位符（绝不记录明文）；关闭后不写入脱敏日志。完整请求体与响应流仍受「详细记录」开关控制。",
+                "记录次数、分类、前缀提示和占位符，不记录明文。请求和响应由「详细记录」单独控制。",
               )}
               control={
                 <Switch

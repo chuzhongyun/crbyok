@@ -135,6 +135,7 @@ impl Provider for OpenAiResponsesProvider {
                 let kind = value.get("type").and_then(Value::as_str).unwrap_or(&event.event);
                 match kind {
                     "response.output_text.delta" => {
+                        if value.get("delta").and_then(Value::as_str).is_none_or(str::is_empty){continue;}
                         if thinking_open { thinking_open = false; yield ModelEvent::ThinkingEnd; }
                         if !text_open { text_open = true; yield ModelEvent::TextStart; }
                         if let Some(delta) = value.get("delta").and_then(Value::as_str) {
@@ -149,6 +150,8 @@ impl Provider for OpenAiResponsesProvider {
                         if text_open { text_open = false; yield ModelEvent::TextEnd; }
                     }
                     "response.reasoning_summary_text.delta" | "response.reasoning_text.delta" => {
+                        if value.get("delta").and_then(Value::as_str).is_none_or(str::is_empty){continue;}
+                        if text_open { text_open=false; yield ModelEvent::TextEnd; }
                         if !thinking_open { thinking_open = true; yield ModelEvent::ThinkingStart; }
                         if let Some(delta) = value.get("delta").and_then(Value::as_str) { yield ModelEvent::ThinkingDelta(delta.into()); }
                     }

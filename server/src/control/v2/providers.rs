@@ -95,6 +95,27 @@ pub(super) async fn remove(
         .into_response())
 }
 
+pub(super) async fn reachability(
+    State(service): State<ControlService>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<api::ProviderReachability>> {
+    let saved = service
+        .store()
+        .provider(&id)
+        .await?
+        .ok_or_else(|| ApiError::invalid("unknown provider"))?;
+    let url = url::Url::parse(&saved.base_url)
+        .map_err(|_| ApiError::invalid("invalid provider address"))?;
+    let client = crate::network::client_builder(service.store())
+        .await?
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(crate::Error::from)?;
+    Ok(Json(
+        crate::control::connectivity::probe(&client, url).await,
+    ))
+}
+
 pub(super) async fn discover(
     State(service): State<ControlService>,
     Path(provider_id): Path<String>,

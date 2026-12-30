@@ -3,6 +3,8 @@
 mod fake_provider;
 #[path = "support/fixtures.rs"]
 mod fixtures;
+#[path = "tool_round/image.rs"]
+mod image;
 
 use std::{
     collections::{BTreeMap, HashSet},
@@ -45,6 +47,7 @@ fn call(id: &str, name: &str) -> ToolCall {
 
 fn exec_context() -> ExecContext {
     ExecContext {
+        images: None,
         conversation_id: "conversation".into(),
         root_conversation_id: "conversation".into(),
         default_subagent_model: "model".into(),
@@ -840,6 +843,9 @@ async fn one_run_can_auto_compact_again_after_more_tool_output() {
             clear_credential: false,
             tooltip_data: "Repeated compaction".into(),
             model_id: "repeated-compaction-model".into(),
+            preset_context: None,
+            preset_effort: None,
+            preset_fast: None,
             reasoning_effort: None,
             supported_reasoning_levels: None,
             openai_endpoint: OPENAI_CHAT_ENDPOINT.into(),
@@ -881,6 +887,7 @@ async fn one_run_can_auto_compact_again_after_more_tool_output() {
     let mut output = handle.subscribe();
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: 0,
             message: Box::new(client_run_for_model(
                 "repeated-compaction-conversation",
@@ -906,6 +913,7 @@ async fn one_run_can_auto_compact_again_after_more_tool_output() {
             Some(pb::agent_server_message::Message::KvServerMessage(kv)) => {
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno,
                         message: Box::new(kv_ack(kv.id)),
                     })
@@ -917,6 +925,7 @@ async fn one_run_can_auto_compact_again_after_more_tool_output() {
                 let exec_id = exec.id;
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno,
                         message: Box::new(pb::AgentClientMessage {
                             message: Some(pb::agent_client_message::Message::ExecClientMessage(
@@ -950,6 +959,7 @@ async fn one_run_can_auto_compact_again_after_more_tool_output() {
                 seqno += 1;
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno,
                         message: Box::new(pb::AgentClientMessage {
                             message: Some(
@@ -1043,6 +1053,7 @@ async fn provider_tool_use_waits_for_client_result_then_calls_provider_again() {
     let mut output = handle.subscribe();
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: 0,
             message: Box::new(client_run()),
         })
@@ -1069,6 +1080,7 @@ async fn provider_tool_use_waits_for_client_result_then_calls_provider_again() {
             Some(pb::agent_server_message::Message::KvServerMessage(kv)) => {
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno,
                         message: Box::new(kv_ack(kv.id)),
                     })
@@ -1081,6 +1093,7 @@ async fn provider_tool_use_waits_for_client_result_then_calls_provider_again() {
                 let exec_id = exec.id;
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno,
                         message: Box::new(pb::AgentClientMessage {
                             message: Some(pb::agent_client_message::Message::ExecClientMessage(
@@ -1114,6 +1127,7 @@ async fn provider_tool_use_waits_for_client_result_then_calls_provider_again() {
                 seqno += 1;
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno,
                         message: Box::new(pb::AgentClientMessage {
                             message: Some(
@@ -1301,6 +1315,7 @@ async fn duplicate_tool_call_id_across_rounds_does_not_wedge_the_run() {
     let mut output = handle.subscribe();
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: 0,
             message: Box::new(client_run()),
         })
@@ -1322,6 +1337,7 @@ async fn duplicate_tool_call_id_across_rounds_does_not_wedge_the_run() {
             Some(pb::agent_server_message::Message::KvServerMessage(kv)) => {
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno,
                         message: Box::new(kv_ack(kv.id)),
                     })
@@ -1334,6 +1350,7 @@ async fn duplicate_tool_call_id_across_rounds_does_not_wedge_the_run() {
                 let exec_id = exec.id;
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno,
                         message: Box::new(pb::AgentClientMessage {
                             message: Some(pb::agent_client_message::Message::ExecClientMessage(
@@ -1367,6 +1384,7 @@ async fn duplicate_tool_call_id_across_rounds_does_not_wedge_the_run() {
                 seqno += 1;
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno,
                         message: Box::new(pb::AgentClientMessage {
                             message: Some(

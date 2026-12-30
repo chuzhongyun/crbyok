@@ -1,0 +1,9 @@
+# Example values only. Use separate, dedicated directories for this site.
+domain = "remote.example.invalid"
+https_port = 8443
+relay_port = 9781
+cert_dir = "./certs"
+dist_dir = "../../apps/web-remote/dist"
+account_port = 9782
+identity_domain = "id.example.invalid"
+secrets_dir = "/etc/crbyok/remote"

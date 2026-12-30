@@ -44,8 +44,23 @@ pub(super) async fn list(
         to_ms: query.to_ms,
     };
     let store = service.store();
-    let provider = store.llm_calls_page(&page).await?;
-    let official = store.official_cursor_traces_page(&page).await?;
+    let mode = query.group_by.as_deref().unwrap_or("attempt");
+    if !matches!(mode, "attempt" | "request" | "session") {
+        return Err(ApiError::invalid("unknown call grouping"));
+    }
+    let grouped = mode != "attempt" || query.client.is_some();
+    let (provider, official, next) = if grouped {
+        let groups = store
+            .call_groups(&page, mode, query.client.as_deref())
+            .await?;
+        (groups.calls, groups.traces, groups.next)
+    } else {
+        (
+            store.llm_calls_page(&page).await?,
+            store.official_cursor_traces_page(&page).await?,
+            None,
+        )
+    };
 
     let mut items = provider
         .into_iter()
@@ -67,6 +82,12 @@ pub(super) async fn list(
             .cmp(&left.created_at_ms)
             .then_with(|| right.call_id.cmp(&left.call_id))
     });
+    if grouped {
+        return Ok(Json(CallPage {
+            items,
+            next_cursor: next.map(|(time, id)| KeysetCursor::new(time, id).encode()),
+        }));
+    }
     let has_more = items.len() > limit;
     items.truncate(limit);
     let next_cursor = has_more.then(|| {

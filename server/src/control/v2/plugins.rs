@@ -35,6 +35,10 @@ pub(super) async fn remove(
     Path(plugin_id): Path<String>,
 ) -> ApiResult<StatusCode> {
     service.remove_plugin_configuration(&plugin_id).await?;
+    service
+        .client_harnesses()
+        .sync_model_catalogs_if_enabled()
+        .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -43,6 +47,10 @@ pub(super) async fn uninstall(
     Path(plugin_id): Path<String>,
 ) -> ApiResult<StatusCode> {
     service.uninstall_plugin(&plugin_id).await?;
+    service
+        .client_harnesses()
+        .sync_model_catalogs_if_enabled()
+        .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -59,6 +67,10 @@ pub(super) async fn registry_install(
 ) -> ApiResult<Json<api::InstallRemotePluginResult>> {
     let input: crate::plugin::InstallRemotePluginInput = convert_json(body)?;
     let result = service.install_remote_plugin(input).await?;
+    service
+        .client_harnesses()
+        .sync_model_catalogs_if_enabled()
+        .await;
     Ok(Json(convert_json(result)?))
 }
 
@@ -115,6 +127,10 @@ pub(super) async fn form_submit(
     let result = service
         .plugin_form_submit(&plugin_id, &resource_type, &method_id, body.values)
         .await?;
+    service
+        .client_harnesses()
+        .sync_model_catalogs_if_enabled()
+        .await;
     Ok(Json(convert_json(result)?))
 }
 
@@ -130,6 +146,12 @@ pub(super) async fn oauth_poll(
             .map_err(|error| ApiError::invalid(format!("invalid oauth poll body: {error}")))?
     };
     let result = service.plugin_oauth_poll(&session_id, req.code).await?;
+    if matches!(result, crate::plugin::OAuthPollResponse::Completed { .. }) {
+        service
+            .client_harnesses()
+            .sync_model_catalogs_if_enabled()
+            .await;
+    }
     Ok(Json(convert_json(result)?))
 }
 
@@ -142,6 +164,10 @@ pub(super) async fn import_resources(
     let result = service
         .plugin_import(&plugin_id, &resource_type, files)
         .await?;
+    service
+        .client_harnesses()
+        .sync_model_catalogs_if_enabled()
+        .await;
     Ok(Json(convert_json(result)?))
 }
 
@@ -204,6 +230,10 @@ pub(super) async fn delete_resource(
     service
         .plugin_delete_resource(&plugin_id, &resource_type, &resource_id)
         .await?;
+    service
+        .client_harnesses()
+        .sync_model_catalogs_if_enabled()
+        .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -257,7 +287,8 @@ pub(super) async fn set_model_enabled(
     ApiJson(body): ApiJson<api::PluginModelEnabledRequest>,
 ) -> ApiResult<StatusCode> {
     service
-        .plugin_set_model_enabled(&plugin_id, &provider_id, &body.model_id, body.enabled)
+        .plugin_registry()
+        .set_model_enabled(&plugin_id, &provider_id, &body)
         .await?;
     service
         .client_harnesses()
@@ -314,7 +345,9 @@ pub(super) async fn open_url(
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn convert_json<S: serde::Serialize, T: serde::de::DeserializeOwned>(value: S) -> ApiResult<T> {
+pub(super) fn convert_json<S: serde::Serialize, T: serde::de::DeserializeOwned>(
+    value: S,
+) -> ApiResult<T> {
     let raw = serde_json::to_value(value).map_err(crate::Error::from)?;
     serde_json::from_value(raw)
         .map_err(|error| ApiError::invalid(format!("plugin contract mismatch: {error}")))

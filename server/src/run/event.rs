@@ -39,7 +39,8 @@ impl From<crate::Error> for RunFailure {
             Error::PayloadTooLarge(limit) => {
                 Self::Protocol(format!("request body exceeds the {limit}-byte limit"))
             }
-            Error::Provider(message) => Self::Provider(message),
+            Error::PluginResource => Self::Provider(error.to_string()),
+            Error::Provider(message) | Error::Upstream { message, .. } => Self::Provider(message),
             Error::Store(message) => Self::Store(message),
             Error::Cancelled => Self::Client("run was cancelled".into()),
             Error::Http(error) => Self::Provider(error.to_string()),

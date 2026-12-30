@@ -22,7 +22,7 @@ export function FormField({ label, hint, className, children }: { label: string;
   return <label className={[styles.field, className].filter(Boolean).join(" ")}>
     <div className={styles.label}>
       <div>{label}</div>
-      {hint && <TooltipTrigger label={hint}><div className={styles.hint}><Icon icon={informationOutlineIcon} size="1.1em" /></div></TooltipTrigger>}
+      {hint && <TooltipTrigger label={hint}><div className={styles.hint} tabIndex={0}><Icon icon={informationOutlineIcon} size="1.1em" /></div></TooltipTrigger>}
     </div>
     {children}
   </label>;

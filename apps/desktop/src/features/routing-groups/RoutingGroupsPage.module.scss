@@ -1,0 +1,221 @@
+@use "../../styles/typography" as type;
+
+.editor,
+.card,
+.block,
+.stack,
+.summary,
+.empty,
+.member {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 10px;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.editor,
+.card,
+.row,
+.empty {
+  container-type: inline-size;
+  padding: 16px 18px;
+}
+
+.editor {
+  gap: 18px;
+}
+.card {
+  gap: 11px;
+}
+.empty {
+  padding-block: 30px;
+  text-align: center;
+}
+.line,
+.row,
+.chips,
+.status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+.row {
+  gap: 12px;
+  margin-top: 10px;
+}
+.grow {
+  flex: 1;
+}
+.summary {
+  flex: 1 1 126px;
+  gap: 3px;
+}
+.numeric { width: 126px; }
+.number {
+  width: 80px;
+}
+.search {
+  width: min(230px, 100%);
+}
+.member {
+  border-bottom: 1px solid var(--vscode-sideBar-border);
+  padding-bottom: 10px;
+}
+
+.field {
+  display: grid;
+  align-items: start;
+  gap: 12px;
+  grid-template-columns: 74px minmax(0, 1fr);
+  > span:first-child {
+    font-weight: 550;
+    padding-top: 6px;
+  }
+  @container (width < 540px) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+    > span:first-child {
+      padding-top: 0;
+    }
+  }
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 12px;
+  padding-top: 10px;
+}
+
+.handle,
+.plain,
+.copy,
+.chip {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  line-height: 1.5;
+  padding: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.summary a {color:inherit;text-underline-offset:3px}
+.plain {
+  font-weight: 600;
+  justify-self: start;
+}
+.handle {
+  cursor: grab;
+  white-space: nowrap;
+  padding: 3px;
+}
+.handle:active {
+  cursor: grabbing;
+}
+.plain:hover,
+.handle:hover,
+.copy:hover {
+  color: var(--vscode-textLink-foreground);
+}
+
+.note,
+.copy,
+.empty span,
+.summary > span,
+.status,
+.handle,
+.warning,
+.green,
+.badge,
+.chip {
+  color: var(--vscode-descriptionForeground);
+  line-height: 1.5;
+  font-size: type.$font-size-xs;
+}
+
+.copy {
+  font-family: ui-monospace, monospace;
+}
+.badge {
+  color: var(--vscode-textLink-foreground);
+}
+.chips,
+.status {
+  margin-inline-start: 24px;
+  gap: 6px 10px;
+}
+.chip {
+  border: 1px solid var(--vscode-sideBar-border);
+  padding: 3px 9px;
+  border-radius: 7px;
+  color: var(--vscode-foreground);
+  cursor: default;
+}
+button.chip:not(:disabled) {
+  cursor: pointer;
+}
+button.chip:hover:not(:disabled) {
+  background: var(--vscode-list-hoverBackground);
+}
+.chip[aria-pressed="true"] {
+  color: var(--vscode-textLink-foreground);
+  background: var(--vscode-editor-selectionBackground);
+  border-color: var(--vscode-focusBorder);
+}
+.chip[data-off="true"],
+.chip:disabled {
+  opacity: 0.6;
+}
+.green {
+  color: var(--oa-status-success);
+}
+.warning {
+  color: var(--oa-status-warning);
+}
+.block {
+  padding: 12px;
+  border: 1px solid var(--vscode-sideBar-border);
+  border-radius: 8px;
+  gap: 9px;
+}
+.advanced,
+.discovery {
+  border-top: 1px solid var(--vscode-sideBar-border);
+  padding-top: 12px;
+  min-width: 0;
+  summary {
+    cursor: pointer;
+    padding-block: 3px;
+    font-weight: 550;
+  }
+  summary .note {
+    margin-left: 10px;
+    font-weight: normal;
+  }
+  > .stack {
+    padding: 14px 0 0;
+    gap: 16px;
+  }
+}
+.textarea {
+  color: var(--vscode-input-foreground);
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border);
+  border-radius: 7px;
+  min-height: 154px;
+  padding: 12px;
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+}

@@ -11,15 +11,20 @@ pub async fn parts(
     text: String,
     blobs: &BlobSynchronizer,
 ) -> Result<Vec<ContentPart>> {
-    let mut parts = vec![ContentPart::Text { text }];
+    let mut image_parts = Vec::new();
     if let Some(context) = &message.selected_context {
         for image in &context.selected_images {
-            parts.push(ContentPart::Image {
+            image_parts.push(ContentPart::Image {
                 mime_type: image_mime_type(image)?,
                 data: image_data(image, blobs).await?,
             });
         }
     }
+    let mut parts = Vec::with_capacity(image_parts.len() + 1);
+    if !text.trim().is_empty() || image_parts.is_empty() {
+        parts.push(ContentPart::Text { text });
+    }
+    parts.extend(image_parts);
     Ok(parts)
 }
 

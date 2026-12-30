@@ -52,7 +52,7 @@ impl RecoveryReport {
 impl Store {
     /// Identity of this process in lease rows.
     pub fn instance_id(&self) -> &str {
-        &self.instance_id
+        &self.integrity.generation
     }
 
     /// Claims the Conversation for `run_id`, replacing and cancelling the
@@ -81,6 +81,12 @@ impl Store {
                 .bind(now)
                 .bind(replaced)
                 .execute(&mut **tx)
+                .await?;
+                super::overview::aggregate::finish(
+                    tx,
+                    super::overview::aggregate::Running::Run(replaced),
+                    "cancelled",
+                )
                 .await?;
                 sqlx::query(
                     "UPDATE llm_calls SET status = 'cancelled', finished_at_ms = ?,
@@ -218,6 +224,12 @@ impl Store {
         .execute(&mut *tx)
         .await?
         .rows_affected();
+        super::overview::aggregate::finish(
+            &mut tx,
+            super::overview::aggregate::Running::All,
+            "error",
+        )
+        .await?;
         let interrupted_llm_calls = sqlx::query(
             "UPDATE llm_calls
              SET status = 'error',

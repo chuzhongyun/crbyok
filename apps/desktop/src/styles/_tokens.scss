@@ -5,8 +5,12 @@
   --oa-control-height-lg: 36px;
 
   // Layout spacing & radii
+  --oa-gap-sm: 8px;
+  --oa-gap-md: 12px;
   --oa-space-card: 16px;
-  --oa-radius-control: 5px;
+  --oa-section-gap: 24px;
+  --oa-divider: color-mix(in srgb, var(--vscode-sideBar-border) 72%, transparent);
+  --oa-radius-control: 7px;
   --oa-radius-pill: 999px;
 
   // Unified stacking layers (sticky < header < toolbar < ad < modal < popover < tooltip < toast)

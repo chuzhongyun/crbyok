@@ -20,7 +20,7 @@ use crate::{
 
 pub(crate) use invocation::RedactionDecision;
 pub use local_model::{LocalModelState, LocalModelStatus};
-pub(crate) use stream::RestoreMetrics;
+pub(crate) use stream::RestoreHandle;
 
 const MAX_CUSTOM_WORDS: usize = 200;
 const MAX_CUSTOM_WORD_LEN: usize = 256;
@@ -249,6 +249,8 @@ pub struct RedactionAuditItem {
     pub head: String,
     pub len: usize,
     pub count: usize,
+    #[serde(default)]
+    pub restored: usize,
     pub action: RedactionAction,
 }
 
@@ -317,12 +319,13 @@ impl RedactionEngine {
     pub(crate) fn wrap_restore_stream(
         &self,
         source: ProviderStream,
-        shaped_tokens: Vec<String>,
-    ) -> (ProviderStream, Arc<RestoreMetrics>) {
-        let metrics = Arc::new(RestoreMetrics::default());
+    ) -> (ProviderStream, RestoreHandle) {
+        let metrics = Arc::new(stream::RestoreMetrics::default());
+        let shaped_tokens = self.vault.active_shaped_tokens();
         let wrapped =
             stream::wrap_restore_stream(source, self.vault.clone(), shaped_tokens, metrics.clone());
-        (wrapped, metrics)
+        let handle = RestoreHandle::new(metrics, self.vault.clone());
+        (wrapped, handle)
     }
 
     /// Runs a pure, isolated preview on `text` without polluting the live vault's `known` index.
@@ -378,14 +381,13 @@ impl RedactionEngine {
             let placeholder = if action == RedactionAction::Warn {
                 value.to_owned()
             } else {
-                let (token, _) = preview_vault.issue_token(
+                preview_vault.issue_token(
                     &span.kind,
                     value,
                     span.is_secret,
                     effective.shape_secrets,
                     false,
-                );
-                token
+                )
             };
             hits.push(RedactionPreviewHit {
                 kind: span.kind,
@@ -539,14 +541,14 @@ mod tests {
 
         let RedactionDecision::Proceed {
             invocation: masked,
-            active_shaped_tokens,
-            ..
+            audit,
         } = engine.evaluate_invocation(&settings, inv).await
         else {
             panic!("expected proceed");
         };
+        let active_shaped_tokens = engine.vault.active_shaped_tokens();
         assert_eq!(active_shaped_tokens.len(), 1);
-        let fake_key = &active_shaped_tokens[0];
+        let fake_key = active_shaped_tokens[0].clone();
         assert!(fake_key.starts_with("sk-proj-"));
         assert_eq!(fake_key.len(), real_key.len());
         assert_ne!(fake_key, real_key);
@@ -588,8 +590,7 @@ mod tests {
         events.push(Ok(ModelEvent::Done(FinishReason::ToolUse)));
 
         let source: ProviderStream = Box::pin(futures_util::stream::iter(events));
-        let (mut restored_stream, metrics) =
-            engine.wrap_restore_stream(source, active_shaped_tokens);
+        let (mut restored_stream, handle) = engine.wrap_restore_stream(source);
 
         let mut text_out = String::new();
         let mut tool_out = String::new();
@@ -606,7 +607,100 @@ mod tests {
             serde_json::from_str(&tool_out).expect("valid restored JSON");
         assert_eq!(parsed["key"], real_key);
         assert_eq!(parsed["pw"], "my\"secret\\pw99");
-        assert_eq!(metrics.snapshot(), (3, 0));
+        let finalized = handle.finalize_audit(audit).expect("finalized audit");
+        assert_eq!(finalized.restored, 3);
+        assert_eq!(finalized.unresolved, 0);
+        let key_item = finalized
+            .items
+            .iter()
+            .find(|item| item.placeholder == fake_key)
+            .expect("shaped key audit item");
+        assert_eq!(key_item.restored, 2);
+        let pw_item = finalized
+            .items
+            .iter()
+            .find(|item| item.placeholder == pw_placeholder)
+            .expect("password audit item");
+        assert_eq!(pw_item.restored, 1);
+    }
+
+    #[tokio::test]
+    async fn cross_turn_restores_placeholders_and_shaped_keys_when_current_turn_has_zero_masks() {
+        let engine = RedactionEngine::new();
+        let settings = RedactionSettings {
+            enabled: true,
+            mask_secrets: true,
+            shape_secrets: true,
+            custom_words: vec!["ProjectOrion".into()],
+            ..Default::default()
+        };
+
+        let real_key = "sk-proj-AbCdEf1234567890GhIjKlMnOpQrSt";
+        let turn1 = test_invocation(vec![ProjectedMessage {
+            message_id: "m1".into(),
+            role: Role::User,
+            content: ProjectedContent::Parts(vec![ContentPart::Text {
+                text: format!("Key {real_key} for ProjectOrion"),
+            }]),
+        }]);
+        let RedactionDecision::Proceed {
+            invocation: masked1,
+            ..
+        } = engine.evaluate_invocation(&settings, turn1).await
+        else {
+            panic!("expected proceed");
+        };
+        let ProjectedContent::Parts(parts1) = &masked1.request.history[0].content else {
+            panic!("expected parts");
+        };
+        let ContentPart::Text { text: text1 } = &parts1[0] else {
+            panic!("expected text");
+        };
+        let term_start = text1.find("{{TERM_").expect("term placeholder");
+        let term_end = text1[term_start..].find("}}").unwrap() + term_start + 2;
+        let term_placeholder = text1[term_start..term_end].to_owned();
+        let fake_key = engine.vault.active_shaped_tokens()[0].clone();
+
+        // Turn 2 has NO raw secrets (only benign text); audit is None, yet model echoes prior tokens.
+        let turn2 = test_invocation(vec![ProjectedMessage {
+            message_id: "m2".into(),
+            role: Role::User,
+            content: ProjectedContent::Parts(vec![ContentPart::Text {
+                text: "Please print the previous key and project name.".into(),
+            }]),
+        }]);
+        let RedactionDecision::Proceed { audit: audit2, .. } =
+            engine.evaluate_invocation(&settings, turn2).await
+        else {
+            panic!("expected proceed");
+        };
+        assert!(audit2.is_none());
+
+        let reply = format!("Key={fake_key} Project={term_placeholder}");
+        let source: ProviderStream = Box::pin(futures_util::stream::iter(vec![
+            Ok(ModelEvent::TextDelta(reply)),
+            Ok(ModelEvent::Done(FinishReason::Stop)),
+        ]));
+        let (mut restored_stream, handle) = engine.wrap_restore_stream(source);
+        let mut out = String::new();
+        while let Some(ev) = restored_stream.next().await {
+            if let ModelEvent::TextDelta(delta) = ev.unwrap() {
+                out.push_str(&delta);
+            }
+        }
+        assert_eq!(out, format!("Key={real_key} Project=ProjectOrion"));
+
+        let finalized = handle
+            .finalize_audit(audit2)
+            .expect("synthesized cross-turn audit");
+        assert_eq!(finalized.total_masked, 0);
+        assert_eq!(finalized.restored, 2);
+        assert_eq!(finalized.unresolved, 0);
+        assert_eq!(finalized.items.len(), 2);
+        assert!(finalized
+            .items
+            .iter()
+            .all(|item| item.finder == "vault" && item.count == 0 && item.restored == 1));
     }
 
     #[tokio::test]

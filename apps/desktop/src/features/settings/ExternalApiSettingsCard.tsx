@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import {useDraftGuard} from "../../routes/useDestination";
+import { PendingContent } from "../../shell/RoutePlaceholder";
+import { useState } from "react";
 import type { CredentialMutation } from "../../api/generated";
 import { useExternalApiSettings, useSetExternalApiSettings } from "../../api/settings";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
-import { FormField, SecretTextInput } from "../../ui/FormControls";
+import { FormField, SecretTextInput, TextInput } from "../../ui/FormControls";
 import { Switch } from "../../ui/Switch";
 import { TitledCard } from "../../ui/TitledCard";
 import { useMessage } from "../../ui/message";
@@ -14,17 +16,12 @@ export function ExternalApiSettingsCard({ servicePort }: { servicePort: number }
   const query = useExternalApiSettings();
   const update = useSetExternalApiSettings();
   const saved = query.data ?? null;
-  const [enabled, setEnabled] = useState(false);
+  const [enabledDraft, setEnabled] = useState<boolean>();
+  const enabled = enabledDraft ?? saved?.enabled ?? false;
+  const [bodySizeDraft, setBodySizeDraft] = useState<number>();
+  const bodySize = bodySizeDraft ?? saved?.max_body_size_mib ?? 64;
   const [apiKeyDraft, setApiKeyDraft] = useState("");
   const [clearSecret, setClearSecret] = useState(false);
-
-  useEffect(() => {
-    if (saved) {
-      setEnabled(saved.enabled);
-      setApiKeyDraft("");
-      setClearSecret(false);
-    }
-  }, [saved]);
 
   const save = async () => {
     try {
@@ -34,7 +31,8 @@ export function ExternalApiSettingsCard({ servicePort }: { servicePort: number }
         : trimmed
           ? { action: "replace", value: trimmed }
           : { action: "keep" };
-      await update.mutateAsync({ enabled, credential });
+      await update.mutateAsync({ enabled, max_body_size_mib: bodySize, credential });
+      setEnabled(undefined);
       setApiKeyDraft("");
       setClearSecret(false);
       message(t("外部 API 设置已保存"));
@@ -45,7 +43,10 @@ export function ExternalApiSettingsCard({ servicePort }: { servicePort: number }
 
   const address = `http://127.0.0.1:${servicePort}/byok/v1`;
   const saving = update.isPending;
-  const changed = Boolean(saved && (saved.enabled !== enabled || apiKeyDraft.trim().length > 0 || clearSecret));
+  const changed = Boolean(saved && (saved.enabled !== enabled || saved.max_body_size_mib !== bodySize || apiKeyDraft.trim().length > 0 || clearSecret));
+
+  useDraftGuard(changed);
+  if (!query.data) return <PendingContent retry={query.isError ? () => void query.refetch() : undefined} />;
 
   return <TitledCard title={t("外部 API")} action={<Button size="small" variant="primary" disabled={!changed || saving} onClick={() => void save()}>
     {saving ? t("保存中…") : t("保存")}
@@ -71,6 +72,20 @@ export function ExternalApiSettingsCard({ servicePort }: { servicePort: number }
           autoComplete="new-password"
           disabled={!saved || saving || clearSecret}
           onChange={(event) => setApiKeyDraft(event.target.value)}
+        />
+      </FormField>
+      <FormField
+        label={t("最大请求体大小（MiB）")}
+        hint={t("范围为 1–512 MiB，仅限制本机网关接收的请求大小，不代表模型上下文上限。")}
+      >
+        <TextInput
+          type="number"
+          min={1}
+          max={512}
+          step={1}
+          value={bodySize}
+          disabled={!saved || saving}
+          onChange={(event) => setBodySizeDraft(Math.min(512, Math.max(1, Number(event.target.value) || 1)))}
         />
       </FormField>
       {saved?.has_secret && <Checkbox

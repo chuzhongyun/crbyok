@@ -1,24 +1,32 @@
 //! Buffers Conversation steps that have not yet been persisted.
 use std::time::Duration;
 
-use crate::cursor::{protocol::proto::agent::v1 as pb, tools::tool_call_result::ToolCompletion};
+use crate::cursor::{
+    protocol::proto::agent::v1 as pb,
+    tools::{edit::EditWrite, tool_call_result::ToolCompletion},
+};
 
 #[derive(Default)]
 pub struct PendingSteps {
     pub steps: Vec<pb::ConversationStep>,
     pub read_paths: Vec<String>,
+    pub(super) file_edits: Vec<(String, EditWrite)>,
 }
 
 #[derive(Default)]
 pub struct StepBuffer {
     steps: Vec<pb::ConversationStep>,
     read_paths: Vec<String>,
+    file_edits: Vec<(String, EditWrite)>,
     text: String,
     thinking: String,
 }
 
 impl StepBuffer {
     pub fn text_delta(&mut self, delta: &str) {
+        if !delta.is_empty() {
+            self.finish_thinking(Duration::ZERO);
+        }
         self.text.push_str(delta);
     }
 
@@ -36,6 +44,9 @@ impl StepBuffer {
     }
 
     pub fn thinking_delta(&mut self, delta: &str) {
+        if !delta.is_empty() {
+            self.finish_text();
+        }
         self.thinking.push_str(delta);
     }
 
@@ -53,7 +64,8 @@ impl StepBuffer {
         });
     }
 
-    pub fn tool_completed(&mut self, completion: &ToolCompletion) {
+    pub fn tool_completed(&mut self, completion: ToolCompletion) {
+        self.finish_model_attempt();
         if let Some(pb::tool_call::Tool::ReadToolCall(read)) = &completion.tool_call().tool {
             if matches!(
                 read.result
@@ -73,6 +85,9 @@ impl StepBuffer {
                 completion.tool_call().clone(),
             )),
         });
+        if let Some(edit) = completion.file_edit {
+            self.file_edits.push(edit);
+        }
     }
 
     pub fn finish_model_attempt(&mut self) {
@@ -98,6 +113,7 @@ impl StepBuffer {
         PendingSteps {
             steps: std::mem::take(&mut self.steps),
             read_paths: std::mem::take(&mut self.read_paths),
+            file_edits: std::mem::take(&mut self.file_edits),
         }
     }
 }
@@ -105,6 +121,27 @@ impl StepBuffer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn interleaved_output_retains_arrival_order() {
+        let mut buffer = StepBuffer::default();
+        buffer.text_delta("A");
+        buffer.thinking_delta("");
+        buffer.thinking_delta("B");
+        buffer.text_delta("C");
+        buffer.finish_model_attempt();
+        let parts = buffer
+            .take()
+            .steps
+            .into_iter()
+            .map(|s| match s.message.unwrap() {
+                pb::conversation_step::Message::AssistantMessage(m) => m.text,
+                pb::conversation_step::Message::ThinkingMessage(m) => m.text,
+                _ => panic!(),
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(parts, ["A", "B", "C"]);
+    }
 
     #[test]
     fn failed_attempt_output_is_retained_for_the_next_checkpoint() {

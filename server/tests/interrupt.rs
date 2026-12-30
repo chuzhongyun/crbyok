@@ -39,6 +39,7 @@ async fn finalizing_rejects_late_messages_for_the_next_run() {
     let prepared = PreparedRun {
         run_id: RunId::new("finalizing-run"),
         cursor_request_id: None,
+        cursor_http_version: None,
         conversation_id,
         kind: RunKind::Root,
         model: ModelSpec::new("model"),
@@ -101,6 +102,7 @@ async fn break_messages_emits_one_cycle_boundary_before_the_runtime_commit() {
     let prepared = PreparedRun {
         run_id: RunId::new("cycle-boundary-run"),
         cursor_request_id: None,
+        cursor_http_version: None,
         conversation_id,
         kind: RunKind::Root,
         model: ModelSpec::new("model"),
@@ -178,6 +180,7 @@ async fn a_replaced_run_cannot_overwrite_its_cancelled_status() {
     let prepared = |run_id: &str| PreparedRun {
         run_id: RunId::new(run_id),
         cursor_request_id: None,
+        cursor_http_version: None,
         conversation_id: conversation_id.clone(),
         kind: RunKind::Root,
         model: ModelSpec::new("model"),
@@ -298,6 +301,7 @@ async fn client_heartbeat_returns_a_server_protocol_heartbeat() {
             },
         },
         None,
+        None,
     )
     .await
     .unwrap();
@@ -351,6 +355,7 @@ async fn runtime_cancel_action_aborts_active_exec_before_canceled_end_stream() {
     let mut output = handle.subscribe();
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: 0,
             message: Box::new(client_run()),
         })
@@ -375,6 +380,7 @@ async fn runtime_cancel_action_aborts_active_exec_before_canceled_end_stream() {
             Some(pb::agent_server_message::Message::KvServerMessage(kv)) => {
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno: append_seqno,
                         message: Box::new(kv_ack(kv.id)),
                     })
@@ -389,6 +395,7 @@ async fn runtime_cancel_action_aborts_active_exec_before_canceled_end_stream() {
 
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: append_seqno,
             message: Box::new(runtime_cancel_action()),
         })
@@ -443,6 +450,7 @@ async fn queued_user_message_after_turn_ended_starts_the_next_turn() {
     let mut output = handle.subscribe();
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: 0,
             message: Box::new(client_run_for(
                 "queued-after-turn",
@@ -463,6 +471,7 @@ async fn queued_user_message_after_turn_ended_starts_the_next_turn() {
             seqno: append_seqno,
             message: runtime_user_message(),
         },
+        None,
         None,
     )
     .await
@@ -525,6 +534,7 @@ async fn runtime_user_message_action_interrupts_and_continues_with_new_message()
     let mut output = handle.subscribe();
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: 0,
             message: Box::new(client_run_for(
                 "user-message-request",
@@ -553,6 +563,7 @@ async fn runtime_user_message_action_interrupts_and_continues_with_new_message()
     }
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: append_seqno,
             message: Box::new(runtime_user_message()),
         })
@@ -614,6 +625,7 @@ async fn runtime_user_message_reports_delivered_and_appended() {
     let mut output = handle.subscribe();
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: 0,
             message: Box::new(client_run_for(
                 "user-message-events-request",
@@ -638,6 +650,7 @@ async fn runtime_user_message_reports_delivered_and_appended() {
     }
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: append_seqno,
             message: Box::new(runtime_user_message()),
         })
@@ -725,6 +738,7 @@ async fn tool_call_with_empty_arguments_does_not_fail_the_run() {
     let mut output = handle.subscribe();
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: 0,
             message: Box::new(client_run_for(
                 "empty-args-request",
@@ -792,6 +806,7 @@ async fn injected_user_context_restarts_only_the_active_model_cycle() {
     let mut output = handle.subscribe();
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: 0,
             message: Box::new(client_run_for("inject-request", "inject-conversation")),
         })
@@ -813,6 +828,7 @@ async fn injected_user_context_restarts_only_the_active_model_cycle() {
     }
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: append_seqno,
             message: Box::new(runtime_injection()),
         })
@@ -904,6 +920,7 @@ async fn injected_user_context_aborts_pending_tools_and_ignores_late_results() {
     let mut output = handle.subscribe();
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: 0,
             message: Box::new(client_run_for(
                 "interrupt-tool-request",
@@ -917,6 +934,7 @@ async fn injected_user_context_aborts_pending_tools_and_ignores_late_results() {
     let exec_id = wait_for_exec(&handle, &mut output, &mut append_seqno, "Read").await;
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: append_seqno,
             message: Box::new(runtime_injection_for(
                 "tool-injection",
@@ -955,6 +973,7 @@ async fn injected_user_context_aborts_pending_tools_and_ignores_late_results() {
 
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: append_seqno,
             message: Box::new(read_success(exec_id)),
         })
@@ -1014,6 +1033,7 @@ async fn injected_user_context_detaches_subagents_without_cancelling_them() {
     let mut output = handle.subscribe();
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: 0,
             message: Box::new(client_run_for(
                 "detach-subagent-request",
@@ -1027,6 +1047,7 @@ async fn injected_user_context_detaches_subagents_without_cancelling_them() {
     let exec_id = wait_for_exec(&handle, &mut output, &mut append_seqno, "Task").await;
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: append_seqno,
             message: Box::new(runtime_injection_for(
                 "subagent-injection",
@@ -1063,6 +1084,7 @@ async fn injected_user_context_detaches_subagents_without_cancelling_them() {
 
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: append_seqno,
             message: Box::new(subagent_success(exec_id)),
         })
@@ -1108,6 +1130,9 @@ async fn injected_user_context_interrupts_automatic_compaction() {
             anthropic_max_tokens: None,
             anthropic_thinking_effort: None,
             thinking_budget_tokens: None,
+            preset_context: None,
+            preset_effort: None,
+            preset_fast: None,
         })
         .await
         .unwrap();
@@ -1171,6 +1196,7 @@ async fn injected_user_context_interrupts_automatic_compaction() {
     action.user_message.as_mut().unwrap().message_id = "compaction-user".into();
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: 0,
             message: Box::new(compacting_request),
         })
@@ -1192,6 +1218,7 @@ async fn injected_user_context_interrupts_automatic_compaction() {
     }
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: append_seqno,
             message: Box::new(runtime_injection_for(
                 "compaction-injection",
@@ -1270,6 +1297,7 @@ async fn stale_context_injection_is_rejected_without_failing_the_active_run() {
     let mut output = handle.subscribe();
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: 0,
             message: Box::new(client_run_for(
                 "active-request",
@@ -1294,6 +1322,7 @@ async fn stale_context_injection_is_rejected_without_failing_the_active_run() {
     }
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: append_seqno,
             message: Box::new(runtime_injection_for("stale-injection", "replaced-request")),
         })
@@ -1302,6 +1331,7 @@ async fn stale_context_injection_is_rejected_without_failing_the_active_run() {
     append_seqno += 1;
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: append_seqno,
             message: Box::new(runtime_injection_for("stale-injection", "replaced-request")),
         })
@@ -1383,6 +1413,7 @@ async fn unsupported_runtime_action_is_ignored_without_failing_the_active_run() 
     let mut output = handle.subscribe();
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: 0,
             message: Box::new(client_run_for(
                 "unsupported-action-request",
@@ -1408,6 +1439,7 @@ async fn unsupported_runtime_action_is_ignored_without_failing_the_active_run() 
 
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: append_seqno,
             message: Box::new(runtime_unsupported_action()),
         })
@@ -1474,6 +1506,7 @@ async fn cancel_subagent_action_aborts_the_target_task_and_keeps_the_parent_runn
     let mut output = handle.subscribe();
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: 0,
             message: Box::new(client_run_for(
                 "cancel-subagent-request",
@@ -1496,6 +1529,7 @@ async fn cancel_subagent_action_aborts_the_target_task_and_keeps_the_parent_runn
             Some(pb::agent_server_message::Message::KvServerMessage(kv)) => {
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno: append_seqno,
                         message: Box::new(kv_ack(kv.id)),
                     })
@@ -1517,6 +1551,7 @@ async fn cancel_subagent_action_aborts_the_target_task_and_keeps_the_parent_runn
 
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: append_seqno,
             message: Box::new(runtime_cancel_subagent("task-call")),
         })
@@ -1544,6 +1579,7 @@ async fn cancel_subagent_action_aborts_the_target_task_and_keeps_the_parent_runn
             Some(pb::agent_server_message::Message::KvServerMessage(kv)) => {
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno: append_seqno,
                         message: Box::new(kv_ack(kv.id)),
                     })
@@ -1557,6 +1593,7 @@ async fn cancel_subagent_action_aborts_the_target_task_and_keeps_the_parent_runn
 
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: append_seqno,
             message: Box::new(subagent_aborted(exec_id)),
         })
@@ -1580,6 +1617,7 @@ async fn cancel_subagent_action_aborts_the_target_task_and_keeps_the_parent_runn
             Some(pb::agent_server_message::Message::KvServerMessage(kv)) => {
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno: append_seqno,
                         message: Box::new(kv_ack(kv.id)),
                     })
@@ -1787,6 +1825,7 @@ async fn run_to_end(
     let mut output = handle.subscribe();
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: 0,
             message: Box::new(request),
         })
@@ -1876,6 +1915,7 @@ async fn acknowledge_kv(
     if let Some(pb::agent_server_message::Message::KvServerMessage(kv)) = server.message {
         handle
             .command(TransportCommand::Append {
+                http_version: None,
                 seqno: *append_seqno,
                 message: Box::new(kv_ack(kv.id)),
             })

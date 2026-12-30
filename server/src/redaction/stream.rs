@@ -16,39 +16,125 @@ use std::{
 
 use async_stream::try_stream;
 use futures_util::StreamExt;
+use parking_lot::Mutex;
 
 use crate::provider::{ModelEvent, ProviderStream};
 
-use super::{rules::is_placeholder_token, vault::RedactionVault};
+use super::{
+    rules::is_placeholder_token, vault::RedactionVault, RedactionAction, RedactionAudit,
+    RedactionAuditItem,
+};
 
 /// Maximum length of a `{{KIND_xxxxxxxx}}` placeholder (`2 + 16 + 1 + 8 + 2 = 29`, padded to 36).
 const MAX_PLACEHOLDER_BYTES: usize = 36;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RestoreSnapshot {
+    pub(crate) restored: usize,
+    pub(crate) unresolved: usize,
+    pub(crate) by_token: BTreeMap<String, usize>,
+}
 
 #[derive(Default)]
 pub(crate) struct RestoreMetrics {
     restored: AtomicUsize,
     unresolved: AtomicUsize,
+    by_token: Mutex<BTreeMap<String, usize>>,
 }
 
 impl RestoreMetrics {
-    pub(crate) fn snapshot(&self) -> (usize, usize) {
-        (
-            self.restored.load(Ordering::Acquire),
-            self.unresolved.load(Ordering::Acquire),
-        )
-    }
-
-    fn add_restored(&self, n: usize) {
-        if n > 0 {
-            self.restored.fetch_add(n, Ordering::AcqRel);
+    pub(crate) fn snapshot(&self) -> RestoreSnapshot {
+        RestoreSnapshot {
+            restored: self.restored.load(Ordering::Acquire),
+            unresolved: self.unresolved.load(Ordering::Acquire),
+            by_token: self.by_token.lock().clone(),
         }
     }
 
-    fn add_unresolved(&self, n: usize) {
-        if n > 0 {
-            self.unresolved.fetch_add(n, Ordering::AcqRel);
+    fn record(&self, restored: usize, unresolved: usize, per_token: BTreeMap<String, usize>) {
+        if restored > 0 {
+            self.restored.fetch_add(restored, Ordering::AcqRel);
+        }
+        if unresolved > 0 {
+            self.unresolved.fetch_add(unresolved, Ordering::AcqRel);
+        }
+        if !per_token.is_empty() {
+            let mut map = self.by_token.lock();
+            for (token, count) in per_token {
+                *map.entry(token).or_default() += count;
+            }
         }
     }
+}
+
+/// Handle shared with `CallRecorder` so restore metrics are finalized and merged into
+/// `RedactionAudit` on every stream termination path (normal, error, timeout, or cancel).
+#[derive(Clone)]
+pub(crate) struct RestoreHandle {
+    metrics: Arc<RestoreMetrics>,
+    vault: Arc<RedactionVault>,
+}
+
+impl RestoreHandle {
+    pub(super) fn new(metrics: Arc<RestoreMetrics>, vault: Arc<RedactionVault>) -> Self {
+        Self { metrics, vault }
+    }
+
+    pub(crate) fn finalize_audit(&self, audit: Option<RedactionAudit>) -> Option<RedactionAudit> {
+        let snapshot = self.metrics.snapshot();
+        if snapshot.restored == 0 && snapshot.unresolved == 0 {
+            return audit;
+        }
+        let mut audit = audit.unwrap_or_default();
+        audit.restored = snapshot.restored;
+        audit.unresolved = snapshot.unresolved;
+
+        for (token, count) in snapshot.by_token {
+            if count == 0 {
+                continue;
+            }
+            // Attribute to a single matching row (preferring highest outbound mask count)
+            // so the sum of item.restored stays aligned with audit.restored without double-counting.
+            if let Some(best_idx) = audit
+                .items
+                .iter()
+                .enumerate()
+                .filter(|(_, item)| item.placeholder == token)
+                .max_by_key(|(_, item)| item.count)
+                .map(|(idx, _)| idx)
+            {
+                audit.items[best_idx].restored += count;
+            } else {
+                let (kind, head, len) = match self.vault.audit_meta(&token) {
+                    Some(meta) => (meta.kind, meta.head, meta.len),
+                    None => (fallback_kind_from_token(&token), String::new(), 0),
+                };
+                audit.items.push(RedactionAuditItem {
+                    placeholder: token,
+                    kind,
+                    finder: "vault".into(),
+                    head,
+                    len,
+                    count: 0,
+                    restored: count,
+                    action: RedactionAction::Mask,
+                });
+            }
+        }
+
+        Some(audit)
+    }
+}
+
+fn fallback_kind_from_token(token: &str) -> String {
+    if let Some(inner) = token.strip_prefix("{{").and_then(|s| s.strip_suffix("}}")) {
+        if let Some((kind, _)) = inner.rsplit_once('_') {
+            if !kind.is_empty() {
+                return kind.to_owned();
+            }
+        }
+    }
+    "SECRET".into()
 }
 
 struct StreamSlot {
@@ -79,10 +165,9 @@ impl StreamSlot {
         combined.push_str(delta);
         self.pending.clear();
 
-        let (replaced, restored, unresolved) =
+        let (replaced, restored, unresolved, per_token) =
             restore_complete_tokens(&combined, vault, shaped_tokens, self.json_escape);
-        metrics.add_restored(restored);
-        metrics.add_unresolved(unresolved);
+        metrics.record(restored, unresolved, per_token);
 
         let hold_from = find_tail_hold_index(&replaced, shaped_tokens);
         if hold_from < replaced.len() {
@@ -103,10 +188,9 @@ impl StreamSlot {
             return None;
         }
         let remaining = std::mem::take(&mut self.pending);
-        let (replaced, restored, unresolved) =
+        let (replaced, restored, unresolved, per_token) =
             restore_complete_tokens(&remaining, vault, shaped_tokens, self.json_escape);
-        metrics.add_restored(restored);
-        metrics.add_unresolved(unresolved);
+        metrics.record(restored, unresolved, per_token);
         (!replaced.is_empty()).then_some(replaced)
     }
 }
@@ -203,14 +287,17 @@ pub(crate) fn wrap_restore_stream(
 }
 
 /// Replaces all complete `{{KIND_xxxxxxxx}}` placeholders and active shaped fake keys in `text`.
+///
+/// `shaped_tokens` must already be sorted longest-first (as returned by `RedactionVault::active_shaped_tokens`).
 fn restore_complete_tokens(
     text: &str,
     vault: &RedactionVault,
     shaped_tokens: &[String],
     json_escape: bool,
-) -> (String, usize, usize) {
+) -> (String, usize, usize, BTreeMap<String, usize>) {
     let mut restored = 0usize;
     let mut unresolved = 0usize;
+    let mut per_token: BTreeMap<String, usize> = BTreeMap::new();
 
     // Pass 1: standard {{KIND_xxxxxxxx}} placeholders.
     let after_placeholders = if text.contains("{{") {
@@ -227,6 +314,7 @@ fn restore_complete_tokens(
                     if let Some(secret) = vault.lookup(candidate) {
                         append_restored(&mut out, &secret, json_escape);
                         restored += 1;
+                        *per_token.entry(candidate.to_owned()).or_default() += 1;
                     } else {
                         out.push_str(candidate);
                         unresolved += 1;
@@ -245,14 +333,12 @@ fn restore_complete_tokens(
     };
 
     if shaped_tokens.is_empty() {
-        return (after_placeholders, restored, unresolved);
+        return (after_placeholders, restored, unresolved, per_token);
     }
 
-    // Pass 2: active format-preserving fake keys (longest first to prevent partial overlap).
+    // Pass 2: active format-preserving fake keys (already sorted longest-first).
     let mut current = after_placeholders;
-    let mut sorted: Vec<&String> = shaped_tokens.iter().collect();
-    sorted.sort_by_key(|s| std::cmp::Reverse(s.len()));
-    for fake in sorted {
+    for fake in shaped_tokens {
         if fake.is_empty() || !current.contains(fake.as_str()) {
             continue;
         }
@@ -265,10 +351,11 @@ fn restore_complete_tokens(
         if occurrences > 0 {
             current = current.replace(fake.as_str(), &replacement);
             restored += occurrences;
+            *per_token.entry(fake.clone()).or_default() += occurrences;
         }
     }
 
-    (current, restored, unresolved)
+    (current, restored, unresolved, per_token)
 }
 
 fn append_restored(out: &mut String, secret: &str, json_escape: bool) {

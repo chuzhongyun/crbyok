@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { controlApi } from "../../api/client";
+import { controlApi, openLogsDir } from "../../api/client";
+import { suppressUsagePreview } from "../../app/launchSnapshot";
 import type { RunMode, RunModeSettings } from "../../api/generated";
-import { downloadDiagnostics } from "../../api/harness";
+import { downloadDiagnostics } from "../../api/diagnostics";
+import { hasNativeAppLifecycle } from "../../app/native/appLifecycle";
+import { desktopPlatform } from "../../app/native/platform";
+import { DiagnosticsUploadModal } from "./DiagnosticsUploadModal";
 import { Button } from "../../ui/Button";
 import { Select } from "../../ui/Select";
 import { TitledCard } from "../../ui/TitledCard";
@@ -16,6 +20,7 @@ function runModeLabel(mode: RunMode) {
 }
 
 export function RuntimeModeCard() {
+  const [uploadOpen, setUploadOpen] = useState(false);
   const [mode, setMode] = useState<RunModeSettings | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -41,6 +46,7 @@ export function RuntimeModeCard() {
     setActionError(null);
     try {
       setMode(await controlApi.settingsRunModeUpdate({ run_mode: nextMode }));
+      suppressUsagePreview(nextMode === "lite");
     } catch (cause) {
       setActionError(errorText(cause));
     } finally {
@@ -99,16 +105,24 @@ export function RuntimeModeCard() {
 
         <div className={styles.row}>
           <div className={styles.copy}>
-            <strong>{t("诊断包导出")}</strong>
-            <small>{t("导出脱敏后的本地运行状态与启动日志，便于排查问题。")}</small>
+            <strong>{t("诊断日志")}</strong>
+            <small>{t("本地导出已筛选的启动日志和运行状态。只有确认上传后才会发送。")}</small>
           </div>
-          <Button
-            size="small"
-            disabled={busyAction !== null}
-            onClick={() => void exportDiagnostics()}
-          >
-            {busyAction === "diagnostics" ? t("正在导出…") : t("导出诊断包")}
-          </Button>
+          <div className={styles.actions}>
+            {hasNativeAppLifecycle() && <Button size="small" onClick={() => {
+              setActionError(null);
+              void openLogsDir().catch(() => setActionError(t("无法打开日志目录")));
+            }}>
+              {desktopPlatform() === "macos" ? t("在访达中显示") : desktopPlatform() === "windows" ? t("在资源管理器中显示") : t("打开日志目录")}
+            </Button>}
+            <Button size="small" disabled={busyAction !== null} onClick={() => void exportDiagnostics()}>
+              {busyAction === "diagnostics" ? t("正在导出…") : t("导出诊断包")}
+            </Button>
+            <Button size="small" variant="primary" disabled={busyAction !== null} onClick={() => setUploadOpen(true)}>
+              {t("上传…")}
+            </Button>
+          </div>
+          {uploadOpen && <DiagnosticsUploadModal onClose={() => setUploadOpen(false)} />}
         </div>
 
         {actionError && <small className={styles.error} role="alert">{actionError}</small>}

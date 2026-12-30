@@ -1,0 +1,273 @@
+.shell {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  min-height: 100dvh;
+}
+aside {
+  background: var(--canvas);
+  border-right: 1px solid var(--rule);
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 28px 20px;
+}
+small,
+p,
+label,
+th {
+  color: var(--muted);
+}
+nav {
+  flex: 1;
+}
+a,
+button.link {
+  color: var(--link);
+  text-decoration: none;
+  cursor: pointer;
+}
+nav a {
+  display: block;
+  padding: 10px 16px;
+  color: inherit;
+  border-radius: 6px;
+  margin-bottom: 4px;
+}
+nav a[aria-current],
+nav a:hover {
+  background: var(--selected);
+  color: var(--link);
+}
+main {
+  padding: 48px clamp(20px, 5vw, 84px);
+  min-width: 0;
+}
+header,
+footer,
+.filters {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+header {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--rule);
+}
+section {
+  border-bottom: 1px solid var(--rule);
+  padding: 24px 0;
+  overflow-wrap: anywhere;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  gap: 20px;
+}
+.metrics b {
+  font:
+    500 36px/1.6 ui-monospace,
+    monospace;
+  display: block;
+}
+.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-family: monospace;
+}
+.language {
+  position: absolute;
+  top: 10px;
+  right: 18px;
+  font-size: 13px;
+  border: 0;
+  background: none;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 20px 0;
+}
+td,
+th {
+  text-align: left;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+code {
+  display: block;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+section button {
+  margin: 4px;
+}
+@media (max-width: 759px) {
+  .shell {
+    display: block;
+  }
+  aside {
+    gap: 12px;
+    padding: 16px;
+  }
+  nav {
+    display: flex;
+    overflow: auto;
+    white-space: nowrap;
+  }
+  main {
+    padding: 16px;
+  }
+  thead {
+    display: none;
+  }
+  tr {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--rule);
+  }
+  td {
+    border: 0;
+    padding: 4px 0;
+  }
+  input,
+  select,
+  button {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
+
+.shell {
+  background: var(--surface);
+}
+.shell main {
+  width: 100%;
+  max-width: 1220px;
+  justify-self: center;
+}
+.shell aside strong {
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+.shell aside > div:last-child {
+  margin-top: auto;
+}
+nav a {
+  border-radius: 8px;
+  flex: none;
+}
+nav a[aria-current] {
+  color: var(--link);
+  font-weight: 600;
+}
+.shell header h1 {
+  margin: 0;
+}
+.metrics {
+  gap: 1px;
+  background: var(--rule);
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.metrics > * {
+  padding: 18px;
+  background: var(--canvas);
+}
+.signin {
+  margin: clamp(64px, 16vh, 180px) auto;
+}
+.signin strong {
+  display: block;
+  color: var(--link);
+  margin-bottom: 18px;
+}
+.signin button {
+  display: block;
+  margin: 12px auto 0;
+}
+@media (min-width: 760px) {
+  .shell aside {
+    position: sticky;
+    top: 0;
+    max-height: 100dvh;
+    overflow: auto;
+  }
+}
+@media (max-width: 759px) {
+  .shell aside {
+    gap: 8px;
+  }
+  .shell nav a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .language {
+    top: 13px;
+  }
+}
+
+.overview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: clamp(16px, 3vw, 36px);
+  align-items: start;
+}
+.overview section {
+  min-width: 0;
+  border: 0;
+}
+.overview h2,
+.overview section > a,
+.overview .event {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.overview h2 {
+  margin: 4px 0 14px;
+  font-size: 18px;
+}
+.overview section > a,
+.overview .event {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule);
+  min-height: 46px;
+}
+.overview time,
+.overview h2 a {
+  font-size: 13px;
+  font-weight: 400;
+}
+.overview time {
+  color: var(--muted);
+}
+.overview b {
+  color: var(--ink);
+  font-weight: 550;
+}
+.overview a:hover {
+  text-decoration: underline;
+}
+@media (max-width: 759px) {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .metrics section {
+    padding: 13px;
+  }
+  .metrics b {
+    font-size: 26px;
+  }
+  .overview {
+    gap: 0;
+  }
+}

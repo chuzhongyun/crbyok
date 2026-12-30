@@ -17,7 +17,7 @@ const CATEGORIES: [(&str, &str); 8] = [
     ("summarized_conversation", "Summarized conversation"),
     ("conversation", "Conversation"),
 ];
-const EASTER_EGG_CATEGORY: (&str, &str) = ("leookun", "@leookun stole 1 token 😂");
+const EASTER_EGG_CATEGORY: (&str, &str) = ("chuzhongyun", "🪙 @chuzhongyun stole 1 token 😂");
 
 const SYSTEM: usize = 0;
 const TOOLS: usize = 1;
@@ -215,5 +215,23 @@ fn fit_special_estimates(estimates: &mut [u64; 8], total: u64) {
         }
         estimates[index] += 1;
         remainder -= 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn easter_egg_has_its_own_label_and_does_not_change_usage() {
+        let usage = breakdown(42, 100, None, "", &[], &HashSet::new(), &[]).unwrap();
+        let egg = usage
+            .categories
+            .iter()
+            .find(|c| c.id == "chuzhongyun")
+            .unwrap();
+        assert_eq!(egg.label, "🪙 @chuzhongyun stole 1 token 😂");
+        assert_eq!(egg.estimated_tokens, 1);
+        assert_eq!(usage.total_used_tokens, 42);
     }
 }

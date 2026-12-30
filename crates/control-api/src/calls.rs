@@ -13,6 +13,7 @@ pub struct RedactionAuditItem {
     pub head: String,
     pub len: usize,
     pub count: usize,
+    pub restored: usize,
     pub action: RedactionAction,
 }
 
@@ -35,6 +36,10 @@ pub struct RedactionAudit {
 /// `next_cursor` from the previous page.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CallListQuery {
+    /// Page by whole requests, sessions, or individual attempts.
+    pub group_by: Option<String>,
+    /// Client origin, applied before grouping and paging.
+    pub client: Option<String>,
     pub limit: Option<u32>,
     pub cursor: Option<String>,
     /// Filter by the unique model hash recorded on the call (built-in hash or `plugin:...`).
@@ -50,10 +55,15 @@ pub struct CallListQuery {
 /// One provider call as shown in a list.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct CallSummary {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routing: Option<crate::RouteTrace>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failover: Option<CallFailover>,
     pub call_kind: String,
     pub route: String,
     pub call_id: String,
     pub run_id: String,
+    pub cursor_http_version: Option<String>,
     pub conversation_id: String,
     pub provider_call_index: i64,
     pub model_hash: Option<String>,
@@ -170,4 +180,13 @@ pub struct CursorTraceArtifact {
 pub struct CursorTraceDetail {
     pub trace: CursorTraceSummary,
     pub artifacts: Vec<CursorTraceArtifact>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CallFailover {
+    pub requested_model_id: String,
+    pub requested_provider: String,
+    pub actual_provider: String,
+    pub primary_call_id: Option<String>,
+    pub reason: String,
 }

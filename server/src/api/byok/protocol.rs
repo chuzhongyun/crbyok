@@ -35,6 +35,40 @@ pub(super) struct ParsedRequest {
     pub custom_tools: HashSet<String>,
 }
 
+/// Native options must not disappear in the gateway's normalized request.
+pub(super) fn group_compatible(protocol: Protocol, body: &Value) -> bool {
+    crate::provider::routing::portable(body)
+        && body.as_object().is_some_and(|o| {
+            o.iter().all(|(key, value)| match key.as_str() {
+                "model" | "tools" | "stream" => true,
+                "tool_choice" => value == "auto" || value.get("type").is_some_and(|v| v == "auto"),
+                "store" => value == false,
+                "n" => value == 1,
+                "messages" | "max_tokens" => {
+                    matches!(protocol, Protocol::Chat | Protocol::Messages)
+                }
+                "max_completion_tokens" | "reasoning_effort" => matches!(protocol, Protocol::Chat),
+                "input" | "instructions" | "max_output_tokens" => {
+                    matches!(protocol, Protocol::Responses)
+                }
+                "reasoning" => {
+                    matches!(protocol, Protocol::Responses)
+                        && value
+                            .as_object()
+                            .is_some_and(|v| v.keys().all(|k| k == "effort"))
+                }
+                "system" | "thinking" => matches!(protocol, Protocol::Messages),
+                "output_config" => {
+                    matches!(protocol, Protocol::Messages)
+                        && value
+                            .as_object()
+                            .is_some_and(|v| v.keys().all(|k| k == "effort"))
+                }
+                _ => false,
+            })
+        })
+}
+
 pub(super) fn parse(protocol: Protocol, body: &Value) -> Result<ParsedRequest> {
     let public_model_id = required_string(body, "model")?.to_owned();
     let stream = body.get("stream").and_then(Value::as_bool).unwrap_or(false);
@@ -566,7 +600,14 @@ fn parse_anthropic_messages(
                         "redacted_thinking"
                         | "server_tool_use"
                         | "web_search_tool_result"
-                        | "document",
+                        | "document"
+                        | "mcp_tool_use"
+                        | "mcp_tool_result"
+                        | "container_upload"
+                        | "code_execution_tool_result"
+                        | "web_fetch_tool_result"
+                        | "bash_code_execution_tool_result"
+                        | "text_editor_code_execution_tool_result",
                     ) => {}
                     Some("tool_use") => calls.push(ToolCallContent {
                         index: calls.len(),
@@ -607,7 +648,24 @@ fn parse_anthropic_messages(
                             }),
                         });
                     }
-                    _ => text_parts.extend(parse_parts(Some(&Value::Array(vec![block.clone()])))?),
+                    Some(
+                        "text" | "input_text" | "output_text" | "refusal" | "image" | "image_url"
+                        | "input_image",
+                    )
+                    | None => {
+                        text_parts.extend(parse_parts(Some(&Value::Array(vec![block.clone()])))?)
+                    }
+                    // Future Anthropic / Claude Desktop content blocks: extract fallback text if present,
+                    // otherwise skip cleanly instead of rejecting the entire turn with 400.
+                    Some(_) => {
+                        if let Some(text) = block
+                            .get("text")
+                            .and_then(Value::as_str)
+                            .filter(|text| !text.is_empty())
+                        {
+                            text_parts.push(ContentPart::Text { text: text.into() });
+                        }
+                    }
                 }
             }
             if role == "assistant" {
@@ -686,6 +744,18 @@ fn parse_tools(
             }
             return Err(Error::Protocol("name is required".into()));
         };
+        // Anthropic built-in server tools (e.g. `web_search_20250305`, `computer_20250124`,
+        // `text_editor_*`, `bash_*`) carry a versioned `type` without `input_schema` and
+        // cannot be translated to generic OpenAI/Gemini function tools.
+        if matches!(protocol, Protocol::Messages)
+            && !tool_type.is_empty()
+            && tool_type != "custom"
+            && tool_type != "function"
+            && function.get("input_schema").is_none()
+            && function.get("parameters").is_none()
+        {
+            continue;
+        }
         let is_custom = matches!(protocol, Protocol::Responses) && tool_type == "custom";
         if is_custom {
             custom_tools.insert(name.to_owned());

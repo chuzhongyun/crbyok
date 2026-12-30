@@ -1,0 +1,68 @@
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+body {
+  margin: 0;
+}
+body,
+.app {
+  font: var(--text) / 1.6 var(--sans);
+  background: var(--canvas);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+h1,
+h2,
+h3,
+p,
+pre {
+  margin: 0 0 12px;
+}
+h1 {
+  font-size: clamp(22px, 2vw, 28px);
+  line-height: 1.25;
+  letter-spacing: -0.035em;
+  font-weight: 650;
+}
+h2 {
+  font-size: 17px;
+  letter-spacing: -0.015em;
+}
+h3 {
+  font-size: 15px;
+}
+small,
+time {
+  font-size: var(--label);
+  color: var(--muted);
+}
+code,
+pre,
+kbd {
+  font: 13px/1.6 var(--mono);
+}
+code,
+pre {
+  background: var(--subtle);
+  border-radius: 6px;
+  padding: 2px 4px;
+}
+pre {
+  padding: 14px;
+  overflow: auto;
+  max-height: 50vh;
+  tab-size: 4;
+}
+pre code {
+  padding: 0;
+}
+img {
+  max-width: 100%;
+  object-fit: contain;
+}
+fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}

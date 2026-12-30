@@ -15,7 +15,8 @@ use crate::{
         },
     },
     local_app::{
-        CaState, CursorCompatibility, CursorHarnessStatus, IntegrationState, LinuxCaTrustStatus,
+        CaState, CursorAccountMode, CursorCompatibility, CursorHarnessStatus, IntegrationState,
+        LinuxCaTrustStatus, MoltenRelayState, SwitchCursorAccountTarget,
     },
     model::{
         CursorRunTraceSummary, LlmCallRequest, LlmCallResponseChunk, LlmCallSummary, ModelConfig,
@@ -26,13 +27,13 @@ use crate::{
         CommitPromptLocale, ConversationUsage, DefaultHeadersProviderScope, MaintenanceStatus,
         ProxyMode, ProxySettings, PruneDisposition, PruneMode, PruneOutcome, QuotaLevel,
         QuotaStatus, RunModeSettings, StorageAuditEvent, StorageJob, StorageJobKind,
-        StorageJobStatus, StorageReport, TabMode, TabSettings, TableUsageReport,
-        TokenPricingSettings, VacuumSkip,
+        StorageJobStatus, StorageReport, TabMode, TabSettings, TableUsageReport, VacuumSkip,
     },
 };
 
 pub(super) fn provider_model(model: &ProviderModelConfig) -> api::ProviderModel {
     api::ProviderModel {
+        image_generation: model.image_generation,
         id: model.id.clone(),
         provider_id: model.provider_id.clone(),
         sort_order: model.sort_order,
@@ -47,6 +48,9 @@ pub(super) fn provider_model(model: &ProviderModelConfig) -> api::ProviderModel 
         anthropic_max_tokens: model.anthropic_max_tokens,
         anthropic_thinking_effort: model.anthropic_thinking_effort.clone(),
         thinking_budget_tokens: model.thinking_budget_tokens,
+        preset_context: model.preset_context.clone(),
+        preset_effort: model.preset_effort.clone(),
+        preset_fast: model.preset_fast,
         created_at_ms: model.created_at_ms,
         updated_at_ms: model.updated_at_ms,
     }
@@ -81,6 +85,7 @@ pub(super) fn provider(config: &ProviderConfig) -> api::Provider {
 
 pub(super) fn provider_model_input(input: api::ProviderModelInput) -> ProviderModelInput {
     ProviderModelInput {
+        image_generation: input.image_generation,
         model_id: input.model_id,
         display_name: input.display_name,
         tooltip_data: input.tooltip_data,
@@ -92,6 +97,9 @@ pub(super) fn provider_model_input(input: api::ProviderModelInput) -> ProviderMo
         anthropic_max_tokens: input.anthropic_max_tokens,
         anthropic_thinking_effort: input.anthropic_thinking_effort,
         thinking_budget_tokens: input.thinking_budget_tokens,
+        preset_context: input.preset_context,
+        preset_effort: input.preset_effort,
+        preset_fast: input.preset_fast,
     }
 }
 
@@ -99,6 +107,7 @@ pub(super) fn provider_model_update_input(
     input: api::ProviderModelUpdateInput,
 ) -> ProviderModelUpdateInput {
     ProviderModelUpdateInput {
+        image_generation: input.image_generation,
         display_name: input.display_name,
         tooltip_data: input.tooltip_data,
         visible_clients: input.visible_clients,
@@ -109,6 +118,9 @@ pub(super) fn provider_model_update_input(
         anthropic_max_tokens: input.anthropic_max_tokens,
         anthropic_thinking_effort: input.anthropic_thinking_effort,
         thinking_budget_tokens: input.thinking_budget_tokens,
+        preset_context: input.preset_context,
+        preset_effort: input.preset_effort,
+        preset_fast: input.preset_fast,
     }
 }
 
@@ -168,6 +180,9 @@ pub(super) fn model(config: &ModelConfig) -> api::Model {
         anthropic_max_tokens: config.anthropic_max_tokens,
         anthropic_thinking_effort: config.anthropic_thinking_effort.clone(),
         thinking_budget_tokens: config.thinking_budget_tokens,
+        preset_context: config.preset_context.clone(),
+        preset_effort: config.preset_effort.clone(),
+        preset_fast: config.preset_fast,
         created_at_ms: config.created_at_ms,
         updated_at_ms: config.updated_at_ms,
     }
@@ -205,6 +220,9 @@ pub(super) fn model_input(input: api::ModelInput) -> ModelConfigInput {
         anthropic_max_tokens: input.anthropic_max_tokens,
         anthropic_thinking_effort: input.anthropic_thinking_effort,
         thinking_budget_tokens: input.thinking_budget_tokens,
+        preset_context: input.preset_context,
+        preset_effort: input.preset_effort,
+        preset_fast: input.preset_fast,
     }
 }
 
@@ -240,6 +258,9 @@ pub(super) fn call(summary: &CallSummary) -> api::CallSummary {
 pub(super) fn call_summary(route: &str, call: &LlmCallSummary) -> api::CallSummary {
     api::CallSummary {
         call_kind: "provider_llm".into(),
+        routing: call.routing.clone(),
+        failover: call.failover.clone(),
+        cursor_http_version: call.cursor_http_version.clone(),
         route: route.into(),
         call_id: call.call_id.clone(),
         run_id: call.run_id.clone(),
@@ -306,6 +327,7 @@ fn redaction_audit(audit: &crate::redaction::RedactionAudit) -> api::RedactionAu
                 head: item.head.clone(),
                 len: item.len,
                 count: item.count,
+                restored: item.restored,
                 action: match item.action {
                     crate::redaction::RedactionAction::Mask => api::RedactionAction::Mask,
                     crate::redaction::RedactionAction::Warn => api::RedactionAction::Warn,
@@ -440,6 +462,8 @@ fn string_object(value: BTreeMap<String, String>) -> Value {
 
 pub(super) fn overview(value: Overview) -> api::Overview {
     api::Overview {
+        cursor_messages: None,
+        latest_calls: None,
         metrics: api::OverviewMetrics {
             llm_calls: value.metrics.llm_calls,
             successful_calls: value.metrics.successful_calls,
@@ -514,10 +538,43 @@ pub(super) fn harness_status(
         },
         settings_applied: status.settings_applied,
         auto_update_enabled: status.auto_update_enabled,
+        official_models: status.official_models,
+        http2_preferred: status.http2_preferred,
+        last_agent_http_version: status.last_agent_http_version,
+        agent_busy: status.agent_busy,
+        molten_relay_enabled: status.molten_relay_enabled,
+        molten_relay_configured: status.molten_relay_configured,
+        molten_relay_state: match status.molten_relay_state {
+            MoltenRelayState::Disabled => api::MoltenRelayState::Disabled,
+            MoltenRelayState::PendingTakeover => api::MoltenRelayState::PendingTakeover,
+            MoltenRelayState::Applied => api::MoltenRelayState::Applied,
+            MoltenRelayState::Outdated => api::MoltenRelayState::Outdated,
+            MoltenRelayState::NativeSupported => api::MoltenRelayState::NativeSupported,
+            MoltenRelayState::NotInstalled => api::MoltenRelayState::NotInstalled,
+            MoltenRelayState::PermissionDenied => api::MoltenRelayState::PermissionDenied,
+            MoltenRelayState::UnsupportedBundle => api::MoltenRelayState::UnsupportedBundle,
+        },
         proxy_url: status.proxy_url,
         ca_install_command: status.ca_install_command,
         cursor_running: status.cursor_running,
+        proxy_restart_required: status.proxy_restart_required,
         public_tab_outage_count,
+        account_mode: match status.account_mode {
+            CursorAccountMode::Real => api::CursorAccountMode::Real,
+            CursorAccountMode::Virtual => api::CursorAccountMode::Virtual,
+            CursorAccountMode::SignedOut => api::CursorAccountMode::SignedOut,
+        },
+        account_email: status.account_email,
+        has_real_account_backup: status.has_real_account_backup,
+    }
+}
+
+pub(super) fn domain_switch_cursor_account_target(
+    value: api::SwitchCursorAccountTarget,
+) -> SwitchCursorAccountTarget {
+    match value {
+        api::SwitchCursorAccountTarget::Real => SwitchCursorAccountTarget::Real,
+        api::SwitchCursorAccountTarget::Virtual => SwitchCursorAccountTarget::Virtual,
     }
 }
 
@@ -654,16 +711,6 @@ pub(super) fn domain_commit_locale(value: api::CommitPromptLocale) -> CommitProm
     }
 }
 
-pub(super) fn pricing(value: TokenPricingSettings) -> api::TokenPricingSettings {
-    api::TokenPricingSettings {
-        enabled: value.enabled,
-        input_per_million: value.input_per_million,
-        output_per_million: value.output_per_million,
-        cache_read_per_million: value.cache_read_per_million,
-        cache_write_per_million: value.cache_write_per_million,
-    }
-}
-
 pub(super) fn quota_status(value: QuotaStatus) -> api::QuotaStatus {
     api::QuotaStatus {
         enabled: value.enabled,
@@ -673,6 +720,11 @@ pub(super) fn quota_status(value: QuotaStatus) -> api::QuotaStatus {
         object_bytes: value.object_bytes,
         cache_bytes: value.cache_bytes,
         database_bytes: value.database_bytes,
+        local_models_bytes: value.local_models_bytes,
+        plugins_bytes: value.plugins_bytes,
+        logs_bytes: value.logs_bytes,
+        config_bytes: value.config_bytes,
+        reclaimable_bytes: value.reclaimable_bytes,
         free_bytes: value.free_bytes,
         suggested_limit_bytes: value.suggested_limit_bytes,
         level: match value.level {
@@ -719,6 +771,18 @@ pub(super) fn table_usage(value: TableUsageReport) -> api::StorageTableUsage {
     }
 }
 
+pub(super) fn statistics_storage(
+    value: crate::storage::StatisticsStorage,
+) -> api::StatisticsStorage {
+    api::StatisticsStorage {
+        call_count: value.call_count,
+        trace_count: value.trace_count,
+        detailed_call_count: value.detailed_call_count,
+        detail_bytes: value.detail_bytes,
+        trace_artifact_bytes: value.trace_artifact_bytes,
+    }
+}
+
 pub(super) fn storage_conversation(value: ConversationUsage) -> api::StorageConversation {
     api::StorageConversation {
         conversation_id: value.conversation_id,
@@ -726,8 +790,41 @@ pub(super) fn storage_conversation(value: ConversationUsage) -> api::StorageConv
         pinned: value.pinned,
         message_count: value.message_count,
         payload_bytes: value.payload_bytes,
+        attachment_bytes: value.attachment_bytes,
         run_count: value.run_count,
         last_active_ms: value.last_active_ms,
+        preview: value.preview,
+        workspace_name: value.workspace_name,
+    }
+}
+
+pub(super) fn storage_conversation_preview(
+    value: crate::storage::ConversationPreview,
+) -> api::StorageConversationPreview {
+    api::StorageConversationPreview {
+        conversation_id: value.conversation_id,
+        active_run_id: value.active_run_id,
+        pinned: value.pinned,
+        message_count: value.message_count,
+        payload_bytes: value.payload_bytes,
+        attachment_bytes: value.attachment_bytes,
+        run_count: value.run_count,
+        last_active_ms: value.last_active_ms,
+        workspace_name: value.workspace_name,
+        workspace_path: value.workspace_path,
+        total_checkpoint_messages: value.total_checkpoint_messages,
+        messages: value
+            .messages
+            .into_iter()
+            .map(|msg| api::StorageConversationPreviewMessage {
+                role: msg.role,
+                text: msg.text,
+                tool_call_count: msg.tool_call_count,
+                image_count: msg.image_count,
+                image_bytes: msg.image_bytes,
+                truncated_text: msg.truncated_text,
+            })
+            .collect(),
     }
 }
 
@@ -864,6 +961,9 @@ mod tests {
             anthropic_max_tokens: None,
             anthropic_thinking_effort: None,
             thinking_budget_tokens: None,
+            preset_context: None,
+            preset_effort: None,
+            preset_fast: None,
         }
     }
 
@@ -918,6 +1018,9 @@ mod tests {
             anthropic_max_tokens: None,
             anthropic_thinking_effort: None,
             thinking_budget_tokens: None,
+            preset_context: None,
+            preset_effort: None,
+            preset_fast: None,
             created_at_ms: 10,
             updated_at_ms: 10,
         };

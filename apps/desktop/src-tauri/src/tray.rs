@@ -7,16 +7,18 @@ use tauri::{
 #[cfg(target_os = "windows")]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 
-use crate::desktop::open_main_window;
+use crate::desktop::{open_main_window, open_main_window_route};
 
 const OPEN_MENU_ID: &str = "tray-open";
+const REMOTE_MENU_ID: &str = "tray-remote";
 const QUIT_MENU_ID: &str = "tray-quit";
 
 pub fn create(app: &mut App) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, OPEN_MENU_ID, "打开 CR BYOK", true, None::<&str>)?;
+    let remote = MenuItem::with_id(app, REMOTE_MENU_ID, "手机远控", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, QUIT_MENU_ID, "退出", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &separator, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &remote, &separator, &quit])?;
 
     TrayIconBuilder::with_id("main")
         .icon(tauri::include_image!("./icons/32x32.png"))
@@ -27,6 +29,11 @@ pub fn create(app: &mut App) -> tauri::Result<()> {
             OPEN_MENU_ID => {
                 if let Err(error) = open_main_window(app) {
                     tracing::warn!(%error, "failed to open the main window from the tray menu");
+                }
+            }
+            REMOTE_MENU_ID => {
+                if let Err(error) = open_main_window_route(app, "#/remote") {
+                    tracing::warn!(%error, "failed to open remote control page from the tray menu");
                 }
             }
             QUIT_MENU_ID => app.exit(0),

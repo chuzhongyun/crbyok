@@ -16,6 +16,14 @@ use axum::{
 use crate::{api::cursor::body, Error, Result};
 
 const CURSOR_UPSTREAM: &str = "https://api2.cursor.sh";
+pub(crate) const CLIENT_HTTP_HEADER: &str = "x-crbyok-client-http";
+pub(crate) fn client_http_version(version: axum::http::Version) -> Option<&'static str> {
+    match version {
+        axum::http::Version::HTTP_11 => Some("HTTP/1.1"),
+        axum::http::Version::HTTP_2 => Some("HTTP/2"),
+        _ => None,
+    }
+}
 pub const UPSTREAM_URL_HEADER: &str = "x-server-upstream-url";
 const TAB_FAILOVER_HEADER_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -59,6 +67,17 @@ impl CursorProxy {
             clients,
             upstream: CURSOR_UPSTREAM.into(),
             preferred_tab_index: Arc::new(AtomicUsize::new(0)),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn for_test_upstream(
+        clients: crate::network::NetworkClients,
+        upstream: String,
+    ) -> Self {
+        Self {
+            upstream,
+            ..Self::cursor(clients)
         }
     }
 
@@ -297,7 +316,11 @@ pub async fn forward_buffered(
     let status = upstream.status();
     let mut headers = upstream.headers().clone();
     remove_hop_by_hop_headers(&mut headers);
-    let body = upstream.bytes().await?;
+    let body = body::read(
+        Body::from_stream(upstream.bytes_stream()),
+        body::UNARY_LIMIT,
+    )
+    .await?;
     Ok(BufferedResponse {
         status,
         headers,
@@ -323,7 +346,7 @@ fn upstream_url(headers: &axum::http::HeaderMap, fallback: &str, path: &str) -> 
     Ok(url.into())
 }
 
-fn remove_hop_by_hop_headers(headers: &mut axum::http::HeaderMap) {
+pub(super) fn remove_hop_by_hop_headers(headers: &mut axum::http::HeaderMap) {
     let connection_headers = headers
         .get(header::CONNECTION)
         .and_then(|value| value.to_str().ok())

@@ -30,6 +30,7 @@ pub struct ModelCycleFailure {
     pub partial_reasoning: String,
     pub usage: Option<Usage>,
     pub retryable: bool,
+    pub retry_after: Option<std::time::Duration>,
 }
 
 struct OpenTool {
@@ -85,7 +86,13 @@ pub async fn consume_model_cycle(
         let event = match next {
             Ok(event) => event,
             Err(error) => {
-                return Err(failure(error.into(), text, reasoning, usage));
+                let retry_after = match &error {
+                    crate::Error::Upstream { delay, .. } => *delay,
+                    _ => None,
+                };
+                let mut failure = failure(error.into(), text, reasoning, usage);
+                failure.retry_after = retry_after;
+                return Err(failure);
             }
         };
         if finish.is_some() {
@@ -380,6 +387,7 @@ fn failure(
         RunFailure::Store(_) | RunFailure::Client(_) => false,
     };
     Box::new(ModelCycleFailure {
+        retry_after: None,
         failure,
         partial_text,
         partial_reasoning,
@@ -410,6 +418,7 @@ fn terminal_failure(
     usage: Option<Usage>,
 ) -> Box<ModelCycleFailure> {
     Box::new(ModelCycleFailure {
+        retry_after: None,
         failure,
         partial_text,
         partial_reasoning,

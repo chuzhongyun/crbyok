@@ -1,0 +1,27 @@
+[package]
+name = "web-relay"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+reqwest = { version="0.12", default-features=false, features=["json"] }
+serde_json = "1"
+hex = "0.4"
+ed25519-dalek = "3"
+sha2 = "0.10"
+getrandom = "0.4"
+parking_lot = "0.12"
+tokio-util = "0.7"
+futures-util = "0.3"
+axum = { version = "0.8", features = ["ws"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time", "signal", "io-util"] }
+
+[dev-dependencies]
+remote-web-crypto = { path = "../../crates/remote-web-crypto" }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls-pemfile = "2"
+futures-util = "0.3"
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
+rcgen = { version = "0.14", features = ["aws_lc_rs"] }
+tokio-rustls = "0.26"

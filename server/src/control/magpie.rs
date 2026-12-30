@@ -116,6 +116,7 @@ fn provider_model(value: &Value) -> Option<ProviderModelInput> {
         .filter(|tokens| *tokens > 0);
 
     Some(ProviderModelInput {
+        image_generation: false,
         model_id: model_id.to_owned(),
         display_name: Some(display_name.to_owned()),
         tooltip_data: String::new(),
@@ -127,6 +128,9 @@ fn provider_model(value: &Value) -> Option<ProviderModelInput> {
         anthropic_max_tokens: None,
         anthropic_thinking_effort: None,
         thinking_budget_tokens: None,
+        preset_context: None,
+        preset_effort: None,
+        preset_fast: None,
     })
 }
 

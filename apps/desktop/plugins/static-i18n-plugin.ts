@@ -1,3 +1,4 @@
+import { gzipSync } from "node:zlib"
 import { createHash } from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
@@ -463,5 +464,34 @@ export function staticI18nPlugin(): Plugin {
       if (!analysis.replacements.length) return null
       return { code: injectRuntimeImport(code, analysis.replacements), map: null }
     }
+  }
+}
+
+// The three validated locales share the same IDs. Ship ordered arrays
+// in the compiled assets. Keep source catalogs and extraction IDs stable.
+export function compactLocaleKeys(): Plugin {
+  let root = ""
+  let keys: string[]
+  return {
+    name: "crbyok-compact-locale-keys",
+    apply: "build",
+    enforce: "post",
+    configResolved(config) {
+      root = normalizePath(path.resolve(config.root, "src/i18n/locales"))
+    },
+    buildStart() {
+      const source = JSON.parse(fs.readFileSync(path.join(root, "zh-CN.json"), "utf8"))
+      keys = Object.keys(source).sort()
+    },
+    transform(_code, id) {
+      if (!normalizePath(id).startsWith(root + "/") || !/\/(zh-CN|en-US|pt-BR)\.json$/.test(id)) return null
+      // Locale chunks are loaded asynchronously. Decode only the selected catalogs.
+      const messages = JSON.parse(fs.readFileSync(id, "utf8")) as Record<string, string>
+      const values = keys.map(key => messages[key] ?? "")
+      const data = gzipSync(JSON.stringify(values), {level:9}).toString("base64")
+      const code = `const bytes = Uint8Array.from(atob("${data}"), char => char.charCodeAt(0));
+        export default new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).json();`
+      return { code, map: null }
+    },
   }
 }

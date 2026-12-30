@@ -1,11 +1,11 @@
-import type { HarnessClient, OverviewObservedModel, PluginDescriptor } from "../../api/generated";
+import type { HarnessClient, OverviewObservedModel, PluginDescriptor, PluginModelDescriptor } from "../../api/generated";
 import type { Model } from "../../api/models";
 import { pluginText } from "../../api/plugins";
 import { Icon } from "../../ui/Icon";
 import { type ModelSelectOption } from "../../ui/ModelSelect";
 import { ProviderIcon } from "../../ui/ProviderIcon";
 import { claudeIcon, flatColorOrganizationIcon, geminiIcon, openAiIcon } from "../../ui/icons";
-import { modelProviderName, providerDomain } from "./modelProvider";
+import { isPluginEnabled, modelProviderName, providerDomain } from "./modelProvider";
 
 function parseObservedPluginId(observed: Pick<OverviewObservedModel, "model_hash" | "provider_url">): string | null {
   const hash = observed.model_hash?.trim() ?? "";
@@ -32,6 +32,7 @@ function pluginGroupIcon(icon: string) {
 export function buildModelSelectOptions({
   models,
   plugins,
+  pluginImages = [],
   locale,
   client,
   leading = [],
@@ -44,6 +45,7 @@ export function buildModelSelectOptions({
 }: {
   models: readonly Model[];
   plugins: readonly PluginDescriptor[];
+  pluginImages?: readonly PluginModelDescriptor[];
   locale: string;
   client?: HarnessClient;
   leading?: ModelSelectOption[];
@@ -81,9 +83,20 @@ export function buildModelSelectOptions({
     });
   }
 
+  for (const model of pluginImages) {
+    seen.add(model.id);
+    options.push({
+      value: model.id,
+      label: includeModelIdInLabel && model.displayName !== model.modelId
+        ? `${model.displayName}（${model.modelId}）` : model.displayName,
+      group: model.pluginName,
+      groupIcon: pluginGroupIcon(model.icon),
+    });
+  }
+
   for (const plugin of plugins) {
     const groupIcon = pluginGroupIcon(plugin.icon);
-    const pluginEnabled = plugin.enabled ?? true;
+    const pluginEnabled = isPluginEnabled(plugin);
     const pluginMatchesClient =
       !client
       || plugin.enabledClients === undefined
@@ -92,10 +105,11 @@ export function buildModelSelectOptions({
     for (const provider of plugin.providers) {
       const group = customGroup || pluginText(provider.displayName, locale) || plugin.name;
       for (const model of provider.models) {
+        if (model.imageGeneration && !onlyObserved) continue;
         if (onlyObserved) {
           if (!observedHashes.has(model.id)) continue;
         } else {
-          const active = pluginEnabled && pluginMatchesClient && provider.configured && model.enabled;
+          const active = pluginEnabled && pluginMatchesClient && (!client||!model.visibleClients||model.visibleClients.includes(client)) && provider.configured && model.enabled;
           if (!active && !includeDisabledPlugins && !observedHashes.has(model.id)) continue;
         }
         seen.add(model.id);

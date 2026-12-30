@@ -1,3 +1,5 @@
+import {useDraftGuard} from "../../routes/useDestination";
+import { PendingContent } from "../../shell/RoutePlaceholder";
 import { useEffect, useState } from "react";
 import type { DefaultHeaderPreset, DefaultHeadersProviderScope } from "../../api/generated";
 import {
@@ -140,6 +142,9 @@ export function DefaultHeadersSettingsCard() {
   };
 
   const normalizedText = text.trim();
+
+  useDraftGuard(dirty);
+  if (!query.data) return <PendingContent retry={query.isError ? () => void query.refetch() : undefined} />;
 
   return (
     <TitledCard title={t("默认请求头")}>

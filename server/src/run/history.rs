@@ -82,6 +82,7 @@ mod tests {
         PreparedRun {
             run_id: RunId::new(run),
             cursor_request_id: None,
+            cursor_http_version: None,
             conversation_id: conversation.clone(),
             kind: RunKind::Root,
             model: ModelSpec::new("test-model"),

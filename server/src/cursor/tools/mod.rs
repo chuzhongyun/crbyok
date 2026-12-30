@@ -9,6 +9,7 @@ use tokio::sync::Mutex;
 pub mod codec;
 pub(crate) mod compat;
 pub(crate) mod edit;
+pub(crate) mod image;
 pub(crate) mod registry;
 pub mod runtime;
 mod schedule;
@@ -38,6 +39,7 @@ pub struct ToolDispatcher {
     store: Option<Store>,
     edit_schedule: Arc<Mutex<EditSchedule>>,
     tasks: TaskGroup,
+    image_channel: Option<image::Channel>,
 }
 
 pub struct DispatchedTool {
@@ -67,6 +69,7 @@ impl ToolDispatcher {
             fetch: WebFetch::built_in(),
             store: None,
             edit_schedule: Arc::new(Mutex::new(EditSchedule::default())),
+            image_channel: None,
             tasks: TaskGroup::new("tool"),
         }
     }
@@ -86,6 +89,7 @@ impl ToolDispatcher {
             store: Some(store),
             edit_schedule: Arc::new(Mutex::new(EditSchedule::default())),
             tasks,
+            image_channel: None,
         }
     }
 
@@ -201,17 +205,23 @@ impl ToolDispatcher {
         } else {
             Vec::new()
         };
-        let started = tool_call_dispatch::start(
-            &self.runtime,
-            &self.results,
-            &call,
-            message_index,
-            dynamic_mcp,
-            context,
-            self.store.as_ref(),
-            &self.tasks,
-        )
-        .await?;
+        let started = if !dynamic_mcp.contains_key(&call.name)
+            && tool_call_dispatch::normalized(&call.name) == "generateimage"
+        {
+            image::start(self, &call, context).await?
+        } else {
+            tool_call_dispatch::start(
+                &self.runtime,
+                &self.results,
+                &call,
+                message_index,
+                dynamic_mcp,
+                context,
+                self.store.as_ref(),
+                &self.tasks,
+            )
+            .await?
+        };
         messages.extend(started.messages);
         Ok(DispatchedTool {
             messages,
@@ -243,6 +253,10 @@ impl ToolDispatcher {
                 return Ok(ClientToolEvent::Pending);
             }
         };
+        if let Some(reply) = pending.image_reply {
+            let _ = reply.send(response.clone());
+            return Ok(ClientToolEvent::Pending);
+        }
         let call = pending.call.clone();
         let continuation = match tool_call_dispatch::resume_interaction(
             &self.results,

@@ -51,6 +51,12 @@ pub async fn client_event(
     let pb::exec_client_message::Message::ShellStream(stream) = wire_result else {
         let entry = take(message.id, pending).await?;
         return match entry.stage {
+            ExecStage::ImageWrite(reply) => {
+                if let pb::exec_client_message::Message::WriteResult(write) = wire_result {
+                    let _ = reply.send(write.clone());
+                }
+                Ok(ClientExecEvent::Pending)
+            }
             ExecStage::EditRead => advance_edit(entry, wire_result, pending).await,
             ExecStage::Direct | ExecStage::DynamicMcp(_) | ExecStage::EditWrite(_) => {
                 completed(entry, wire_result.clone())
@@ -142,6 +148,9 @@ pub async fn stream_closed(id: u32, pending: &CursorToolRuntime) -> Result<Optio
     let Some(entry) = pending.take_exec(id).await else {
         return Ok(None);
     };
+    if matches!(entry.stage, ExecStage::ImageWrite(_)) {
+        return Ok(None);
+    }
     let error = "Cursor Exec stream closed before returning a terminal result";
     if entry.call.name.eq_ignore_ascii_case("Shell") || entry.call.name.eq_ignore_ascii_case("Bash")
     {
@@ -230,7 +239,7 @@ async fn advance_edit(
             )));
         }
     };
-    let write = match edit::after_read(&entry.call, read) {
+    let mut write = match edit::after_read(&entry.call, read) {
         Ok(write) => write,
         Err(error) => {
             return Ok(ClientExecEvent::Completed(Box::new(result::edit_failure(
@@ -238,6 +247,12 @@ async fn advance_edit(
             )?)))
         }
     };
+    if matches!(
+        result,
+        pb::exec_client_message::Message::RedactedReadResult(_)
+    ) {
+        write.snapshot_allowed = false;
+    }
     let id = registry
         .reserve_edit_write(
             &entry.call,

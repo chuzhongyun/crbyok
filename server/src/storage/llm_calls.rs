@@ -6,7 +6,7 @@ use crate::{
     Result,
 };
 
-use super::{now_ms, Store};
+use super::{now_ms, overview::aggregate, Store};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ContextUsageAnchor {
@@ -42,7 +42,7 @@ impl BufferedLlmChunk {
     }
 }
 
-const LLM_CALL_SELECT_COLUMNS: &str = "\
+pub(super) const LLM_CALL_SELECT_COLUMNS: &str = "\
     call_id, run_id, conversation_id, provider_call_index, model_hash, provider_type, \
     provider_url, request_type, request_url, model_id, display_name, status, finish_reason, \
     created_at_ms, request_started_at_ms, response_headers_at_ms, first_event_at_ms, \
@@ -50,7 +50,10 @@ const LLM_CALL_SELECT_COLUMNS: &str = "\
     output_tokens, total_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens, \
     usage_json, message_count, tool_count, request_bytes, response_bytes, stream_event_count, \
     http_status, error_kind, error_message, detailed, reasoning_effort, fast, \
-    first_valid_response_at_ms, ttfr_ms, redaction_json";
+    first_valid_response_at_ms, ttfr_ms, redaction_json, failover_json, \
+    (SELECT t.trace_json FROM route_requests t WHERE t.id=llm_calls.route_request_id) AS routing_json, \
+    (SELECT r.cursor_http_version FROM runs r WHERE r.run_id=llm_calls.run_id \
+      AND r.conversation_id=llm_calls.conversation_id) AS cursor_http_version";
 
 /// One keyset page request over provider calls and official Cursor traces.
 ///
@@ -70,6 +73,17 @@ pub struct CallPageQuery {
 }
 
 impl Store {
+    pub(crate) async fn capture_details(&self) -> Result<bool> {
+        if self
+            .quota_signals
+            .pause_details
+            .load(std::sync::atomic::Ordering::Relaxed)
+        {
+            return Ok(false);
+        }
+        self.detailed_logging().await
+    }
+
     pub async fn detailed_logging(&self) -> Result<bool> {
         let value: String = sqlx::query_scalar(
             "SELECT value_json FROM service_settings WHERE setting_key = 'llm_detailed_logging'",
@@ -92,15 +106,24 @@ impl Store {
     }
 
     pub async fn start_llm_call(&self, call: &NewLlmCall) -> Result<()> {
+        self.start_routed_call(call, None).await
+    }
+    pub(crate) async fn start_routed_call(
+        &self,
+        call: &NewLlmCall,
+        route: Option<&str>,
+    ) -> Result<()> {
         let _write = self.writes.lock_low().await;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+
         let now = now_ms();
         sqlx::query(
             r#"INSERT INTO llm_calls(
                 call_id, run_id, conversation_id, provider_call_index, model_hash,
                 provider_type, provider_url, request_type, request_url, model_id, display_name,
-                reasoning_effort, fast, status,
+                reasoning_effort, fast, route_request_id, status,
                 created_at_ms, request_started_at_ms, queue_ms, message_count, tool_count, detailed
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, 0, ?, ?, ?)"#,
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, 0, ?, ?, ?)"#,
         )
         .bind(&call.call_id)
         .bind(&call.run_id)
@@ -115,13 +138,16 @@ impl Store {
         .bind(&call.display_name)
         .bind(&call.reasoning_effort)
         .bind(call.fast)
+        .bind(route)
         .bind(now)
         .bind(now)
         .bind(call.message_count as i64)
         .bind(call.tool_count as i64)
         .bind(call.detailed)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        aggregate::started(&mut tx, &call.call_id).await?;
+        tx.commit().await?;
         Ok(())
     }
 
@@ -304,6 +330,8 @@ impl Store {
     pub async fn record_llm_usage(&self, call_id: &str, usage: Usage) -> Result<()> {
         let usage_json = serde_json::to_string(&usage)?;
         let _write = self.writes.lock_low().await;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        aggregate::usage(&mut tx, call_id, -1).await?;
         sqlx::query("UPDATE llm_calls SET input_tokens = ?, output_tokens = ?, total_tokens = ?, cache_read_tokens = ?, cache_write_tokens = ?, reasoning_tokens = ?, usage_json = ? WHERE call_id = ?")
             .bind(as_i64(usage.input_tokens))
             .bind(as_i64(usage.output_tokens))
@@ -313,8 +341,10 @@ impl Store {
             .bind(as_i64(usage.reasoning_tokens))
             .bind(usage_json)
             .bind(call_id)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
+        aggregate::usage(&mut tx, call_id, 1).await?;
+        tx.commit().await?;
         Ok(())
     }
 
@@ -328,6 +358,8 @@ impl Store {
         error_message: Option<&str>,
     ) -> Result<()> {
         let _write = self.writes.lock_low().await;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        aggregate::finish(&mut tx, aggregate::Running::Call(call_id), status).await?;
         sqlx::query("UPDATE llm_calls SET status = ?, finish_reason = ?, finished_at_ms = ?, duration_ms = ?, error_kind = ?, error_message = ? WHERE call_id = ? AND status = 'running'")
             .bind(status)
             .bind(finish_reason)
@@ -336,8 +368,10 @@ impl Store {
             .bind(error_kind)
             .bind(error_message)
             .bind(call_id)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
+
+        tx.commit().await?;
         Ok(())
     }
 
@@ -387,6 +421,53 @@ impl Store {
     ///
     /// Every filter is applied on the database side so the control layer never
     /// loads calls it will discard.
+    /// Restrict the scan to today's index range. A harness request ID is not
+    /// a user turn. Count only Cursor's root runs, never retries or subagents.
+    pub(crate) async fn client_activity(
+        &self,
+        start: i64,
+        end: i64,
+    ) -> Result<(Option<i64>, Vec<LlmCallSummary>)> {
+        let rows=sqlx::query(
+            "WITH activity AS (
+                SELECT c.call_id, c.created_at_ms, c.run_id, c.conversation_id,
+                  CASE
+                   WHEN c.run_id GLOB 'harness:codex:*' THEN 'codex'
+                   WHEN c.run_id GLOB 'harness:claude-code:*' THEN 'claude_code'
+                   WHEN c.run_id GLOB 'harness:claude-desktop:*' THEN 'claude_desktop'
+                   ELSE 'cursor' END AS client
+                FROM llm_calls c
+                LEFT JOIN route_requests t ON t.id=c.route_request_id
+                WHERE c.created_at_ms>=? AND c.created_at_ms<?
+                 AND c.run_id NOT GLOB 'external-api:*'
+                 AND c.run_id NOT GLOB 'harness:grok-cli:*'
+                 AND c.run_id NOT GLOB 'model-test-*' AND c.call_id NOT GLOB 'model-test-*'
+                 AND COALESCE(json_extract(t.trace_json,'$.test'),0)=0
+             )
+             SELECT a.client, MAX(printf('%020d', a.created_at_ms)||a.call_id) AS latest,
+                COUNT(DISTINCT CASE WHEN r.parent_run_id IS NULL AND r.run_id IS NOT NULL THEN r.run_id END) AS messages,
+                SUM(r.run_id IS NULL) AS missing
+             FROM activity a LEFT JOIN runs r ON a.client='cursor' AND r.run_id=a.run_id
+              AND r.conversation_id=a.conversation_id GROUP BY a.client"
+        ).bind(start).bind(end).fetch_all(&self.pool).await?;
+        let mut count = Some(0);
+        let mut latest = Vec::with_capacity(rows.len());
+        for row in rows {
+            if row.try_get::<&str, _>("client")? == "cursor" {
+                count = if row.try_get::<i64, _>("missing")? == 0 {
+                    Some(row.try_get("messages")?)
+                } else {
+                    None
+                };
+            }
+            let key = row.try_get::<&str, _>("latest")?;
+            if let Some(call) = self.llm_call(&key[20..]).await? {
+                latest.push(call)
+            }
+        }
+        Ok((count, latest))
+    }
+
     pub async fn llm_calls_page(&self, page: &CallPageQuery) -> Result<Vec<LlmCallSummary>> {
         use sqlx::{QueryBuilder, Sqlite};
 
@@ -512,10 +593,21 @@ fn as_i64(value: Option<u64>) -> Option<i64> {
     value.map(|value| value.min(i64::MAX as u64) as i64)
 }
 
-fn summary_from_row(row: sqlx::sqlite::SqliteRow) -> Result<LlmCallSummary> {
+pub(super) fn summary_from_row(row: sqlx::sqlite::SqliteRow) -> Result<LlmCallSummary> {
     let usage = row.try_get::<Option<String>, _>("usage_json")?;
     let redaction = row.try_get::<Option<String>, _>("redaction_json")?;
     Ok(LlmCallSummary {
+        routing: row
+            .try_get::<Option<String>, _>("routing_json")?
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()?,
+        failover: row
+            .try_get::<Option<String>, _>("failover_json")?
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()?,
+        cursor_http_version: row.try_get("cursor_http_version")?,
         call_id: row.try_get("call_id")?,
         run_id: row.try_get("run_id")?,
         conversation_id: row.try_get("conversation_id")?,
@@ -643,6 +735,35 @@ mod tests {
             .finish_llm_call("builtin-call", "completed", None, 10, None, None)
             .await
             .unwrap();
+        let (messages, latest) = store.client_activity(0, i64::MAX).await.unwrap();
+        assert_eq!(messages, None, "missing runs must not count as messages");
+        assert_eq!(latest.len(), 1);
+        assert_eq!(store.client_activity(0, 1).await.unwrap().0, Some(0));
+
+        // Even a one-group page must contain both calls from this session.
+        let mut page = CallPageQuery {
+            limit: 2,
+            ..CallPageQuery::default()
+        };
+        let session = store
+            .call_groups(&page, "session", Some("cursor"))
+            .await
+            .unwrap();
+        assert_eq!(session.calls.len(), 2);
+        assert!(session.next.is_none());
+        let first = store.call_groups(&page, "request", None).await.unwrap();
+        assert_eq!(first.calls.len(), 1);
+        assert!(first.next.is_some());
+        page.cursor = first.next;
+        let second = store.call_groups(&page, "request", None).await.unwrap();
+        assert_eq!(second.calls.len(), 1);
+        assert_ne!(first.calls[0].call_id, second.calls[0].call_id);
+        assert!(second.next.is_none());
+        let filtered = store
+            .call_groups(&page, "session", Some("codex"))
+            .await
+            .unwrap();
+        assert!(filtered.calls.is_empty());
 
         let plugin_page = store
             .llm_calls_page(&CallPageQuery {
@@ -776,6 +897,7 @@ mod tests {
                 head: "sk-proj-".into(),
                 len: 40,
                 count: 2,
+                restored: 2,
                 action: crate::redaction::RedactionAction::Mask,
             }],
         };
@@ -790,6 +912,11 @@ mod tests {
 
         let loaded = store.llm_call("redacted-call").await.unwrap().unwrap();
         assert_eq!(loaded.redaction, Some(audit));
+
+        // Legacy persisted JSON without per-item `restored` field must still deserialize cleanly.
+        let legacy_json = r#"{"total_masked":1,"total_warned":0,"blocked":false,"restored":0,"unresolved":0,"items":[{"placeholder":"{{API_KEY_1234abcd}}","kind":"API_KEY","finder":"rule","head":"sk-proj-","len":40,"count":1,"action":"mask"}]}"#;
+        let legacy: crate::redaction::RedactionAudit = serde_json::from_str(legacy_json).unwrap();
+        assert_eq!(legacy.items[0].restored, 0);
     }
 
     #[tokio::test]

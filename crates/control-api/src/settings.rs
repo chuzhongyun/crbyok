@@ -9,6 +9,20 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::CredentialMutation;
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ModelDisplaySettings {
+    pub revision: String,
+    pub items: Vec<ModelDisplayItem>,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ModelDisplayItem {
+    pub model_id: String,
+    pub client: crate::HarnessClient,
+    pub shown: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ObservabilitySettings {
     pub detailed: bool,
@@ -44,11 +58,13 @@ pub struct PortSettings {
 pub struct ExternalApiSettings {
     pub enabled: bool,
     pub has_secret: bool,
+    pub max_body_size_mib: u16,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ExternalApiSettingsInput {
     pub enabled: bool,
+    pub max_body_size_mib: u16,
     #[serde(default)]
     pub credential: CredentialMutation,
 }
@@ -283,13 +299,59 @@ pub struct CommitSettingsView {
     pub default_prompt: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct TokenPricingSettings {
-    pub enabled: bool,
-    pub input_per_million: f64,
-    pub output_per_million: f64,
-    pub cache_read_per_million: f64,
-    pub cache_write_per_million: f64,
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentReviewMode {
+    #[default]
+    Official,
+    Byok,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentReviewBudget {
+    Compact,
+    #[default]
+    Standard,
+    Deep,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AutoReviewMode {
+    #[default]
+    Official,
+    Byok,
+    Manual,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReviewSettings {
+    pub agent_review_mode: AgentReviewMode,
+    pub agent_review_model_id: String,
+    pub agent_review_budget: AgentReviewBudget,
+    pub agent_review_prompt: String,
+    pub auto_review_mode: AutoReviewMode,
+    pub auto_review_model_id: String,
+    pub auto_review_timeout_secs: u16,
+    pub auto_review_retry_once: bool,
+    pub auto_review_fallback_enabled: bool,
+    pub auto_review_fallback_model_id: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReviewSettingsView {
+    pub agent_review_mode: AgentReviewMode,
+    pub agent_review_model_id: String,
+    pub agent_review_budget: AgentReviewBudget,
+    pub agent_review_prompt: String,
+    pub default_agent_review_prompt: String,
+    pub auto_review_mode: AutoReviewMode,
+    pub auto_review_model_id: String,
+    pub auto_review_timeout_secs: u16,
+    pub auto_review_retry_once: bool,
+    pub auto_review_fallback_enabled: bool,
+    pub auto_review_fallback_model_id: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -317,4 +379,58 @@ pub struct PluginRegistrySettings {
     pub community_registry_url: String,
     #[serde(default)]
     pub update_check_interval: PluginUpdateCheckInterval,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SidebarClientItem {
+    pub client: crate::HarnessClient,
+    pub visible: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SidebarClientsSettings {
+    pub pending: bool,
+    pub items: Vec<SidebarClientItem>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateSidebarClientsInput {
+    pub items: Vec<SidebarClientItem>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ImageGenerationMode {
+    #[default]
+    Off,
+    Fixed,
+    Ask,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ImageGenerationSettings {
+    pub mode: ImageGenerationMode,
+    pub model_hash: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct ImageGenerationView {
+    pub plugin_models: Vec<crate::PluginModelDescriptor>,
+    pub settings: ImageGenerationSettings,
+    pub models: Vec<crate::models::Model>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct ImageGenerationTest {
+    pub model_hash: String,
+    pub confirm_paid: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct ImageGenerationPreview {
+    pub preview: String,
+    pub elapsed_ms: u64,
 }

@@ -27,7 +27,7 @@ pub async fn hydrate(
         .as_ref()
         .and_then(|action| action.request_context_parts.as_ref())
     else {
-        if is_background_completion(request) {
+        if is_background_completion(request) || crate::cursor::goal::is_continuation(request) {
             return context_sync
                 .load(request.conversation_id.as_deref().unwrap_or_default())
                 .await;
@@ -246,13 +246,16 @@ pub fn compile_context(context: &pb::RequestContext, today: &str) -> String {
         .map(|skill| skill.content.as_str())
         .filter(|content| !content.is_empty())
         .collect::<HashSet<_>>();
+    let mut seen_workspace_rules = HashSet::new();
     let workspace_rules = context
         .rules
         .iter()
         .filter(|rule| {
-            !rule.content.trim().is_empty()
+            let trimmed = rule.content.trim();
+            !trimmed.is_empty()
                 && !is_skill_rule(rule)
                 && !skill_contents.contains(rule.content.as_str())
+                && seen_workspace_rules.insert(trimmed)
         })
         .map(|rule| {
             let path = rule.full_path.trim();
@@ -270,13 +273,16 @@ pub fn compile_context(context: &pb::RequestContext, today: &str) -> String {
             }
         })
         .collect::<Vec<_>>();
+    let mut seen_user_rules = HashSet::new();
     let mut user_rules = context
         .non_file_rules
         .iter()
         .filter(|rule| {
-            !rule.content.trim().is_empty()
+            let trimmed = rule.content.trim();
+            !trimmed.is_empty()
                 && !is_skill_rule(rule)
                 && !skill_contents.contains(rule.content.as_str())
+                && seen_user_rules.insert(trimmed)
         })
         .map(|rule| format!("<user_rule>\n{}\n</user_rule>", rule.content))
         .collect::<Vec<_>>();
@@ -284,7 +290,10 @@ pub fn compile_context(context: &pb::RequestContext, today: &str) -> String {
         context
             .cloud_rule
             .iter()
-            .filter(|rule| !rule.trim().is_empty())
+            .filter(|rule| {
+                let trimmed = rule.trim();
+                !trimmed.is_empty() && seen_user_rules.insert(trimmed)
+            })
             .map(|rule| format!("<user_rule>\n{rule}\n</user_rule>")),
     );
     if !workspace_rules.is_empty() || !user_rules.is_empty() {
@@ -339,24 +348,82 @@ pub fn compile_context(context: &pb::RequestContext, today: &str) -> String {
         ));
     }
     {
+        let compact = mcp_catalog_is_compact(context);
         let servers = context
             .mcp_meta_tool_options
             .as_ref()
             .into_iter()
             .flat_map(|options| &options.mcp_descriptors)
-            .filter_map(compile_mcp_descriptor)
+            .filter_map(|server| compile_mcp_descriptor(server, compact))
             .collect::<Vec<_>>();
         if !servers.is_empty() {
-            sections.push(format!(
-                "<mcp_meta_tools>\nThe following MCP tools are available. Call a listed tool directly with CallMcpTool without calling GetMcpTools first. If a call returns an error, use it to correct the arguments or authentication and retry when appropriate.\n<mcp_meta_tool_servers>\n{}\n</mcp_meta_tool_servers>\n</mcp_meta_tools>",
-                servers.join("\n")
-            ));
+            if compact {
+                sections.push(format!(
+                    "<mcp_meta_tools>\nThe following MCP tools are available in compact index form to preserve context budget. Before calling a tool with CallMcpTool, call GetMcpTools with its server identifier and tool name to inspect its input schema.\n<mcp_meta_tool_servers>\n{}\n</mcp_meta_tool_servers>\n</mcp_meta_tools>",
+                    servers.join("\n")
+                ));
+            } else {
+                sections.push(format!(
+                    "<mcp_meta_tools>\nThe following MCP tools are available. Call a listed tool directly with CallMcpTool without calling GetMcpTools first. If a call returns an error, use it to correct the arguments or authentication and retry when appropriate.\n<mcp_meta_tool_servers>\n{}\n</mcp_meta_tool_servers>\n</mcp_meta_tools>",
+                    servers.join("\n")
+                ));
+            }
         }
     }
     sections.join("\n\n")
 }
 
-fn compile_mcp_descriptor(server: &pb::McpDescriptor) -> Option<String> {
+/// Estimated character threshold (~8,000 tokens) above which `<mcp_meta_tools>`
+/// switches to compact index mode so huge MCP schemas cannot cause unrecoverable
+/// context overflow during compaction.
+const MCP_COMPACT_CHAR_THRESHOLD: usize = 32_000;
+const MCP_COMPACT_DESC_MAX_CHARS: usize = 120;
+
+pub fn mcp_catalog_is_compact(context: &pb::RequestContext) -> bool {
+    let Some(options) = context.mcp_meta_tool_options.as_ref() else {
+        return false;
+    };
+    let mut total_bytes = 0_usize;
+    for server in &options.mcp_descriptors {
+        if server.server_identifier.trim().is_empty() {
+            continue;
+        }
+        total_bytes += server.server_identifier.len() + server.server_name.len();
+        for tool in &server.tools {
+            if tool.tool_name.trim().is_empty() {
+                continue;
+            }
+            total_bytes += tool.tool_name.len() + 64;
+            if let Some(path) = tool.definition_path.as_deref() {
+                total_bytes += path.len();
+            }
+            if let Some(desc) = tool.description.as_deref() {
+                total_bytes += desc.len();
+            }
+            if let Some(schema) = mcp_input_schema(tool) {
+                total_bytes += schema.len();
+            }
+            if total_bytes > MCP_COMPACT_CHAR_THRESHOLD {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn clip_compact_description(raw: &str) -> String {
+    let single_line = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    if single_line.chars().count() <= MCP_COMPACT_DESC_MAX_CHARS {
+        return single_line;
+    }
+    let truncated: String = single_line
+        .chars()
+        .take(MCP_COMPACT_DESC_MAX_CHARS)
+        .collect();
+    format!("{truncated}…")
+}
+
+fn compile_mcp_descriptor(server: &pb::McpDescriptor, compact: bool) -> Option<String> {
     if server.server_identifier.trim().is_empty() {
         return None;
     }
@@ -366,22 +433,35 @@ fn compile_mcp_descriptor(server: &pb::McpDescriptor) -> Option<String> {
         .filter(|tool| !tool.tool_name.trim().is_empty())
         .map(|tool| {
             let mut lines = vec![format!("<mcp_tool name=\"{}\">", xml(&tool.tool_name))];
-            if let Some(path) = tool
-                .definition_path
-                .as_deref()
-                .filter(|value| !value.trim().is_empty())
-            {
-                lines.push(format!("<definition_path>{}</definition_path>", xml(path)));
-            }
-            if let Some(description) = tool
-                .description
-                .as_deref()
-                .filter(|value| !value.trim().is_empty())
-            {
-                lines.push(format!("<description>{}</description>", xml(description)));
-            }
-            if let Some(schema) = mcp_input_schema(tool) {
-                lines.push(format!("<input_schema>{}</input_schema>", xml(&schema)));
+            if compact {
+                if let Some(description) = tool
+                    .description
+                    .as_deref()
+                    .filter(|value| !value.trim().is_empty())
+                {
+                    lines.push(format!(
+                        "<description>{}</description>",
+                        xml(&clip_compact_description(description))
+                    ));
+                }
+            } else {
+                if let Some(path) = tool
+                    .definition_path
+                    .as_deref()
+                    .filter(|value| !value.trim().is_empty())
+                {
+                    lines.push(format!("<definition_path>{}</definition_path>", xml(path)));
+                }
+                if let Some(description) = tool
+                    .description
+                    .as_deref()
+                    .filter(|value| !value.trim().is_empty())
+                {
+                    lines.push(format!("<description>{}</description>", xml(description)));
+                }
+                if let Some(schema) = mcp_input_schema(tool) {
+                    lines.push(format!("<input_schema>{}</input_schema>", xml(&schema)));
+                }
             }
             lines.push("</mcp_tool>".into());
             lines.join("\n")
@@ -529,12 +609,33 @@ pub fn dynamic_mcp(
         .iter()
         .flat_map(|tools| tools.mcp_tools.iter());
     let contextual = context.tools.iter();
-    let mut output = BTreeMap::new();
+    let mut output: BTreeMap<String, (pb::McpToolDefinition, ToolDefinition)> = BTreeMap::new();
     for wire in direct.chain(contextual) {
         if wire.name.is_empty() {
             return Err(Error::Protocol(
                 "MCP tool definition is missing name".into(),
             ));
+        }
+        let name = normalize_tool_name(&wire.name);
+        let existing = output.get(&name);
+        if let Some((first, _)) = existing {
+            if first.name != wire.name
+                || first.provider_identifier != wire.provider_identifier
+                || first.tool_name != wire.tool_name
+            {
+                return Err(Error::Protocol(format!(
+                    "conflicting MCP tool routes: {name}"
+                )));
+            }
+            // A context descriptor may repeat a complete request definition without its schema.
+            if wire.input_schema.is_none()
+                && wire
+                    .input_schema_json
+                    .as_deref()
+                    .is_none_or(|s| s.trim().is_empty())
+            {
+                continue;
+            }
         }
         let parameters = match wire.input_schema_json.as_deref() {
             Some(json) if !json.trim().is_empty() => serde_json::from_str(json)?,
@@ -543,20 +644,20 @@ pub fn dynamic_mcp(
             })?),
         };
         let parameters = normalize_mcp_parameters(&wire.name, parameters)?;
-        let name = normalize_tool_name(&wire.name);
+        if let Some((_, first)) = existing {
+            if first.parameters != parameters {
+                return Err(Error::Protocol(format!(
+                    "conflicting MCP tool schemas: {name}"
+                )));
+            }
+            continue;
+        }
         let definition = ToolDefinition {
             name: name.clone(),
             description: wire.description.clone(),
             parameters,
         };
-        if output
-            .insert(name.clone(), (wire.clone(), definition))
-            .is_some()
-        {
-            return Err(Error::Protocol(format!(
-                "duplicate MCP tool name after normalization: {name}"
-            )));
-        }
+        output.insert(name, (wire.clone(), definition));
     }
     Ok(output)
 }
@@ -711,6 +812,60 @@ fn xml(value: &str) -> String {
 mod tests {
     use super::*;
 
+    #[test]
+    fn protocol_repair_mcp_duplicate_and_collisions() {
+        let tool = pb::McpToolDefinition {
+            name: "repo.find".into(),
+            tool_name: "find".into(),
+            provider_identifier: "repo".into(),
+            input_schema_json: Some(r#"{"type":"object"}"#.into()),
+            ..Default::default()
+        };
+        let request = pb::AgentRunRequest {
+            mcp_tools: Some(pb::McpTools {
+                mcp_tools: vec![tool.clone()],
+            }),
+            ..Default::default()
+        };
+        let expected = dynamic_mcp(&request, &Default::default()).unwrap();
+        let resolve = |t| {
+            dynamic_mcp(
+                &request,
+                &pb::RequestContext {
+                    tools: vec![t],
+                    ..Default::default()
+                },
+            )
+        };
+        assert_eq!(resolve(tool.clone()).unwrap(), expected);
+        let mut other = tool.clone();
+        other.input_schema_json = None;
+        assert_eq!(resolve(other.clone()).unwrap(), expected);
+        assert!(dynamic_mcp(
+            &Default::default(),
+            &pb::RequestContext {
+                tools: vec![other],
+                ..Default::default()
+            }
+        )
+        .is_err());
+        assert!(resolve(pb::McpToolDefinition {
+            name: "repo/find".into(),
+            ..tool.clone()
+        })
+        .is_err());
+        assert!(resolve(pb::McpToolDefinition {
+            provider_identifier: "other".into(),
+            ..tool.clone()
+        })
+        .is_err());
+        assert!(resolve(pb::McpToolDefinition {
+            input_schema_json: Some(r#"{"type":"object","required":["name"]}"#.into()),
+            ..tool
+        })
+        .is_err());
+    }
+
     fn rule(content: &str) -> pb::CursorRule {
         pb::CursorRule {
             content: content.into(),
@@ -821,5 +976,66 @@ mod tests {
         let compiled = compile_context(&context, "Friday Dec 4, 2026");
         assert!(compiled.contains("Workspace Path: unknown"));
         assert!(!compiled.contains("Available persistent agent stores:"));
+    }
+
+    #[test]
+    fn compile_context_deduplicates_rules_and_compacts_large_mcp_catalog() {
+        let big_schema = format!(
+            "{{\"type\":\"object\",\"description\":\"{}\"}}",
+            "x".repeat(2000)
+        );
+        let tools = (0..25)
+            .map(|idx| pb::McpToolDescriptor {
+                tool_name: format!("tool_{idx}"),
+                definition_path: Some(format!("/mcp/tool_{idx}.json")),
+                description: Some(format!("Tool {idx} {}", "desc ".repeat(40))),
+                input_schema_json: Some(big_schema.clone()),
+                ..Default::default()
+            })
+            .collect();
+        let context = pb::RequestContext {
+            rules: vec![
+                pb::CursorRule {
+                    full_path: "/a.mdc".into(),
+                    content: "Keep it simple.".into(),
+                    ..Default::default()
+                },
+                pb::CursorRule {
+                    full_path: "/b.mdc".into(),
+                    content: "  Keep it simple.  ".into(),
+                    ..Default::default()
+                },
+            ],
+            non_file_rules: vec![
+                pb::CursorRule {
+                    content: "User rule".into(),
+                    ..Default::default()
+                },
+                pb::CursorRule {
+                    content: "  User rule  ".into(),
+                    ..Default::default()
+                },
+            ],
+            cloud_rule: Some("User rule".into()),
+            mcp_meta_tool_options: Some(pb::McpMetaToolOptions {
+                mcp_descriptors: vec![pb::McpDescriptor {
+                    server_identifier: "big-server".into(),
+                    server_name: "Big Server".into(),
+                    tools,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+
+        assert!(mcp_catalog_is_compact(&context));
+        let compiled = compile_context(&context, "Friday Dec 4, 2026");
+        assert_eq!(compiled.matches("Keep it simple.").count(), 1);
+        assert_eq!(compiled.matches("User rule").count(), 1);
+        assert!(compiled.contains("compact index form"));
+        assert!(compiled.contains("call GetMcpTools"));
+        assert!(!compiled.contains("<input_schema>"));
+        assert!(!compiled.contains("<definition_path>"));
     }
 }

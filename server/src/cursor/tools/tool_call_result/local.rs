@@ -13,6 +13,7 @@ const SUBAGENTS_DISABLED_REMINDER: &str = "<system_reminder>The user has disable
 
 pub(crate) fn local(call: &ToolCall, message_index: usize) -> Result<ToolCompletion> {
     match normalized(&call.name).as_str() {
+        "updategoal" => update_goal(call),
         "todowrite" => todo_write(call),
         "updatecurrentstep" => update_current_step(call, message_index),
         _ => Err(Error::Protocol(format!("unsupported tool: {}", call.name))),
@@ -42,6 +43,45 @@ pub(crate) fn subagents_disabled(call: &ToolCall) -> Result<ToolCompletion> {
             image: None,
         },
         tool,
+    ))
+}
+
+fn update_goal(call: &ToolCall) -> Result<ToolCompletion> {
+    use pb::update_goal_result::Result as Outcome;
+    let Some(pb::tool_call::Tool::UpdateGoalToolCall(mut tool)) =
+        interaction::render_tool_call(call, false)?.tool
+    else {
+        return Err(Error::Protocol(
+            "UpdateGoal has no Cursor representation".into(),
+        ));
+    };
+    let status = tool.args.as_ref().map_or(0, |args| args.status);
+    let invalid = status == pb::GoalStatus::Unspecified as i32;
+    let content = if invalid {
+        "Expected complete".into()
+    } else {
+        call.arguments.to_string()
+    };
+    let result = if invalid {
+        Outcome::Error(pb::GoalError {
+            error: content.clone(),
+        })
+    } else {
+        Outcome::Success(pb::UpdateGoalSuccess { status })
+    };
+    tool.result = Some(pb::UpdateGoalResult {
+        result: Some(result),
+    });
+    Ok(ToolCompletion::new(
+        call,
+        now_ms(),
+        ToolResult {
+            call_id: call.call_id.clone(),
+            content,
+            is_error: invalid,
+            image: None,
+        },
+        pb::tool_call::Tool::UpdateGoalToolCall(tool),
     ))
 }
 

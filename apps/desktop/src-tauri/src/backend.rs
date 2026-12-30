@@ -98,7 +98,25 @@ pub(crate) fn backend_status(
 
 #[cfg(test)]
 mod tests {
-    use super::BackendStatus;
+    use super::{BackendStatus, BackendTracker};
+
+    #[test]
+    fn concurrent_start_requests_claim_one_slot() {
+        let backend = BackendTracker::new();
+        std::thread::scope(|scope| {
+            let attempts: Vec<_> = (0..8)
+                .map(|_| scope.spawn(|| backend.begin_start()))
+                .collect();
+            assert_eq!(
+                attempts
+                    .into_iter()
+                    .filter_map(|attempt| attempt.join().ok())
+                    .filter(|started| *started)
+                    .count(),
+                1
+            );
+        });
+    }
 
     #[test]
     fn backend_status_serializes_camel_case_fields_matching_frontend() {

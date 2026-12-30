@@ -53,8 +53,12 @@ impl RouteSpec {
 pub enum RouteClass {
     AlwaysLocal,
     Tab,
+    RemotePresence,
 }
 
+pub const REMOTE_PRESENCE_PREFIX: &str = "/aiserver.v1.RemoteAgentHostPresenceService/";
+
+pub const RUN: RouteSpec = RouteSpec::post("/agent.v1.AgentService/Run");
 pub const RUN_SSE: RouteSpec = RouteSpec::post("/agent.v1.AgentService/RunSSE");
 pub const BIDI_APPEND: RouteSpec = RouteSpec::post("/aiserver.v1.BidiService/BidiAppend");
 pub const AVAILABLE_DOCS: RouteSpec = RouteSpec::post("/aiserver.v1.AiService/AvailableDocs");
@@ -75,6 +79,12 @@ pub const AI_GET_USABLE_MODELS: RouteSpec =
     RouteSpec::post("/aiserver.v1.AiService/GetUsableModels");
 pub const WRITE_GIT_COMMIT_MESSAGE: RouteSpec =
     RouteSpec::post("/aiserver.v1.AiService/WriteGitCommitMessage");
+pub const STREAM_BUGBOT_AGENTIC_SSE: RouteSpec =
+    RouteSpec::post("/aiserver.v1.AiService/StreamBugBotAgenticSSE");
+pub const STREAM_BUGBOT_AGENTIC: RouteSpec =
+    RouteSpec::post("/aiserver.v1.AiService/StreamBugBotAgentic");
+pub const CLASSIFY_AGENT_AUTO_REVIEW: RouteSpec =
+    RouteSpec::post("/aiserver.v1.AiService/ClassifyAgentAutoReview");
 pub const IS_CONNECTED: RouteSpec = RouteSpec::post("/aiserver.v1.NetworkService/IsConnected");
 pub const AGENT_GET_DEFAULT_MODEL_FOR_CLI: RouteSpec =
     RouteSpec::post("/agent.v1.AgentService/GetDefaultModelForCli");
@@ -106,7 +116,7 @@ pub const BOOTSTRAP_STATSIG: RouteSpec =
 pub const FULL_STRIPE_PROFILE: RouteSpec = RouteSpec::get("/auth/full_stripe_profile");
 pub const STRIPE_PROFILE: RouteSpec = RouteSpec::get("/auth/stripe_profile");
 
-pub const ALWAYS_LOCAL_ROUTES: [RouteSpec; 31] = [
+pub const ALWAYS_LOCAL_ROUTES: [RouteSpec; 34] = [
     RUN_SSE,
     BIDI_APPEND,
     AVAILABLE_DOCS,
@@ -119,6 +129,9 @@ pub const ALWAYS_LOCAL_ROUTES: [RouteSpec; 31] = [
     AGENT_GET_USABLE_MODELS,
     AI_GET_USABLE_MODELS,
     WRITE_GIT_COMMIT_MESSAGE,
+    STREAM_BUGBOT_AGENTIC_SSE,
+    STREAM_BUGBOT_AGENTIC,
+    CLASSIFY_AGENT_AUTO_REVIEW,
     IS_CONNECTED,
     AGENT_GET_DEFAULT_MODEL_FOR_CLI,
     AI_GET_DEFAULT_MODEL_FOR_CLI,
@@ -167,15 +180,40 @@ pub fn classify(method: &Method, path: &str) -> Option<RouteClass> {
         Some(RouteClass::AlwaysLocal)
     } else if TAB_ROUTES.iter().any(|route| route.matches(method, path)) {
         Some(RouteClass::Tab)
+    } else if method == Method::POST && path.starts_with(REMOTE_PRESENCE_PREFIX) {
+        Some(RouteClass::RemotePresence)
     } else {
         None
     }
 }
 
-pub fn should_route_locally(method: &Method, path: &str, route_tab_locally: bool) -> bool {
+pub fn should_route_locally(
+    method: &Method,
+    path: &str,
+    route_tab_locally: bool,
+    route_remote_locally: bool,
+) -> bool {
     match classify(method, path) {
         Some(RouteClass::AlwaysLocal) => true,
         Some(RouteClass::Tab) => route_tab_locally,
+        Some(RouteClass::RemotePresence) => route_remote_locally,
         None => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remote_presence_routes_only_when_enabled() {
+        let path = "/aiserver.v1.RemoteAgentHostPresenceService/ConnectTarget";
+        assert_eq!(
+            classify(&Method::POST, path),
+            Some(RouteClass::RemotePresence)
+        );
+        assert_eq!(classify(&Method::GET, path), None);
+        assert!(!should_route_locally(&Method::POST, path, false, false));
+        assert!(should_route_locally(&Method::POST, path, false, true));
     }
 }

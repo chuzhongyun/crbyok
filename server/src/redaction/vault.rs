@@ -2,7 +2,7 @@
 //!
 //! Secret values live strictly in bounded memory; nothing in `RedactionVault`
 //! is ever serialized to disk or written into SQLite.
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use aws_lc_rs::{hmac, rand};
 use parking_lot::RwLock;
@@ -22,10 +22,27 @@ struct KnownEntry {
     is_secret: bool,
 }
 
+#[derive(Clone, Debug)]
+struct VaultEntry {
+    value: String,
+    kind: String,
+    head: String,
+    len: usize,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct VaultAuditMeta {
+    pub(super) kind: String,
+    pub(super) head: String,
+    pub(super) len: usize,
+}
+
 #[derive(Default)]
 struct VaultState {
-    token_to_value: HashMap<String, String>,
+    token_to_value: HashMap<String, VaultEntry>,
     order: VecDeque<String>,
+    /// All active format-preserving fake keys currently stored in the vault.
+    shaped_tokens: HashSet<String>,
     /// Multi-turn recall index keyed by first `MIN_KNOWN_BYTES` bytes of secret value.
     known_by_head: HashMap<[u8; MIN_KNOWN_BYTES], Vec<KnownEntry>>,
 }
@@ -52,8 +69,6 @@ impl RedactionVault {
 
     /// Deterministically creates or reuses a replacement token for `(kind, value)`
     /// and stores `token -> value` in bounded memory.
-    ///
-    /// Returns `(replacement_token, is_shaped_fake_key)`.
     pub(crate) fn issue_token(
         &self,
         kind: &str,
@@ -61,7 +76,7 @@ impl RedactionVault {
         is_secret: bool,
         shape_secrets: bool,
         record_known: bool,
-    ) -> (String, bool) {
+    ) -> String {
         let (token, is_shaped) = if shape_secrets && is_secret {
             match shape::make_shaped_key(&self.hmac_key, value) {
                 Some(shaped) => (shaped, true),
@@ -75,24 +90,61 @@ impl RedactionVault {
         if !state.token_to_value.contains_key(&token) {
             if state.order.len() >= MAX_VAULT_ENTRIES {
                 if let Some(evicted_token) = state.order.pop_front() {
-                    if let Some(evicted_val) = state.token_to_value.remove(&evicted_token) {
-                        remove_known(&mut state.known_by_head, &evicted_val);
+                    state.shaped_tokens.remove(&evicted_token);
+                    if let Some(evicted_entry) = state.token_to_value.remove(&evicted_token) {
+                        remove_known(&mut state.known_by_head, &evicted_entry.value);
                     }
                 }
             }
-            state.token_to_value.insert(token.clone(), value.to_owned());
+            state.token_to_value.insert(
+                token.clone(),
+                VaultEntry {
+                    value: value.to_owned(),
+                    kind: kind.to_owned(),
+                    head: shape::audit_head(value, is_secret),
+                    len: value.chars().count(),
+                },
+            );
             state.order.push_back(token.clone());
+        }
+        if is_shaped {
+            state.shaped_tokens.insert(token.clone());
         }
 
         if record_known && kind != "TERM" && value.len() >= MIN_KNOWN_BYTES {
             insert_known(&mut state.known_by_head, value, kind, is_secret);
         }
 
-        (token, is_shaped)
+        token
     }
 
     pub(crate) fn lookup(&self, token: &str) -> Option<String> {
-        self.state.read().token_to_value.get(token).cloned()
+        self.state
+            .read()
+            .token_to_value
+            .get(token)
+            .map(|entry| entry.value.clone())
+    }
+
+    /// Returns safe non-plaintext audit metadata for a token currently held in the vault.
+    pub(super) fn audit_meta(&self, token: &str) -> Option<VaultAuditMeta> {
+        self.state
+            .read()
+            .token_to_value
+            .get(token)
+            .map(|entry| VaultAuditMeta {
+                kind: entry.kind.clone(),
+                head: entry.head.clone(),
+                len: entry.len,
+            })
+    }
+
+    /// Snapshots all active format-preserving fake keys sorted longest-first so streaming
+    /// restoration can match them across turns without partial prefix overlap.
+    pub(super) fn active_shaped_tokens(&self) -> Vec<String> {
+        let mut tokens: Vec<String> = self.state.read().shaped_tokens.iter().cloned().collect();
+        tokens.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+        tokens
     }
 
     /// Scans `text` for previously masked values (`>= 8` bytes) that may appear

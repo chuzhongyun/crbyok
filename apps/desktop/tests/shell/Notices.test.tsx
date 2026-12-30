@@ -46,19 +46,21 @@ describe("notices separation", () => {
   it("renders separate announcement and promotion sections and respects dismissible", () => {
     const onOpen = vi.fn();
     const onDismiss = vi.fn();
-    const refs = { current: new Map<string, HTMLButtonElement>() };
+    const triggerRef = { current: null };
 
     render(
       <NoticeSidebar
         announcements={[sampleAnnouncement]}
         promotions={[samplePromotion]}
         readMap={{}}
-        triggerRefs={refs}
+        triggerRef={triggerRef}
         onOpen={onOpen}
         onDismiss={onDismiss}
       />,
     );
 
+    expect(screen.queryByRole("region", { name: "公告" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /公告与推广.*未读/ }));
     expect(screen.getByRole("region", { name: "公告" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "推广" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /不再显示公告/ })).not.toBeInTheDocument();

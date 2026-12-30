@@ -10,6 +10,7 @@ pub const END_STREAM_FLAG: u8 = 0x02;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConnectCode {
     Canceled,
+    ResourceExhausted,
     InvalidArgument,
     NotFound,
     Unavailable,
@@ -19,6 +20,7 @@ pub enum ConnectCode {
 impl ConnectCode {
     fn as_str(self) -> &'static str {
         match self {
+            Self::ResourceExhausted => "resource_exhausted",
             Self::Canceled => "canceled",
             Self::InvalidArgument => "invalid_argument",
             Self::NotFound => "not_found",
@@ -119,4 +121,41 @@ pub fn decode_frames(mut body: &[u8]) -> Result<Vec<(u8, Bytes)>> {
         body = &body[length..];
     }
     Ok(frames)
+}
+
+/// Extract exactly one complete client envelope. Keep the original wire bytes
+/// for official forwarding, including compressed payloads and unknown fields.
+pub fn take_client_frame(input: &mut BytesMut, limit: usize) -> Result<Option<Bytes>> {
+    if input.len() < 5 {
+        return Ok(None);
+    }
+    if input[0] > 1 {
+        return Err(Error::Protocol("invalid Connect client flags".into()));
+    }
+    let length = u32::from_be_bytes(input[1..5].try_into().unwrap()) as usize;
+    if length > limit || length > usize::MAX - 5 {
+        return Err(Error::Protocol("Connect frame too large".into()));
+    }
+    if input.len() < 5 + length {
+        return Ok(None);
+    }
+    Ok(Some(input.split_to(5 + length).freeze()))
+}
+
+#[test]
+fn client_frames_split_coalesced_and_rejected() {
+    let mut buf = BytesMut::new();
+    for byte in [0, 0, 0, 0, 2, 8] {
+        buf.extend_from_slice(&[byte]);
+        assert!(take_client_frame(&mut buf, 2).unwrap().is_none());
+    }
+    buf.extend_from_slice(&[1, 1, 0, 0, 0, 1, 2]);
+    assert_eq!(take_client_frame(&mut buf, 2).unwrap().unwrap().len(), 7);
+    assert_eq!(
+        &take_client_frame(&mut buf, 2).unwrap().unwrap()[..],
+        &[1, 0, 0, 0, 1, 2]
+    );
+    for header in [[2, 0, 0, 0, 0], [0, 0, 0, 0, 3], [128, 0, 0, 0, 0]] {
+        assert!(take_client_frame(&mut BytesMut::from(header.as_slice()), 2).is_err());
+    }
 }

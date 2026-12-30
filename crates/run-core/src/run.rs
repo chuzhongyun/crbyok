@@ -50,6 +50,7 @@ pub struct RecoveredToolRound {
 pub struct PreparedRun {
     pub run_id: RunId,
     pub cursor_request_id: Option<String>,
+    pub cursor_http_version: Option<String>,
     pub conversation_id: ConversationId,
     pub kind: RunKind,
     pub model: ModelSpec,

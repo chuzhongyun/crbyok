@@ -22,6 +22,7 @@ pub struct CheckpointBuilder {
     pub(super) store: Store,
     pub(super) sync: BlobSynchronizer,
     pub(super) parent_tool_call_id: Option<String>,
+    pub(super) initial_base: pb::ConversationStateStructure,
     pub(super) base: pb::ConversationStateStructure,
     pub(super) model: String,
     pub(super) max_context_tokens: Option<u64>,
@@ -42,11 +43,15 @@ impl CheckpointBuilder {
         parent_tool_call_id: Option<String>,
         base: Option<pb::ConversationStateStructure>,
     ) -> Self {
+        let base = base.unwrap_or_default();
+        let mut initial_base = base.clone();
+        initial_base.pending_tool_calls.clear();
         Self {
             store,
             sync,
             parent_tool_call_id,
-            base: base.unwrap_or_default(),
+            initial_base,
+            base,
             model: String::new(),
             max_context_tokens: None,
             instructions: String::new(),
@@ -79,6 +84,26 @@ impl CheckpointBuilder {
         self.tool_definitions = tool_definitions;
         self.dynamic_tools = dynamic_tools;
         self.turn_user = turn_user;
+    }
+
+    pub(crate) fn begin_goal(&mut self, request: &pb::AgentRunRequest, conversation: &str) {
+        use crate::cursor::{goal, tools::runtime::now_ms};
+        if let Some(goal) = self.turn_user.as_ref().and_then(|user| {
+            goal::create(
+                user,
+                conversation,
+                request.agent_session_id.as_deref(),
+                now_ms(),
+            )
+        }) {
+            self.base.goal_state = Some(goal);
+        } else if let Some(mut goal) = goal::active(request).cloned() {
+            if goal::is_continuation(request) {
+                goal.continuation_count = goal.continuation_count.saturating_add(1);
+            }
+            goal.last_accrued_at_ms.get_or_insert_with(now_ms);
+            self.base.goal_state = Some(goal);
+        }
     }
 
     pub(crate) fn record_context_tokens(&mut self, used_tokens: Option<u64>) {

@@ -1,0 +1,175 @@
+@use "../../styles/typography" as type;
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  min-height: 0;
+  padding-bottom: 12px;
+}
+.list[data-cursor="true"] {
+  height: calc(100dvh - var(--app-content-top) - 74px);
+}
+.filters {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.filters > * {
+  max-width: 180px;
+  min-width: 0;
+}
+.filters input {
+  width: 145px;
+}
+.directory {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  gap: 12px;
+}
+.rows {
+  min-width: 0;
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--vscode-sideBar-border);
+  border-radius: 9px;
+}
+.row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 14px;
+  cursor: pointer;
+  background: none;
+  color: inherit;
+  border: 0;
+  border-bottom: 1px solid var(--vscode-sideBar-border);
+  overflow-wrap: anywhere;
+  &:hover {
+    background: var(--vscode-list-hoverBackground);
+  }
+  > span:first-child {
+    flex: 1;
+    min-width: 0;
+    font-weight: 500;
+  }
+  small,
+  span + span {
+    display: block;
+    font-weight: 400;
+    font-size: type.$font-size-xs;
+    color: var(--vscode-descriptionForeground);
+  }
+  [data-issue] {
+    max-width: 42%;
+  }
+  [data-issue="true"] {
+    color: var(--oa-status-warning);
+  }
+}
+.empty {
+  margin: 16px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.sources {
+  flex: 0 0 clamp(142px, 24%, 232px);
+  border-right: 1px solid var(--oa-divider);
+  padding-right: 10px;
+}
+.source {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  font-size: type.$font-size-base;
+  text-align: left;
+  padding: 10px 9px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  &:hover {
+    background: var(--vscode-list-hoverBackground);
+  }
+  &[aria-pressed="true"] {
+    color: var(--vscode-textLink-foreground);
+    background: var(--vscode-list-activeSelectionBackground);
+    font-weight: 500;
+  }
+  > span:last-of-type {
+    min-width: 0;
+    flex: 1;
+    overflow-wrap: anywhere;
+  }
+  small {
+    display: block;
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-xs;
+  }
+}
+.modelLine,
+.controls,
+.controls label,
+.tabs {
+  display: flex;
+  align-items: center;
+}
+.modelLine {
+  border-bottom: 1px solid var(--vscode-sideBar-border);
+}
+.modelLine .row {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+}
+.row .edit {
+  color: var(--vscode-textLink-foreground);
+}
+.controls {
+  gap: 14px;
+  padding-right: 12px;
+}
+.controls label {
+  gap: 6px;
+  font-size: type.$font-size-xs;
+}
+.controls button {
+  transform: scale(0.88);
+}
+.groupLabel,
+.tabs button {
+  border: none;
+  background: var(--vscode-sideBar-background);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  padding: 9px 14px;
+  text-align: left;
+}
+.groupLabel {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.tabs {
+  gap: 6px;
+  flex-wrap: wrap;
+  max-height: 92px;
+  overflow-y: auto;
+}
+.tabs button {
+  border-radius: 7px;
+  font-size: type.$font-size-xs;
+  padding: 6px 10px;
+}
+.tabs button[aria-pressed="true"] {
+  background: var(--vscode-list-activeSelectionBackground);
+  color: var(--vscode-focusBorder);
+}

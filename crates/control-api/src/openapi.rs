@@ -166,6 +166,16 @@ fn operation_path(operation: &Operation, components: &Map<String, Value>) -> Val
         );
     }
 
+    if operation.path.starts_with("/diagnostics/") {
+        for status in [409, 410, 413, 429, 502, 503, 504] {
+            responses.insert(
+                status.to_string(),
+                json!({
+            "description": "Diagnostic request failed. See error.details.reason.",
+            "content": {"application/json": {"schema":schema_ref("ControlErrorEnvelope",false)}}}),
+            );
+        }
+    }
     let mut method = Map::new();
     method.insert(
         "operationId".into(),

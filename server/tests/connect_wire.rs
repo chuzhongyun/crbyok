@@ -164,7 +164,7 @@ async fn bidi_append_gzip_body_is_decompressed_before_protobuf_decode() {
     encoder.write_all(&wire).unwrap();
     let compressed = encoder.finish().unwrap();
 
-    let response = cursor::router(registry, clients)
+    let response = cursor::router(registry, clients, Default::default())
         .unwrap()
         .oneshot(
             Request::post("/aiserver.v1.BidiService/BidiAppend")
@@ -266,6 +266,9 @@ async fn bidi_append_tolerates_incomplete_parent_headers_and_empty_conversation_
             anthropic_max_tokens: None,
             anthropic_thinking_effort: None,
             thinking_budget_tokens: None,
+            preset_context: None,
+            preset_effort: None,
+            preset_fast: None,
         })
         .await
         .unwrap();
@@ -287,7 +290,7 @@ async fn bidi_append_tolerates_incomplete_parent_headers_and_empty_conversation_
     ]);
     let clients = NetworkClients::new(store.clone());
     let registry = TransportRegistry::new(store, provider, PromptCompiler::new(assets));
-    let app = cursor::router(registry.clone(), clients).unwrap();
+    let app = cursor::router(registry.clone(), clients, Default::default()).unwrap();
 
     let request_id = "subagent-incomplete-parent";
     let run_request = pb::AgentClientMessage {
@@ -381,7 +384,7 @@ async fn failed_first_bidi_append_wakes_waiting_run_sse_immediately() {
         Arc::new(fake_provider::FakeProvider::default()),
         PromptCompiler::new(assets),
     );
-    let app = cursor::router(registry, clients).unwrap();
+    let app = cursor::router(registry, clients, Default::default()).unwrap();
 
     let request_id = "failed-first-append";
     let sse_body = pb::BidiRequestId {
@@ -455,4 +458,120 @@ async fn wait_route_times_out_when_bidi_append_never_arrives() {
         .wait_route_with_timeout("never-arrives", std::time::Duration::from_millis(40))
         .await;
     assert!(matches!(route, TransportRoute::Failed(message) if message.contains("timed out")));
+}
+
+#[tokio::test]
+async fn only_a_late_heartbeat_gets_an_ack_after_official_close() {
+    let (_dir, store) = fixtures::temp_store().await;
+    let assets =
+        PromptAssets::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("prompt/cursor"))
+            .unwrap();
+    let clients = NetworkClients::new(store.clone());
+    let provider = Arc::new(fake_provider::FakeProvider::default());
+    let registry = TransportRegistry::new(store, provider.clone(), PromptCompiler::new(assets));
+    let app = cursor::router(registry.clone(), clients, Default::default()).unwrap();
+    registry.mark_upstream("closed").await;
+    let TransportRoute::Upstream(generation) = registry.wait_route("closed").await else {
+        panic!()
+    };
+    registry.finish_upstream("closed".into(), generation);
+    tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        while registry.upstream("closed").await {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    for (message, status) in [
+        (
+            pb::agent_client_message::Message::ClientHeartbeat(Default::default()),
+            StatusCode::OK,
+        ),
+        (
+            pb::agent_client_message::Message::ExecClientMessage(Default::default()),
+            StatusCode::BAD_REQUEST,
+        ),
+    ] {
+        let wire = ai::BidiAppendRequest {
+            request_id: Some(ai::BidiRequestId {
+                request_id: "closed".into(),
+            }),
+            data_binary: pb::AgentClientMessage {
+                message: Some(message),
+            }
+            .encode_to_vec(),
+            append_seqno: 5,
+            ..Default::default()
+        }
+        .encode_to_vec();
+        let res = app
+            .clone()
+            .oneshot(
+                Request::post("/aiserver.v1.BidiService/BidiAppend")
+                    .header(header::CONTENT_TYPE, "application/proto")
+                    .body(Body::from(wire))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), status);
+    }
+    assert!(registry.local("closed").await.is_none());
+    assert!(provider.requests().is_empty());
+    registry.shutdown().await;
+}
+
+#[tokio::test]
+async fn both_cursor_config_routes_honor_the_saved_protocol_only_for_proxied_requests() {
+    use crbyok_server::cursor::protocol::routes;
+    #[derive(Clone, PartialEq, Message)]
+    struct Config {
+        #[prost(int32, tag = "7")]
+        http2_config: i32,
+    }
+    let (_dir, store) = fixtures::temp_store().await;
+    let registry = TransportRegistry::new(
+        store.clone(),
+        Arc::new(fake_provider::FakeProvider::default()),
+        PromptCompiler::new(PromptAssets::embedded().unwrap()),
+    );
+    let app = cursor::router(
+        registry.clone(),
+        NetworkClients::new(store.clone()),
+        Default::default(),
+    )
+    .unwrap();
+    for preference in [None, Some(false), Some(true)] {
+        if let Some(value) = preference {
+            sqlx::query("INSERT OR REPLACE INTO service_settings(setting_key,value_json,updated_at_ms) VALUES ('cursor_http2_preferred',?,1)")
+                .bind(value.to_string()).execute(store.configuration_pool()).await.unwrap();
+        }
+        for endpoint in [
+            routes::AI_SERVICE_GET_SERVER_CONFIG,
+            routes::SERVER_CONFIG_SERVICE_GET_SERVER_CONFIG,
+        ] {
+            for proxied in [false, true] {
+                let mut request = Request::post(endpoint.path);
+                if proxied {
+                    request = request.header(
+                        cursor::proxy::UPSTREAM_URL_HEADER,
+                        format!("https://api2.cursor.sh{}", endpoint.path),
+                    );
+                }
+                let response = app
+                    .clone()
+                    .oneshot(request.body(Body::empty()).unwrap())
+                    .await
+                    .unwrap();
+                assert_eq!(response.status(), StatusCode::OK);
+                let bytes = to_bytes(response.into_body(), 4096).await.unwrap();
+                let config = Config::decode(bytes).unwrap();
+                assert_eq!(
+                    config.http2_config,
+                    i32::from(!proxied || preference == Some(false))
+                );
+            }
+        }
+    }
+    registry.shutdown().await;
 }

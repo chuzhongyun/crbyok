@@ -1,6 +1,6 @@
 //! Atomic file I/O and write-ahead journal helpers shared by lightweight client harnesses.
 use std::{
-    fs::{self, OpenOptions},
+    fs,
     io::Write,
     path::{Path, PathBuf},
 };
@@ -16,6 +16,9 @@ pub(crate) fn journal_path(name: &str) -> Result<PathBuf> {
 }
 
 pub(crate) fn read_optional_text(path: &Path) -> Result<Option<String>> {
+    super::operation::read(path)
+}
+pub(super) fn read_disk(path: &Path) -> Result<Option<String>> {
     match fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -41,6 +44,16 @@ pub(crate) fn write_journal<T: Serialize>(path: &Path, value: &T) -> Result<()> 
 }
 
 pub(crate) fn remove_if_exists(path: &Path) -> Result<()> {
+    super::operation::stage(path, None)
+}
+pub(crate) fn atomic_write_text(path: &Path, text: &str) -> Result<()> {
+    super::operation::stage(path, Some(text))
+}
+pub(super) fn replace(path: &Path, text: Option<&str>) -> Result<()> {
+    if let Some(text) = text {
+        prepare(path, text)?.persist(path).map_err(|e| e.error)?;
+        return Ok(());
+    }
     match fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -48,7 +61,7 @@ pub(crate) fn remove_if_exists(path: &Path) -> Result<()> {
     }
 }
 
-pub(crate) fn atomic_write_text(path: &Path, text: &str) -> Result<()> {
+pub(super) fn prepare(path: &Path, text: &str) -> Result<tempfile::NamedTempFile> {
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
             fs::create_dir_all(parent)?;
@@ -58,27 +71,8 @@ pub(crate) fn atomic_write_text(path: &Path, text: &str) -> Result<()> {
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
-    let file_name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("config");
-    let tmp = parent.join(format!(
-        ".{file_name}.{}.tmp",
-        uuid::Uuid::new_v4().simple()
-    ));
-    let write_result = (|| -> Result<()> {
-        let mut file = OpenOptions::new().create_new(true).write(true).open(&tmp)?;
-        file.write_all(text.as_bytes())?;
-        file.sync_all()?;
-        Ok(())
-    })();
-    if let Err(error) = write_result {
-        let _ = fs::remove_file(&tmp);
-        return Err(error);
-    }
-    if let Err(error) = fs::rename(&tmp, path) {
-        let _ = fs::remove_file(&tmp);
-        return Err(error.into());
-    }
-    Ok(())
+    let mut file = tempfile::NamedTempFile::new_in(parent)?;
+    file.write_all(text.as_bytes())?;
+    file.as_file().sync_all()?;
+    Ok(file)
 }

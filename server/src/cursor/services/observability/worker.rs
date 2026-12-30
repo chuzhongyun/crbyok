@@ -56,6 +56,17 @@ pub(super) async fn run(
             // channel closure never arrives before shutdown. Cancellation is
             // the only signal that stops the writer without the group timeout.
             _ = cancellation.cancelled() => {
+                receiver.close();
+                while let Ok(event)=receiver.try_recv(){
+                    process(&store,&mut states,&mut buffers,&mut request_orders,event).await;
+                }
+                for (id,state) in &states {
+                    if matches!(state,TraceState::Active) {
+                        flush_request_order(&store,&mut request_orders,id).await;
+                        flush_one(&store,&mut buffers,id).await;
+                        let _=store.finish_cursor_trace(id,Some("server shutdown")).await;
+                    }
+                }
                 flush_all(&store, &mut buffers).await;
                 return;
             }
@@ -87,6 +98,7 @@ async fn process(
             conversation_id,
             route,
             model_id,
+            http_version,
         } => {
             let state = match store
                 .start_cursor_trace_if_detailed(
@@ -94,6 +106,7 @@ async fn process(
                     conversation_id.as_deref(),
                     &route,
                     model_id.as_deref(),
+                    http_version,
                 )
                 .await
             {

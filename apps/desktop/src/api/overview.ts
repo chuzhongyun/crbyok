@@ -5,13 +5,15 @@ import type { Overview } from "./generated";
 import { apiKeys } from "./keys";
 
 export type OverviewFilter = {
+  preset?: string;
   startMs: number;
   endMs: number;
   modelHashes?: string[];
   bucketMs?: number;
+  clientActivity?: boolean;
 };
 
-/** Zero-valued overview rendered before the first response arrives. */
+/** Shape for calculations only. The page waits for real data before rendering metrics. */
 export const EMPTY_OVERVIEW: Overview = {
   metrics: {
     llm_calls: 0,
@@ -29,20 +31,28 @@ export const EMPTY_OVERVIEW: Overview = {
   observed_models: [],
 };
 
-export function useOverview(filter?: OverviewFilter) {
+export function useOverview(filter?: OverviewFilter, enabled = true, calendar = false) {
   const scope = useApiScope();
   return useQuery<Overview>({
-    queryKey: apiKeys.overview(scope, filter ?? "all"),
+    enabled,
+    queryKey: apiKeys.overview(scope, calendar ? "calendar" : filter ?? "all"),
     queryFn: ({ signal }) => controlApi.overview(
-      filter ? {
+      calendar ? { calendar_only: true } : filter ? {
         start_ms: filter.startMs,
         end_ms: filter.endMs,
         model_hashes: filter.modelHashes?.length ? JSON.stringify(filter.modelHashes) : null,
         bucket_ms: filter.bucketMs ?? null,
+        client_activity: filter.clientActivity,
       } : {},
       { signal },
     ),
-    staleTime: 10_000,
+    placeholderData: (previous, query) => {
+      const old = query?.queryKey.at(-1) as OverviewFilter | undefined;
+      if (filter?.preset && filter.preset !== "custom" && old?.preset === filter.preset
+        && JSON.stringify(old.modelHashes) === JSON.stringify(filter.modelHashes)) return previous;
+    },
+    staleTime: calendar ? 60_000 : 10_000,
+    refetchOnWindowFocus: calendar || !filter || filter.preset === "custom",
   });
 }
 

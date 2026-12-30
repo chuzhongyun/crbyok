@@ -6,14 +6,15 @@
 
 .list {
   display: flex;
-  gap: 6px;
+  gap: clamp(12px, 2.4vw, 28px);
+  flex-wrap: wrap;
   border-bottom: 1px solid var(--vscode-sideBar-border);
 }
 
 .tab {
   position: relative;
   min-height: 34px;
-  padding: 0 12px;
+  padding: 0 2px;
   color: var(--vscode-descriptionForeground);
   font-size: type.$font-size-base;
   background: transparent;
@@ -32,9 +33,9 @@
 
     &::after {
       position: absolute;
-      right: 8px;
+      right: 0;
       bottom: -1px;
-      left: 8px;
+      left: 0;
       height: 2px;
       content: "";
       background: var(--vscode-focusBorder);
@@ -44,5 +45,5 @@
 
 .panel {
   min-width: 0;
-  padding-top: 16px;
+  padding-top: var(--oa-space-card);
 }

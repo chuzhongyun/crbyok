@@ -21,6 +21,7 @@ fn run(conversation: &ConversationId, id: &str, base: CheckpointId) -> PreparedR
     PreparedRun {
         run_id: RunId::new(id),
         cursor_request_id: None,
+        cursor_http_version: None,
         conversation_id: conversation.clone(),
         kind: RunKind::Root,
         model: ModelSpec::new("test-model"),

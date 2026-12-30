@@ -17,6 +17,7 @@ pub enum ChangeTopic {
     Storage,
     Plugins,
     Harness,
+    Remote,
 }
 
 impl ChangeTopic {
@@ -29,6 +30,7 @@ impl ChangeTopic {
             Self::Storage => "storage",
             Self::Plugins => "plugins",
             Self::Harness => "harness",
+            Self::Remote => "remote",
         }
     }
 }

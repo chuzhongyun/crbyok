@@ -51,7 +51,10 @@ export function useProviderCatalog() {
 function useInvalidateProviders() {
   const scope = useApiScope();
   const client = useQueryClient();
-  return () => client.invalidateQueries({ queryKey: topicKey(scope, topicOf("providersCreate")) });
+  return () => Promise.all([
+    client.invalidateQueries({ queryKey: topicKey(scope, topicOf("providersCreate")) }),
+    client.invalidateQueries({ queryKey: apiKeys.settings(scope, "image-generation") }),
+  ]);
 }
 
 export function useCreateProvider() {

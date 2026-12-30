@@ -64,9 +64,10 @@ pub(super) async fn start(
             exec::start(runtime, call, context).await
         }
         "write" | "strreplace" | "editnotebook" => edit::start(runtime, call, context).await,
-        "askquestion" | "websearch" | "webfetch" | "switchmode" | "createplan"
-        | "generateimage" => interaction::start(runtime, call).await,
-        "todowrite" | "updatecurrentstep" => local::start(call, message_index),
+        "askquestion" | "websearch" | "webfetch" | "switchmode" | "createplan" => {
+            interaction::start(runtime, call).await
+        }
+        "todowrite" | "updatecurrentstep" | "updategoal" => local::start(call, message_index),
         "semblesearch" | "semblefindrelated" => search::start(results, call, store.cloned(), tasks),
         _ => Ok(unavailable_tool(call)),
     }

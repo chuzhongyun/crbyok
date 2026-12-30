@@ -31,24 +31,26 @@ use crate::{
     plugin::{PluginDescriptor, PluginRegistry, PluginRuntime, PluginRuntimeStatus},
     provider::{is_valid_response_event, ModelEvent, Provider},
     storage::{
-        CommitSettings, ConversationSize, ConversationUsage, DesktopSettings,
+        ClearLogsReport, CommitSettings, ConversationSize, ConversationUsageList, DesktopSettings,
         ExternalApiSettingsInput, ExternalApiStatus, MaintenanceStatus, PortSettings,
         ProxySettings, ProxySettingsInput, PruneMode, PruneOutcome, QuotaStatus, StatisticsStorage,
         StorageQuota, StorageReport, StorageRetention, Store, TabSettings, TableUsageReport,
-        TokenPricingSettings,
     },
     Error, Result,
 };
 
 #[derive(Clone)]
 pub struct ControlService {
+    pub(crate) startup: Option<super::Startup>,
+    pub(super) diagnostics: super::diagnostics::Snapshots,
     store: Store,
     cursor_harness: CursorHarness,
     client_harnesses: ClientHarnessManager,
-    provider: Arc<dyn Provider>,
+    remote: crate::remote::RemoteService,
+    pub(super) provider: Arc<dyn Provider>,
     plugin_runtime: PluginRuntime,
     plugins: PluginRegistry,
-    clients: crate::network::NetworkClients,
+    pub(super) clients: crate::network::NetworkClients,
     redaction: crate::redaction::RedactionEngine,
     app_version: String,
     /// Recreated on every process start so clients can tell two backends
@@ -136,13 +138,25 @@ impl ControlService {
         clients: crate::network::NetworkClients,
         app_version: String,
     ) -> Result<Self> {
+        let cursor_harness =
+            CursorHarness::new(store.clone(), Some(plugins.clone()), clients.clone())?;
+        let remote = crate::remote::RemoteService::new(
+            store.clone(),
+            plugins.clone(),
+            clients.clone(),
+            cursor_harness.clone(),
+            crate::cursor::remote_host::RemoteHostRpc::default(),
+        );
         Ok(Self {
-            cursor_harness: CursorHarness::new(
+            startup: None,
+            diagnostics: Default::default(),
+            cursor_harness,
+            client_harnesses: ClientHarnessManager::new(
                 store.clone(),
-                Some(plugins.clone()),
+                plugins.clone(),
                 clients.clone(),
-            )?,
-            client_harnesses: ClientHarnessManager::new(store.clone(), plugins.clone()),
+            ),
+            remote,
             store,
             provider,
             plugin_runtime,
@@ -158,6 +172,24 @@ impl ControlService {
     pub fn with_redaction(mut self, redaction: crate::redaction::RedactionEngine) -> Self {
         self.redaction = redaction;
         self
+    }
+
+    pub fn with_remote_host_rpc(
+        mut self,
+        remote_host_rpc: crate::cursor::remote_host::RemoteHostRpc,
+    ) -> Self {
+        self.remote = crate::remote::RemoteService::new(
+            self.store.clone(),
+            self.plugins.clone(),
+            self.clients.clone(),
+            self.cursor_harness.clone(),
+            remote_host_rpc,
+        );
+        self
+    }
+
+    pub fn remote(&self) -> &crate::remote::RemoteService {
+        &self.remote
     }
 
     pub fn cursor_harness(&self) -> &CursorHarness {
@@ -307,18 +339,6 @@ impl ControlService {
 
     pub async fn plugin_sync_models(&self, plugin_id: &str, provider_id: &str) -> Result<usize> {
         self.plugins.sync_models(plugin_id, provider_id).await
-    }
-
-    pub async fn plugin_set_model_enabled(
-        &self,
-        plugin_id: &str,
-        provider_id: &str,
-        model_id: &str,
-        enabled: bool,
-    ) -> Result<()> {
-        self.plugins
-            .set_model_enabled(plugin_id, provider_id, model_id, enabled)
-            .await
     }
 
     pub async fn plugin_update_settings(
@@ -982,7 +1002,7 @@ impl ControlService {
 
     pub async fn call(&self, call_id: &str) -> Result<CallDetail> {
         if let Some(call) = self.store.llm_call(call_id).await? {
-            let cursor_trace = self.cursor_trace_detail(&call.run_id).await?;
+            let cursor_trace = self.cursor_trace_detail(&call).await?;
             let route = call_route(&call.run_id, &call.provider_type);
             return Ok(CallDetail {
                 request: self.store.llm_call_request(call_id).await?,
@@ -1014,7 +1034,7 @@ impl ControlService {
     /// trace addressed by its synthetic `cursor:<request_id>` call id.
     pub async fn call_trace(&self, call_id: &str) -> Result<Option<CursorTraceDetail>> {
         if let Some(call) = self.store.llm_call(call_id).await? {
-            return self.cursor_trace_detail(&call.run_id).await;
+            return self.cursor_trace_detail(&call).await;
         }
         let request_id = call_id.strip_prefix("cursor:").unwrap_or(call_id);
         let Some(trace) = self.store.cursor_trace(request_id).await? else {
@@ -1026,8 +1046,15 @@ impl ControlService {
         Ok(Some(self.cursor_trace_detail_from(trace).await?))
     }
 
-    async fn cursor_trace_detail(&self, request_id: &str) -> Result<Option<CursorTraceDetail>> {
-        let Some(trace) = self.store.cursor_trace(request_id).await? else {
+    async fn cursor_trace_detail(
+        &self,
+        call: &LlmCallSummary,
+    ) -> Result<Option<CursorTraceDetail>> {
+        let Some(trace) = self
+            .store
+            .cursor_trace_for_run(&call.run_id, &call.conversation_id)
+            .await?
+        else {
             return Ok(None);
         };
         Ok(Some(self.cursor_trace_detail_from(trace).await?))
@@ -1102,8 +1129,22 @@ impl ControlService {
         self.store.table_usage().await
     }
 
-    pub async fn conversation_usage(&self, limit: i64) -> Result<Vec<ConversationUsage>> {
-        self.store.conversation_usage(limit).await
+    pub async fn conversation_usage_list(
+        &self,
+        query: &crate::storage::ConversationListQuery,
+    ) -> Result<ConversationUsageList> {
+        self.store.conversation_usage_list(query).await
+    }
+
+    pub async fn conversation_preview(
+        &self,
+        conversation_id: &str,
+    ) -> Result<crate::storage::ConversationPreview> {
+        self.store.conversation_preview(conversation_id).await
+    }
+
+    pub async fn clear_old_logs(&self) -> Result<ClearLogsReport> {
+        self.store.clear_old_logs().await
     }
 
     pub async fn conversation_sizes(
@@ -1247,15 +1288,15 @@ impl ControlService {
         self.store.set_commit_settings(settings).await
     }
 
-    pub async fn pricing_settings(&self) -> Result<TokenPricingSettings> {
-        self.store.pricing_settings().await
+    pub async fn review_settings(&self) -> Result<crate::storage::ReviewSettings> {
+        self.store.review_settings().await
     }
 
-    pub async fn set_pricing_settings(
+    pub async fn set_review_settings(
         &self,
-        settings: TokenPricingSettings,
-    ) -> Result<TokenPricingSettings> {
-        self.store.set_pricing_settings(settings).await
+        settings: crate::storage::ReviewSettings,
+    ) -> Result<crate::storage::ReviewSettings> {
+        self.store.set_review_settings(settings).await
     }
 }
 
@@ -1282,6 +1323,9 @@ pub(crate) fn official_call(trace: CursorRunTraceSummary) -> CallSummary {
         call: LlmCallSummary {
             call_id: format!("cursor:{}", trace.request_id),
             run_id: trace.request_id.clone(),
+            routing: None,
+            failover: None,
+            cursor_http_version: trace.cursor_http_version.clone(),
             conversation_id: trace
                 .conversation_id
                 .clone()
@@ -1374,7 +1418,7 @@ async fn discover_models_from_endpoint(
             anthropic_models(client, base_url, api_key, custom_headers).await?
         }
         ProviderType::Gemini => gemini_models(client, base_url, api_key, custom_headers).await?,
-        ProviderType::Plugin => {
+        ProviderType::OpenAiImages | ProviderType::Plugin => {
             return Err(Error::Config(
                 "plugin providers discover models through their plugin".into(),
             ))

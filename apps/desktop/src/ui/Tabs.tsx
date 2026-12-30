@@ -4,23 +4,26 @@ import styles from "./Tabs.module.scss";
 export type TabItem = {
   value: string;
   label: string;
+  badge?: ReactNode;
   content: ReactNode;
+  keepMounted?: boolean;
 };
 
-export function Tabs({ items, defaultValue }: { items: TabItem[]; defaultValue?: string }) {
+export function Tabs({ items, defaultValue, value, onChange }: { items: TabItem[]; onChange?: (value: string) => void; value?: string; defaultValue?: string }) {
   const initialValue = defaultValue && items.some((item) => item.value === defaultValue)
     ? defaultValue
     : items[0]?.value;
   const [activeValue, setActiveValue] = useState(initialValue);
+  const select = (value: string) => { setActiveValue(value); onChange?.(value); };
   const tabsId = useId();
-  const activeItem = items.find((item) => item.value === activeValue) ?? items[0];
+  const activeItem = items.find((item) => item.value === (value ?? activeValue)) ?? items[0];
 
   if (!activeItem) return null;
 
   const selectAdjacent = (event: KeyboardEvent<HTMLButtonElement>, offset: number) => {
     const currentIndex = items.findIndex((item) => item.value === activeItem.value);
     const nextIndex = (currentIndex + offset + items.length) % items.length;
-    setActiveValue(items[nextIndex].value);
+    select(items[nextIndex].value);
     event.currentTarget.parentElement
       ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[nextIndex]
       ?.focus();
@@ -39,19 +42,23 @@ export function Tabs({ items, defaultValue }: { items: TabItem[]; defaultValue?:
           aria-selected={selected}
           aria-controls={`${tabsId}-panel-${item.value}`}
           tabIndex={selected ? 0 : -1}
-          onClick={() => setActiveValue(item.value)}
+          onClick={() => select(item.value)}
           onKeyDown={(event) => {
             if (event.key === "ArrowLeft") selectAdjacent(event, -1);
             if (event.key === "ArrowRight") selectAdjacent(event, 1);
           }}
-        >{item.label}</button>;
+        >{item.label}{item.badge}</button>;
       })}
     </div>
-    <div
-      id={`${tabsId}-panel-${activeItem.value}`}
-      className={styles.panel}
-      role="tabpanel"
-      aria-labelledby={`${tabsId}-tab-${activeItem.value}`}
-    >{activeItem.content}</div>
+    {items.map((item) => item === activeItem || item.keepMounted ? (
+      <div
+        key={item.value}
+        hidden={item !== activeItem}
+        id={`${tabsId}-panel-${item.value}`}
+        className={styles.panel}
+        role="tabpanel"
+        aria-labelledby={`${tabsId}-tab-${item.value}`}
+      >{item.content}</div>
+    ) : null)}
   </div>;
 }

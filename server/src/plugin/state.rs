@@ -192,6 +192,10 @@ impl From<ResourceStateInput> for ResourceState {
 /// 插件发现的一个模型(SDK 的 ModelDefinition),由核心整体替换目录。
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct StoredModel {
+    #[serde(default)]
+    pub pending: bool,
+    #[serde(default)]
+    pub visible_clients: Option<Vec<HarnessClient>>,
     pub id: String,
     pub display_name: String,
     #[serde(default)]
@@ -200,6 +204,10 @@ pub struct StoredModel {
     pub max_output_tokens: Option<u64>,
     #[serde(default)]
     pub images: bool,
+    #[serde(default)]
+    pub image_generation: bool,
+    #[serde(default)]
+    pub custom_name: Option<String>,
     #[serde(default = "default_model_enabled")]
     pub enabled: bool,
     #[serde(default)]
@@ -247,6 +255,10 @@ impl StoredModel {
                 .get("maxOutputTokens")
                 .and_then(serde_json::Value::as_u64),
             images: capability("images"),
+            image_generation: false,
+            visible_clients: None,
+            pending: false,
+            custom_name: None,
             enabled: true,
             private_data: object
                 .get("privateData")
@@ -272,6 +284,7 @@ impl StoredModel {
 #[derive(Clone)]
 pub struct PluginStateStore {
     data: PluginDataStore,
+    resource_writes: std::sync::Arc<tokio::sync::Mutex<()>>,
 }
 
 pub struct UpsertOutcome {
@@ -281,7 +294,10 @@ pub struct UpsertOutcome {
 
 impl PluginStateStore {
     pub fn new(data: PluginDataStore) -> Self {
-        Self { data }
+        Self {
+            data,
+            resource_writes: Default::default(),
+        }
     }
 
     pub async fn resources(
@@ -305,6 +321,7 @@ impl PluginStateStore {
         resource_type: &str,
         drafts: Vec<ResourceDraft>,
     ) -> Result<UpsertOutcome> {
+        let _guard = self.resource_writes.lock().await;
         let mut records = self.resources(plugin_id, resource_type).await?;
         let now = now_ms();
         let mut outcome = UpsertOutcome {
@@ -352,6 +369,7 @@ impl PluginStateStore {
         resource_id: &str,
         patch: ResourcePatch,
     ) -> Result<()> {
+        let _guard = self.resource_writes.lock().await;
         let mut records = self.resources(plugin_id, resource_type).await?;
         let record = records
             .iter_mut()
@@ -376,6 +394,7 @@ impl PluginStateStore {
         preferred: Option<bool>,
         concurrency: Option<ResourceConcurrencySetting>,
     ) -> Result<()> {
+        let _guard = self.resource_writes.lock().await;
         if let Some(ResourceConcurrencySetting::Custom(limit)) = concurrency {
             if limit == 0 || limit > MAX_RESOURCE_CONCURRENCY {
                 return Err(Error::Config(format!(
@@ -416,6 +435,7 @@ impl PluginStateStore {
         resource_type: &str,
         resource_id: &str,
     ) -> Result<ResourceRecord> {
+        let _guard = self.resource_writes.lock().await;
         let mut records = self.resources(plugin_id, resource_type).await?;
         let index = records
             .iter()
@@ -441,6 +461,7 @@ impl PluginStateStore {
         provider_id: &str,
         models: &[StoredModel],
     ) -> Result<()> {
+        let _guard = self.resource_writes.lock().await;
         let previous = self.models(plugin_id, provider_id).await?;
         let models = models
             .iter()
@@ -448,6 +469,14 @@ impl PluginStateStore {
             .map(|mut model| {
                 if let Some(old) = previous.iter().find(|old| old.id == model.id) {
                     model.enabled = old.enabled;
+                    model.pending = old.pending;
+                    model.visible_clients.clone_from(&old.visible_clients);
+                    model.image_generation = old.image_generation;
+                    model.custom_name.clone_from(&old.custom_name);
+                } else if !previous.is_empty() {
+                    // A later sync must not silently grant a new model to every client.
+                    model.pending = true;
+                    model.enabled = false;
                 }
                 model
             })
@@ -465,15 +494,29 @@ impl PluginStateStore {
         &self,
         plugin_id: &str,
         provider_id: &str,
-        model_id: &str,
-        enabled: bool,
+        input: &control_api::PluginModelEnabledRequest,
     ) -> Result<()> {
+        let _guard = self.resource_writes.lock().await;
         let mut models = self.models(plugin_id, provider_id).await?;
         let model = models
             .iter_mut()
-            .find(|model| model.id == model_id)
-            .ok_or_else(|| Error::RunNotFound(format!("plugin model {model_id}")))?;
-        model.enabled = enabled;
+            .find(|model| model.id == input.model_id)
+            .ok_or_else(|| Error::RunNotFound(format!("plugin model {}", input.model_id)))?;
+        model.enabled = input.enabled;
+        model.pending = false;
+        if let Some(clients) = &input.visible_clients {
+            model.visible_clients = Some(HarnessClient::normalize(clients));
+        }
+        let image_generation = input.image_generation;
+        let display_name = input.display_name.as_deref();
+        if let Some(images) = image_generation {
+            model.image_generation = images;
+        }
+        if let Some(name) = display_name {
+            let name = name.trim();
+            model.custom_name =
+                (!name.is_empty() && name != model.display_name).then(|| name.to_owned());
+        }
         self.data
             .update(
                 plugin_id,
@@ -537,6 +580,7 @@ impl PluginStateStore {
     }
 
     pub async fn clear(&self, plugin_id: &str) -> Result<()> {
+        let _guard = self.resource_writes.lock().await;
         self.data.clear(plugin_id).await
     }
 
@@ -653,6 +697,42 @@ mod tests {
         let models = store.models("dev.example", "codex").await.unwrap();
         assert_eq!(models.len(), 1);
         assert!(models[0].images);
+        assert!(models[0].enabled && !models[0].pending);
+        let mut catalog = models.clone();
+        let mut new = models[0].clone();
+        new.id = "later".into();
+        catalog.push(new);
+        for _ in 0..2 {
+            store
+                .replace_models("dev.example", "codex", &catalog)
+                .await
+                .unwrap();
+            let updated = store.models("dev.example", "codex").await.unwrap();
+            assert!(updated[1].pending && !updated[1].enabled);
+        }
+        assert!(!models[0].image_generation);
+        store
+            .set_model_enabled(
+                "dev.example",
+                "codex",
+                &control_api::PluginModelEnabledRequest {
+                    model_id: "gpt-test".into(),
+                    enabled: true,
+                    image_generation: Some(true),
+                    display_name: Some("Art".into()),
+                    visible_clients: Some(vec![HarnessClient::Codex]),
+                },
+            )
+            .await
+            .unwrap();
+        store
+            .replace_models("dev.example", "codex", &models)
+            .await
+            .unwrap();
+        let models = store.models("dev.example", "codex").await.unwrap();
+        assert_eq!(models[0].visible_clients, Some(vec![HarnessClient::Codex]));
+        assert!(models[0].image_generation);
+        assert_eq!(models[0].custom_name.as_deref(), Some("Art"));
         assert_eq!(models[0].private_data["reasoningEfforts"][0], "low");
     }
 

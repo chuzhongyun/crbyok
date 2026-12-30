@@ -4,18 +4,19 @@
   --app-region-gap: 16px;
   --app-toolbar-height: 36px;
   --app-page-max-width: 1280px;
-  --app-page-padding: 18px;
-  --app-content-left: calc(var(--app-edge) + var(--app-menu-width) );
-  --app-content-top: calc(var(--window-safe-top) + var(--app-toolbar-height) + 10px );
+  --app-page-padding: clamp(16px, 2vw, 24px);
+  --app-content-left: var(--app-menu-width);
+  --app-content-top: calc(var(--window-safe-top) + 56px);
   background: var(--vscode-editor-background);
 }
 
 .menuCard {
   position: fixed;
   z-index: 10;
-  top: calc(var(--window-menu-top));
-  bottom: var(--app-edge);
-  left: var(--app-edge);
+  inset: 0 auto 0 0;
+  padding-top: var(--window-menu-top);
+  background: var(--vscode-sideBar-background);
+  border-right: 1px solid var(--vscode-sideBar-border);
   width: var(--app-menu-width);
   overflow: hidden;
   transition: width 180ms ease;
@@ -26,39 +27,64 @@
 }
 
 .nav {
+  --nav-icon-slot: 32px;
   width: 100%;
   height: 100%;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 10px 8px 8px;
+  padding: 4px 10px 7px;
   user-select: none;
 }
 
+// The source has transparent margins around the two lines of lettering.
+.wordmark {
+  justify-self: center;
+  width: 28px;
+  aspect-ratio: 1.4;
+  background: var(--vscode-foreground);
+  mask: url("./cr-byok.webp") 53.5% 52% / 148% auto no-repeat;
+  pointer-events: none;
+}
+
 .navList {
-  --scroll-shadow-bottom-size: 20px;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding-bottom: 12px;
+  gap: 2px;
+  scrollbar-width: thin;
 
+  // Share the available height across visible links, regardless of group size.
   section {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
+    display: contents;
+  }
+
+  section + section::before {
+    content: "";
+    flex: 1 0 4px;
+    max-height: 16px;
+  }
+
+  a {
+    flex: 1 0 28px;
+    min-height: 28px;
+    max-height: 36px;
   }
 }
 
 .navList a,
 .navFooter a {
-  height: 34px;
+  position: relative;
+  font-weight: 400;
+  font-size: type.$font-size-base;
+  line-height: 1.25;
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 0 9px;
+  padding: 3px 8px;
   color: inherit;
   text-decoration: none;
   border-radius: 7px;
@@ -67,7 +93,7 @@
     color: var(--vscode-descriptionForeground);
   }
 
-  > span:first-of-type {
+  > span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -89,47 +115,47 @@
 }
 
 .navFooter {
-  flex: 0 0 auto;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
   margin-top: 6px;
-  padding-top: 6px;
+  padding-top: 5px;
   border-top: 1px solid var(--vscode-sideBar-border);
 
   a {
-    position: relative;
-  }
+    min-height: 32px;
+    min-width: 0;
+    font-size: type.$font-size-xs;
+    justify-content: center;
+    gap: 4px;
+    padding-inline: 3px;
 
-  .menuIndicatorDot {
-    position: absolute;
-    top: 5px;
-    right: 5px;
-    margin-left: 0;
+    &:first-child {
+      padding-left: 8px;
+    }
   }
 }
 
 .navGroup {
-  color: color-mix(in srgb, var(--vscode-descriptionForeground) 72%, transparent);
+  flex: none;
+  color: var(--vscode-descriptionForeground);
   font-size: type.$font-size-2xs;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  padding: 0 9px 4px;
+  font-weight: 400;
+  line-height: 18px;
+  padding-inline: 8px;
 }
 
 .menuStatusTag {
-  flex: 0 0 auto;
+  flex: none;
   margin-left: auto;
-  padding: 1px 5px;
-  color: var(--vscode-descriptionForeground);
-  background: color-mix(in srgb, var(--vscode-descriptionForeground) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--vscode-descriptionForeground) 28%, transparent);
-  border-radius: 999px;
-  font-size: type.$font-size-2xs;
-  line-height: 1.4;
-
-  &[data-taken] {
-    color: var(--oa-status-success);
-    background: var(--oa-status-success-bg);
-    border-color: var(--oa-status-success-border);
-  }
+  margin-right: 5px;
+  background: var(--oa-status-success);
+  text-indent: -999em;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
 }
 
 .menuIndicatorDot {
@@ -139,6 +165,13 @@
   margin-left: auto;
   background: var(--oa-status-danger);
   border-radius: 50%;
+
+  &[data-corner] {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    margin-left: 0;
+  }
 }
 
 .dismissReason {
@@ -169,14 +202,14 @@
 }
 
 .content {
-  width: calc(100% - var(--app-content-left));
   height: 100%;
   position: relative;
   min-width: 0;
   min-height: 0;
   margin-left: var(--app-content-left);
+  margin-right: var(--app-panel-width, 0px);
   overflow: hidden;
-  transition: width 180ms ease, margin-left 180ms ease;
+  transition: margin-left 180ms ease;
 
   @media (prefers-reduced-motion: reduce) {
     transition: none;
@@ -208,24 +241,252 @@
   -webkit-app-region: no-drag;
 }
 
+.actionRegion[hidden] {
+  display: none;
+}
+
 .actions {
   height: var(--app-toolbar-height);
   min-width: var(--app-toolbar-height);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 6px 6px;
-  gap: 3px;
-  box-shadow: 0 0px 6px 4px var(--vscode-editor-background);
-  transform: translateX(6px);
+  gap: var(--oa-gap-sm);
 }
 
 .pageActions {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: var(--oa-gap-sm);
 
   &:empty {
     display: none;
+  }
+}
+
+.clientHeader {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 22px;
+}
+
+.editClients {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 22px;
+  min-width: var(--nav-icon-slot);
+  padding-inline: 4px;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  -webkit-app-region: no-drag;
+  &:hover {
+    background: var(--vscode-list-hoverBackground);
+  }
+  &:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+  }
+  strong {
+    order: -1;
+    color: var(--oa-status-success);
+  }
+  &[data-warning="true"],
+  &[data-warning="true"] strong {
+    color: var(--oa-status-danger);
+  }
+  span { display: none; }
+}
+
+.clientPending {
+  margin: 8px;
+  width: 60%;
+  height: 12px;
+  background: var(--vscode-list-hoverBackground);
+  border-radius: 4px;
+}
+
+.find,
+.result {
+  text-align: left;
+  background: none;
+  border: 0;
+  color: inherit;
+  padding: 7px 10px;
+  width: 100%;
+  cursor: pointer;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+  font-size: type.$font-size-base;
+  &:hover,
+  &[aria-selected="true"] {
+    background: var(--vscode-list-hoverBackground);
+  }
+  small {
+    display: block;
+    color: var(--vscode-descriptionForeground);
+    font-size: type.$font-size-xs;
+  }
+}
+.brand {
+  flex: none;
+  display: grid;
+  grid-template-columns: var(--nav-icon-slot) minmax(0, 1fr) repeat(2, var(--nav-icon-slot));
+  align-items: center;
+  column-gap: 1px;
+  margin: 0 0 7px;
+
+  strong {
+    white-space: nowrap;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+
+  button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--vscode-descriptionForeground);
+    background: transparent;
+    border: 0;
+    padding: 0;
+    width: var(--nav-icon-slot);
+    height: 30px;
+    border-radius: var(--oa-radius-control);
+    font-size: type.$font-size-xs;
+
+    &:hover {
+      background: var(--vscode-list-hoverBackground);
+      color: var(--vscode-foreground);
+    }
+  }
+
+  button:last-child {
+    grid-column: -2;
+    // Optically align the panel glyph without moving its hit target.
+    padding-right: 2px;
+  }
+  .find span, .find kbd { display: none; }
+}
+
+.nav > .find {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-inline: 8px;
+  margin-bottom: 6px;
+  font-size: type.$font-size-xs;
+}
+
+@media (min-height: 780px) and (min-width: 871px) {
+  .brand .find {
+    grid-area: 2 / 1 / 3 / -1;
+    width: 100%;
+    justify-content: start;
+    gap: 9px;
+    padding-inline: 7px 10px;
+    margin-top: 9px;
+    border: 1px solid var(--vscode-sideBar-border);
+    background: var(--vscode-editor-background);
+
+    span, kbd { display: block; }
+    kbd { margin-left: auto; font: inherit; opacity: 0.7; }
+  }
+}
+
+.reveal {
+  display: flex;
+  align-items: center;
+  color: var(--vscode-descriptionForeground);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font-size: type.$font-size-xs;
+}
+.content::before {
+  content: "";
+  position: absolute;
+  inset: var(--window-safe-top) 0 auto;
+  height: 46px;
+  border-bottom: 1px solid var(--vscode-sideBar-border);
+  pointer-events: none;
+}
+.reveal {
+  position: fixed;
+  left: 1px;
+  top: calc(var(--window-safe-top) + 13px);
+  z-index: 12;
+  writing-mode: vertical-rl;
+  padding: 6px;
+  letter-spacing: 2px;
+}
+.hidden {
+  --app-menu-width: 30px;
+}
+.hidden .menuCard {
+  visibility: hidden;
+}
+.shown .reveal {
+  display: none;
+}
+:global(html:not([lang^="zh"])) .navFooter a:nth-child(2) > span:not(.menuIndicatorDot) {
+  display: none;
+}
+
+@mixin compact {
+  --app-menu-width: 56px;
+
+  .navGroup,
+  .nav a > span:not(.menuIndicatorDot),
+  .brand .find span,
+  .brand .find kbd,
+  .nav > .find span,
+  .brand strong,
+  .brand .wordmark {
+    display: none;
+  }
+  .nav a,
+  .navFooter a:first-child,
+  .nav > .find,
+  .clientHeader,
+  .brand {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .brand {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 2px;
+  }
+  .brand .find {
+    flex: none;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    justify-content: center;
+    border: 0;
+    background: transparent;
+  }
+  .navFooter {
+    flex-direction: column;
+    a { width: 100%; }
+  }
+  .menuIndicatorDot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+  }
+}
+.icons {
+  @include compact;
+}
+@media (max-width: 870px) {
+  .auto {
+    @include compact;
   }
 }

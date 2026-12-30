@@ -1,31 +1,40 @@
+import {groupCalls} from "../features/calls/grouping";
+import {resolveCallClient} from "../features/calls/callSource";
 import cursorCompatibility from "../../../../protocols/cursor/compatibility.json";
 import {
   CONTROL_API_V2_PREFIX,
   CONTROL_PROTOCOL_VERSION,
   CONTROL_SCHEMA_HASH,
   type CallSummary,
+  type ClaudeDesktopHarnessStatus,
+  type RouteTrace,
+  type RoutingGroup,
   type ClaudeCodeHarnessConfig,
   type ClaudeCodeHarnessStatus,
   type CodexHarnessConfig,
   type CodexHarnessStatus,
   type CursorHarnessStatus,
+  type SetCursorOfficialModelsRequest,
   type CursorSelfTestInput,
   type CursorSelfTestReport,
   type ExternalApiSettings,
   type ExternalApiSettingsInput,
   type Model,
+  type ImageGenerationSettings,
   type Overview,
   type OverviewTokenUsageBucket,
   type ProxySettings,
   type ProxySettingsInput,
   type QuotaStatus,
+  type RemotePluginItem,
   type RunModeSettings,
   type StatisticsStorage,
   type StorageJob,
   type TabSettings,
+  type SidebarClientsSettings,
 } from "../api/generated";
 
-const FIXED_NOW = Date.UTC(2026, 7, 27, 8, 0, 0);
+const FIXED_NOW = Date.now() - 1_000;
 const DEMO_REVISION = "demo-revision-v2";
 
 const models: Model[] = [
@@ -37,28 +46,58 @@ const models: Model[] = [
   createModel({ hash: "mock-deepseek-r1", order: 6, name: "DeepSeek R1", type: "openai", url: "https://api.deepseek.com", modelId: "deepseek-reasoner", endpoint: "/v1/chat/completions" }),
 ];
 
+const routePlugin: import("../api/generated").PluginDescriptor = {
+  id:"demo", name:"Demo", version:"1.0.0", kind:"native", source:"custom", enabled:true,
+  canUninstall:false, icon:"", resources:[{type:"account",displayName:"Demo",actions:[],add:[],canRefresh:false,canRemove:false,
+    resources:["A","B"].map(id=>({id,displayName:"Demo "+id,state:{status:"ready"},createdAtMs:0,updatedAtMs:0,metrics:[]}))}], providers:[{resourceType:"account",
+    id:"chat", pluginId:"demo", providerType:"openai", displayName:"Demo", configured:true, hasModels:true,
+    models:[{id:"plugin:demo/chat/gpt-5.2",pluginId:"demo",pluginName:"Demo",providerId:"chat",
+      displayName:"GPT-5.2",modelId:"gpt-5.2",images:true,enabled:true,icon:"",providerType:"openai"}]
+  }]
+};
+
+const codingGroup = {
+  id: "route:coding", name: "Daily Coding", slug: "coding", revision: DEMO_REVISION,
+  enabled: true, entries: ["cursor"], strategy: "ordered",
+  members: [models[4].id, models[0].id, routePlugin.providers[0].models[0].id]
+    .map(model_id => ({ model_id, enabled: true, destination: model_id })),
+} satisfies RoutingGroup;
+
+const codingTrace: RouteTrace = {
+  group_id: codingGroup.id, group_name: codingGroup.name, slug: codingGroup.slug, revision: codingGroup.revision,
+  request_id: "demo-coding", entry: "cursor", test: false, status: "completed",
+  started_at_ms: FIXED_NOW - 540_812, duration_ms: 2_445,
+  steps: [
+    { call_id: "mock-call-005", model_id: models[4].id, label: "DeepSeek / DeepSeek V3.2", reason: "429", duration_ms: 812 },
+    { call_id: "mock-call-004", model_id: models[0].id, label: "Anthropic / Claude Sonnet 4", reason: "completed", duration_ms: 1_633 },
+  ],
+};
+
 const calls: CallSummary[] = Array.from({ length: 24 }, (_, index) => {
-  const model = models[index % models.length];
-  const failed = index === 7 || index === 19;
+  const step = index === 4 ? codingTrace.steps[0] : index === 3 ? codingTrace.steps[1] : undefined;
+  const model = step ? models.find(m => m.id === step.model_id)! : models[index % models.length];
+  const failed = index === 4;
   return {
     call_kind: "provider_llm",
     route: "local_byok",
-    call_id: `mock-call-${String(index + 1).padStart(3, "0")}`,
-    run_id: `mock-run-${Math.floor(index / 3) + 1}`,
-    conversation_id: `mock-conversation-${Math.floor(index / 4) + 1}`,
+    routing: step ? codingTrace : null,
+    call_id: step?.call_id ?? (index >= 12 ? "harness:codex:" : index % 3 === 1 ? "harness:claude-code:" : "") + `mock-call-${String(index + 1).padStart(3, "0")}`,
+    run_id: step ? "mock-run-1" : `mock-run-${Math.floor(index / 3) + 1}`,
+    conversation_id: step ? "mock-conversation-1" : `mock-conversation-${Math.floor(index / 4) + 1}`,
+    cursor_http_version: step ? "HTTP/2" : index >= 12 || index % 3 === 1 ? null : index % 2 ? "HTTP/1.1" : "HTTP/2",
     provider_call_index: index + 1,
     model_hash: model.id,
     provider_type: model.type,
     provider_url: model.base_url,
-    request_type: model.type === "anthropic" ? "messages" : "responses",
+    request_type: model.type === "anthropic" ? "messages" : model.openai_endpoint === "/v1/chat/completions" ? "chat_completions" : "responses",
     request_url: model.type === "anthropic" ? `${model.base_url}/v1/messages` : `${model.base_url}${model.openai_endpoint}`,
     model_id: model.model_id,
     display_name: model.display_name,
     reasoning_effort: index % 2 === 0 ? "high" : null,
     fast: index % 3 === 0,
-    status: failed ? "error" : "success",
+    status: failed ? "error" : "completed",
     finish_reason: failed ? null : "stop",
-    created_at_ms: FIXED_NOW - index * 3 * 60_000,
+    created_at_ms: failed ? codingTrace.started_at_ms : FIXED_NOW - index * 3 * 60_000,
     request_started_at_ms: null,
     response_headers_at_ms: null,
     first_event_at_ms: null,
@@ -69,7 +108,7 @@ const calls: CallSummary[] = Array.from({ length: 24 }, (_, index) => {
     ttfb_ms: 210 + index * 13,
     ttfr_ms: 290 + index * 15,
     ttft_ms: 370 + index * 17,
-    duration_ms: failed ? 812 : 1_420 + index * 71,
+    duration_ms: step?.duration_ms ?? 1_420 + index * 71,
     input_tokens: 4_800 + index * 337,
     output_tokens: failed ? 0 : 820 + index * 43,
     total_tokens: failed ? 4_800 + index * 337 : 5_620 + index * 380,
@@ -85,8 +124,28 @@ const calls: CallSummary[] = Array.from({ length: 24 }, (_, index) => {
     error_kind: failed ? "provider_rate_limit" : null,
     error_message: failed ? "Mock provider rate limit" : null,
     detailed: true,
+    redaction: index === 0 ? {
+      blocked: false, model_degraded: false, total_masked: 9, restored: 3, total_warned: 0, unresolved: 0,
+      items: [
+        { kind: "SECRET", finder: "rule", head: "", len: 40, count: 3, restored: 1, action: "mask", placeholder: "{{SECRET_a012}}" },
+        { kind: "EMAIL", finder: "rule", head: "", len: 18, count: 2, restored: 1, action: "mask", placeholder: "{{EMAIL_b034}}" },
+        { kind: "CUSTOM", finder: "custom", head: "", len: 11, count: 4, restored: 1, action: "mask", placeholder: "{{CUSTOM_c056}}" },
+      ],
+    } : null,
   };
 });
+
+const registry: RemotePluginItem[] = [
+  {
+    id: "command-code", name: "Command Code", providers: ["command-code-plan"],
+    packageName: "@magpie-community/opencode-command-code-auth",
+    summaryZh: "使用 Command Code 订阅中的模型。", summaryEn: "Use models from a Command Code subscription.",
+  },
+  {
+    id: "kiro", name: "Kiro", providers: ["kiro"], packageName: "@magpie-community/opencode-kiro-auth",
+    summaryZh: "通过 Kiro 账号或 API Key 连接模型。", summaryEn: "Connect with a Kiro account or API key.",
+  },
+].map((item) => ({ ...item, registryUrl: "https://example.invalid/registry.json", kind: "opencode", source: "community", status: "not_installed" }));
 
 let harnessStatus: CursorHarnessStatus = {
   platform: "macos",
@@ -100,9 +159,19 @@ let harnessStatus: CursorHarnessStatus = {
   integration: "enabled",
   settings_applied: true,
   auto_update_enabled: true,
+  official_models: "show_all",
+  http2_preferred: true,
+  last_agent_http_version: null,
+  agent_busy: false,
+  molten_relay_enabled: false,
+  molten_relay_configured: true,
+  molten_relay_state: "disabled",
   proxy_url: "http://127.0.0.1:54321",
   ca_install_command: null,
   public_tab_outage_count: 0,
+  account_mode: "real",
+  account_email: "dev@example.com",
+  has_real_account_backup: false,
 };
 
 let codexHarnessStatus: CodexHarnessStatus = {
@@ -148,11 +217,44 @@ let claudeCodeHarnessStatus: ClaudeCodeHarnessStatus = {
 };
 
 let runMode: RunModeSettings = { run_mode: "standard", active_run_mode: "standard", restart_required: false };
-let pricingSettings = { enabled: false, input_per_million: 5, output_per_million: 25, cache_read_per_million: 0.5, cache_write_per_million: 6.25 };
 let detailed = true;
 let portSettings = { proxy_port: 0, service_port: 0 };
-let externalApiSettings: ExternalApiSettings = { enabled: false, has_secret: false };
+const groupHistory=new Map<string,import("../api/generated").RoutingGroup[]>();
+const reservedGroupSlugs = new Set<string>();
+let routeGroups: RoutingGroup[] = [
+  codingGroup,
+  {
+    id: "route:review", name: "Code Review", slug: "review", revision: DEMO_REVISION,
+    enabled: true, entries: ["cursor", "codex"], strategy: "rotate",
+    members: [models[2].id, routePlugin.providers[0].models[0].id]
+      .map(model_id => ({ model_id, enabled: true, destination: model_id })),
+  },
+];
+let externalApiSettings: ExternalApiSettings = { enabled: false, has_secret: false, max_body_size_mib: 64 };
 let proxySettings: ProxySettings = { mode: "default", address: "", auth_enabled: false, username: "", has_secret: false };
+let modelDisplay={revision:"",items:[] as import("../api/generated").ModelDisplayItem[]};
+const sidebar: SidebarClientsSettings = {
+  pending: false,
+  items: [{client: "cursor", visible: true}, {client: "codex", visible: true}, {client: "claude_code", visible: true},{client:"claude_desktop",visible:false}],
+};
+let imageSettings: ImageGenerationSettings = { mode: "off" };
+const demoImage = createModel({ hash: "mock-image", order: 7, name: "Demo Image", type: "openai", url: "https://api.openai.com", modelId: "demo-image" });
+const demoProviders=[
+          { id: "demo-anthropic", name: "Anthropic", entries: models.slice(0, 2) },
+          { id: "demo-openai", name: "OpenAI", entries: [...models.slice(2, 4), { ...demoImage, image_generation: true }] },
+          { id: "demo-deepseek", name: "DeepSeek", entries: models.slice(4, 6) },
+        ].map(({ id, name, entries }, index) => ({
+          id, name, sort_order: index + 1, icon: "brand:" + name.toLowerCase(), enabled: true,
+          type: entries[0].type, base_url: entries[0].base_url, has_secret: true, use_full_url: false,
+          openai_endpoint: entries[0].openai_endpoint ?? "",
+          openai_extra_params_enabled: false, openai_extra_params: {},
+          custom_headers_enabled: false, custom_headers: {},
+          anthropic_extra_params_enabled: false, anthropic_extra_params: {},
+          discovered_models: [...entries.map((model) => model.model_id),name.toLowerCase()+"-preview"],
+          discovered_at_ms: FIXED_NOW,
+          models: entries.map((model) => ({ ...model, provider_id: id })),
+          created_at_ms: FIXED_NOW, updated_at_ms: FIXED_NOW,
+        }));
 let tabSettings: TabSettings = { mode: "direct", address: "" };
 let defaultHeadersSettings = {
   enabled: false,
@@ -160,7 +262,7 @@ let defaultHeadersSettings = {
   provider_scope: "custom_only" as "custom_only" | "plugin_only" | "all" | "none",
 };
 let demoRedactionSettings = {
-  enabled: false,
+  enabled: true,
   record_audit_log: true,
   mask_secrets: true,
   mask_personal: false,
@@ -188,7 +290,25 @@ let demoCursorErrorSettings = {
   localize_enabled: true,
   interface_locale: "en-US" as "zh-CN" | "en-US" | "pt-BR",
 };
-let storage: StatisticsStorage = { call_count: calls.length, trace_count: calls.length };
+let demoReviewSettings = {
+  agent_review_mode: "official" as "official" | "byok",
+  agent_review_model_id: "",
+  agent_review_budget: "standard" as "compact" | "standard" | "deep",
+  agent_review_prompt: "",
+  auto_review_mode: "official" as "official" | "byok" | "manual",
+  auto_review_model_id: "",
+  auto_review_timeout_secs: 15,
+  auto_review_retry_once: true,
+  auto_review_fallback_enabled: false,
+  auto_review_fallback_model_id: "",
+};
+let storage: StatisticsStorage = {
+  call_count: calls.length,
+  trace_count: calls.length,
+  detailed_call_count: calls.length,
+  detail_bytes: 18 * 1024 * 1024,
+  trace_artifact_bytes: 4 * 1024 * 1024,
+};
 let quota: QuotaStatus = {
   enabled: true,
   configured_limit_bytes: 4 * 1024 * 1024 * 1024,
@@ -200,6 +320,11 @@ let quota: QuotaStatus = {
   free_bytes: 120 * 1024 * 1024 * 1024,
   suggested_limit_bytes: 4 * 1024 * 1024 * 1024,
   level: "normal",
+  local_models_bytes: 38_958_270,
+  plugins_bytes: 18 * 1024 * 1024,
+  logs_bytes: 6 * 1024 * 1024,
+  config_bytes: 2 * 1024 * 1024,
+  reclaimable_bytes: 32 * 1024 * 1024,
 };
 const demoJobs: StorageJob[] = [];
 
@@ -222,65 +347,135 @@ export function installDemoApi() {
         schema_hash: CONTROL_SCHEMA_HASH,
         storage_layout: 1,
         backend_instance_id: "demo-instance",
+        history_state: "ready",
       });
     }
     if (path === "/promotions") return json({ announcements: [], promotions: [] });
     if (path === "/about") return json(null);
-    if (path === "/providers" && (method === "GET" || method === "POST")) {
+    if (path === "/remote/web/status") {
+      return json({ enabled: false, origin: null, login: "", gateway_online: false,
+        cursor_connected: false, ready: false, workspaces: [], browser_requests: [], browser_grants: [], connections: [], binding: null, first_computer: false, revocation_pending: false });
+    }
+    if (path === "/remote/status") {
       return json({
-        revision: DEMO_REVISION,
-        items: [
-          {
-            id: "demo-anthropic",
-            sort_order: 1,
-            name: "Anthropic",
-            icon: "brand:anthropic",
-            enabled: true,
-            type: "anthropic",
-            base_url: "https://api.anthropic.com",
-            use_full_url: false,
-            has_secret: true,
-            openai_endpoint: "",
-            openai_extra_params_enabled: false,
-            openai_extra_params: {},
-            custom_headers_enabled: false,
-            custom_headers: {},
-            anthropic_extra_params_enabled: false,
-            anthropic_extra_params: {},
-            discovered_models: ["claude-sonnet-4-20250514", "claude-opus-4-20250514"],
-            discovered_at_ms: FIXED_NOW,
-            models: models.slice(0, 2).map((m) => ({ ...m, provider_id: "demo-anthropic" })),
-            created_at_ms: FIXED_NOW,
-            updated_at_ms: FIXED_NOW,
-          },
-          {
-            id: "demo-deepseek",
-            sort_order: 2,
-            name: "DeepSeek",
-            icon: "brand:deepseek",
-            enabled: true,
-            type: "openai",
-            base_url: "https://api.deepseek.com",
-            use_full_url: false,
-            has_secret: true,
-            openai_endpoint: "/v1/chat/completions",
-            openai_extra_params_enabled: false,
-            openai_extra_params: {},
-            custom_headers_enabled: false,
-            custom_headers: {},
-            anthropic_extra_params_enabled: false,
-            anthropic_extra_params: {},
-            discovered_models: ["deepseek-chat", "deepseek-reasoner"],
-            discovered_at_ms: FIXED_NOW,
-            models: models.slice(4, 6).map((m) => ({ ...m, provider_id: "demo-deepseek" })),
-            created_at_ms: FIXED_NOW,
-            updated_at_ms: FIXED_NOW,
-          },
+        enabled: true,
+        running: true,
+        clients: [
+          { id: "cursor", supported: true, enabled: true, connected: true },
+          { id: "codex", supported: false, enabled: false, connected: false },
+          { id: "claude_code", supported: false, enabled: false, connected: false },
         ],
+        device_id: "demo000000000000000000000000000000000000000000000000000000000000",
+        fingerprint: "DEMO 1234 5678 90AB CDEF 1234 5678 90AB",
+        relays: [],
+        direct_addrs: [],
+        active_qr: null,
+        pending_pairing: null,
+        devices: [{
+          device_id: "demo-phone", platform: "ios", name: "Demo iPhone", online: true, away: false,
+          paired_at_ms: FIXED_NOW - 86_400_000, last_seen_ms: FIXED_NOW, path_kind: "lan_direct", rtt_ms: 8,
+        }],
+        audit_log: [],
+        error: null,
       });
     }
+    if (path === "/remote/settings") {
+      return json({
+        enabled: true,
+        lan_discovery: true,
+        device_name: "Demo Desktop",
+        relay_mode: "auto",
+        custom_relay_url: "",
+        direct_udp_port: 47200,
+        public_address: "",
+        exposed_clients: ["cursor"],
+      });
+    }
+    if (path === "/remote/notify") {
+      return json({
+        enabled: false,
+        provider: "none",
+        endpoint_url: "",
+        notify_needs_input: true,
+        notify_turn_done: true,
+        has_secret: false,
+      });
+    }
+    if (path.startsWith("/remote/")) return empty();
+    if (path.startsWith("/routing-groups")) {
+      const id = decodeURIComponent(path.split("/")[2] ?? "");
+      const existing=routeGroups.find(g=>g.id===id);
+      if (path.endsWith("/preview")||path.endsWith("/health")) {
+        const group=existing??(body as import("../api/generated").RoutePreviewInput).group;
+        const input=body as import("../api/generated").RoutePreviewInput|undefined;
+        const rule=group.strategy!=="manual"&&group.policy?.rules?.find(r=>!r.images&&!r.effort&&!r.min_input&&!r.max_input&&(!r.entry||r.entry===(input?.entry??group.entries[0])));
+        const sorted=[...group.members];
+        if(rule)sorted.sort((a,b)=>Number(rule.targets?.includes(b.model_id))-Number(rule.targets?.includes(a.model_id)));
+        let rank=0;
+        return json({ recent: id === codingGroup.id ? [codingTrace] : [],versions:groupHistory.get(id)??[],rows: sorted.map(m => {
+          const model = models.find(x => x.id === m.model_id);
+          const plugin = routePlugin.providers[0].models.find(x=>x.id===m.model_id);
+          const reason = !m.enabled ? "disabled" : !model && !plugin ? "unavailable" :
+            group.strategy==="manual" && m.model_id!==group.manual_target ? "manual" : "ready";
+          return { ...m, label: model?.display_name ?? plugin?.displayName ?? m.model_id,
+            host: model?.base_url ?? (plugin ? "plugin://demo/chat" : ""), protocol: model?.type ?? "plugin",
+            accounts_ready:plugin?m.options?.accounts?.length||2:null,accounts_total:plugin?m.options?.accounts?.length||2:null,
+            destination: m.model_id, rank:reason==="ready"? ++rank : null,
+            context: model?.context_window_tokens??0, cooldown_seconds:0, reason };
+        }) });
+      }
+
+      if (path.endsWith("/reset")) return empty();
+      if (path.endsWith("/test")) return json({ status: "completed", steps: [] });
+      if (method === "GET") return json(id ? routeGroups.find(g => g.id === id) : { items: routeGroups, reserved_slugs: [...reservedGroupSlugs] });
+      if(existing)groupHistory.set(id,[existing,...(groupHistory.get(id)??[])]);
+      routeGroups = routeGroups.filter(g => g.id !== id);
+      if (method === "DELETE" && existing) reservedGroupSlugs.add(existing.slug);
+      if (method === "DELETE") return empty();
+      const item = { ...body as import("../api/generated").RoutingGroup, id: id || "route:" + crypto.randomUUID(), revision: DEMO_REVISION };
+      routeGroups.push(item);
+      return json(item);
+    }
+    if(path==="/providers"){
+      if(method==="POST"){
+        const input=body as import("../api/generated").ProviderInput;
+        const id="demo-"+crypto.randomUUID();
+        const entries=(input.models??[]).map((m,i)=>({...createModel({hash:id+"-"+i,order:i,name:m.display_name||m.model_id,type:input.type,url:input.base_url,modelId:m.model_id}),provider_id:id}));
+        const p={...demoProviders[0],id,name:input.name,icon:"",base_url:input.base_url,enabled:input.enabled??true,type:input.type,discovered_models:input.discovered_models??[],models:entries};
+        models.push(...entries);demoProviders.push(p);
+      }
+      return json({revision:DEMO_REVISION,items:demoProviders});
+    }
+    const target=demoProviders.find(p=>p.id===decodeURIComponent(path.split("/")[2]??""));
+    if(target&&path==="/providers/"+target.id+"/models"&&method==="PUT"){
+      const incoming=body as import("../api/generated").SyncProviderModelsRequest;
+      const next=incoming.models.map((m,i)=>{
+        const prior=target.models.find(x=>x.model_id===m.model_id);
+        if(prior)return prior;
+        const added={...createModel({hash:crypto.randomUUID(),order:i,name:m.display_name||m.model_id,type:target.type,url:target.base_url,modelId:m.model_id}),provider_id:target.id};
+        models.push(added);return added;
+      });
+      target.models=next;return json(target);
+    }
+    if(target&&path==="/providers/"+target.id){
+      if(method==="DELETE"){demoProviders.splice(demoProviders.indexOf(target),1);return empty()}
+      if(method==="PUT"){
+        const input=body as import("../api/generated").ProviderInput;
+        Object.assign(target,{name:input.name,enabled:input.enabled,base_url:input.base_url,enabled_clients:input.enabled_clients})
+      }
+      return json(target)
+    }
+    if (path.endsWith("/reachability")) return json({http_status:200, duration_ms:42, timed_out:false});
     if (path === "/providers/favicon") {
       return json({ icon: "brand:openai" });
+    }
+    const modelUpdate = path.match(/^\/providers\/([^/]+)\/models\/([^/]+)$/);
+    if (modelUpdate && method === "PUT") {
+      const model = target?.models.find((m) => m.id === decodeURIComponent(modelUpdate[2]));
+      if (!model) return new Response(null, {status:404});
+      Object.assign(model, body);
+      const source=models.find(m=>m.id===model.id);if(source)Object.assign(source,body);
+      return json({...model,provider_id:modelUpdate[1]});
     }
     if (/^\/providers\/[^/]+/.test(path)) {
       return method === "DELETE" ? empty() : json({ ...models[0], provider_id: "demo-anthropic" });
@@ -297,15 +492,28 @@ export function installDemoApi() {
       return method === "DELETE" ? empty() : json(models[0]);
     }
     if (path === "/overview") return json(createOverview(url.searchParams));
-    if (path === "/calls") return json({ items: calls, next_cursor: null });
+    if (path === "/calls") {
+      const params = url.searchParams;
+      const start = Number(params.get("cursor"));
+      const limit = Math.min(80, Number(params.get("limit")) || 12);
+      const filtered = calls.filter((item) =>
+        (!params.get("client") || resolveCallClient(item).kind === params.get("client")) &&
+        (!params.get("status") || item.status === params.get("status")) &&
+        (!params.get("model_hash") || item.model_hash === params.get("model_hash")) &&
+        item.created_at_ms >= Number(params.get("from_ms")) &&
+        (!params.get("to_ms") || item.created_at_ms < Number(params.get("to_ms"))));
+      const groups = groupCalls(filtered, params.get("group_by") ?? "attempt");
+      return json({ items: groups.slice(start, start + limit).flat(), next_cursor: start + limit < groups.length ? String(start + limit) : null });
+    }
     if (/^\/calls\/[^/]+$/.test(path)) {
       const id = decodeURIComponent(path.slice("/calls/".length));
       return json(calls.find((item) => item.call_id === id) ?? calls[0]);
     }
     if (/^\/calls\/[^/]+\/request$/.test(path)) {
+      const call = calls.find(item => item.call_id === decodeURIComponent(path.split("/")[2]));
       return json({
         headers: { authorization: "[REDACTED]", "content-type": "application/json" },
-        body: { model: calls[0].model_id, stream: true, messages: [{ role: "user", content: "Mock Agent request" }] },
+        body: { model: call?.model_id, stream: true, messages: [{ role: "user", content: "Mock Agent request" }] },
         byte_count: 8_426,
       });
     }
@@ -324,14 +532,46 @@ export function installDemoApi() {
       path === "/harness/cursor/status"
       || path === "/harness/cursor/ca/initialize"
       || path === "/harness/cursor/ca/reinstall"
-      || path === "/harness/cursor/restart"
     ) return json(harnessStatus);
+    if (path === "/harness/cursor/restart") {
+      const proxy = (body as { use_local_proxy?: unknown } | null)?.use_local_proxy;
+      if (typeof proxy !== "boolean" || (proxy && (harnessStatus.platform !== "windows" || harnessStatus.integration !== "enabled"))) {
+        return json({ message: "Invalid Cursor launch mode" }, 400);
+      }
+      harnessStatus = { ...harnessStatus, cursor_running: true, proxy_restart_required: false };
+      return json(harnessStatus);
+    }
+    if (path === "/harness/cursor/account/switch") {
+      const mode = (body as { mode?: unknown } | null)?.mode;
+      if (mode === "virtual") {
+        harnessStatus = {
+          ...harnessStatus,
+          account_mode: "virtual",
+          account_email: "cursor@ai.com",
+          has_real_account_backup: true,
+        };
+        return json(harnessStatus);
+      }
+      if (mode === "real") {
+        harnessStatus = {
+          ...harnessStatus,
+          account_mode: harnessStatus.has_real_account_backup ? "real" : "signed_out",
+          account_email: harnessStatus.has_real_account_backup ? "dev@example.com" : null,
+          has_real_account_backup: false,
+        };
+        return json(harnessStatus);
+      }
+      return json({ message: "Invalid Cursor account mode" }, 400);
+    }
     if (path === "/harness/cursor/enabled") {
       const enabled = Boolean((body as { enabled?: unknown } | null)?.enabled);
       harnessStatus = {
         ...harnessStatus,
         integration: enabled ? "enabled" : "disabled",
         settings_applied: enabled,
+        molten_relay_state: harnessStatus.molten_relay_enabled
+          ? (enabled ? "applied" : "pending_takeover")
+          : "disabled",
         proxy_url: enabled ? "http://127.0.0.1:54321" : null,
       };
       return json(harnessStatus);
@@ -345,7 +585,89 @@ export function installDemoApi() {
       };
       return json(harnessStatus);
     }
+    if (path === "/harness/cursor/official-models") {
+      const { mode } = body as SetCursorOfficialModelsRequest;
+      harnessStatus = { ...harnessStatus, official_models: mode };
+      return json(harnessStatus);
+    }
+    if (path === "/harness/cursor/http2") {
+      const enabled = Boolean((body as { enabled?: unknown } | null)?.enabled);
+      harnessStatus = { ...harnessStatus, http2_preferred: enabled, last_agent_http_version: null };
+      return json(harnessStatus);
+    }
+    if (path === "/harness/cursor/molten-relay") {
+      const enabled = Boolean((body as { enabled?: unknown } | null)?.enabled);
+      harnessStatus = {
+        ...harnessStatus,
+        molten_relay_enabled: enabled,
+        molten_relay_configured: true,
+        molten_relay_state: enabled
+          ? (harnessStatus.settings_applied ? "applied" : "pending_takeover")
+          : "disabled",
+        cursor_running: true,
+      };
+      return json(harnessStatus);
+    }
+    if (path === "/harness/cursor-cli/status") {
+      return json({
+        enabled: false,
+        installed: true,
+        binary_path: "/usr/local/bin/cursor-agent",
+        config_state: "not_taken_over",
+        proxy_ready: Boolean(harnessStatus.proxy_url),
+        profile_paths: ["~/.zshrc"],
+        env_file_path: "~/Library/Application Support/dev.crbyok.desktop/cursor-agent-proxy.env",
+      });
+    }
+    if (path === "/harness/cursor-cli/enabled") {
+      const enabled = Boolean((body as { enabled?: unknown } | null)?.enabled);
+      return json({
+        enabled,
+        installed: true,
+        binary_path: "/usr/local/bin/cursor-agent",
+        config_state: enabled ? "applied" : "not_taken_over",
+        proxy_ready: Boolean(harnessStatus.proxy_url),
+        profile_paths: ["~/.zshrc"],
+        env_file_path: "~/Library/Application Support/dev.crbyok.desktop/cursor-agent-proxy.env",
+      });
+    }
+    if (path === "/harness/grok-cli/status") {
+      return json({
+        enabled: false,
+        installed: true,
+        binary_path: "/usr/local/bin/grok",
+        config_state: "not_taken_over",
+        config_path: "~/.grok/config.toml",
+        base_url: "http://127.0.0.1:8787/harness/grok/v1",
+        synced_models: 0,
+        has_token: false,
+      });
+    }
+    if (path === "/harness/grok-cli/enabled") {
+      const enabled = Boolean((body as { enabled?: unknown } | null)?.enabled);
+      return json({
+        enabled,
+        installed: true,
+        binary_path: "/usr/local/bin/grok",
+        config_state: enabled ? "applied" : "not_taken_over",
+        config_path: "~/.grok/config.toml",
+        base_url: "http://127.0.0.1:8787/harness/grok/v1",
+        synced_models: enabled ? 2 : 0,
+        has_token: enabled,
+      });
+    }
     if (path === "/harness/cursor/selftest") return json(createSelfTest((body ?? {}) as CursorSelfTestInput));
+    if (path === "/desktop/open-logs-dir") return empty();
+    if (path === "/diagnostics/preview") {
+      return json({
+        preview_id: "demo", destination_host: "demo.invalid", expires_in_seconds: 600,
+        files: [{ name: "summary.json", bytes: 1024 }, { name: "logs/redacted.log", bytes: 4096 }],
+        zip_bytes: 1250, source_log_count: 3, event_count: 21, included_count: 0, omitted_count: 0,
+        sanitized_note: (body as { note?: string })?.note ?? "", warnings: [],
+      });
+    }
+    if (path === "/diagnostics/upload") return json({ report_id: "D7F3K2QX", zip_bytes: 1250, file_count: 2 });
+    if (path === "/diagnostics/cancel") return json({ state: "discarded" });
     if (path === "/diagnostics") {
       return new Response(new Uint8Array([80, 75, 5, 6, ...Array<number>(18).fill(0)]), {
         headers: { "content-type": "application/zip", "content-disposition": 'attachment; filename="crbyok-demo-diagnostics.zip"' },
@@ -379,6 +701,22 @@ export function installDemoApi() {
         message: "Codex 本地网关连通正常",
       });
     }
+    if (path === "/harness/claude-desktop/status") return json({
+      installed: true, enabled: false, config_state: "not_taken_over", has_token: false, restart_required: false,
+      config_path: "~/Library/Application Support/Claude/claude_desktop_config.json",
+      profile_path: "~/Library/Application Support/Claude",
+      base_url: "http://127.0.0.1:52690/harness/claude-desktop",
+      runtimes: [{ kind: "desktop", label: "Claude Desktop", installed: true, version: "19.56994.1" }],
+      config: { default_model_id: models[0].id, opus_model_id: models[1].id },
+    } satisfies ClaudeDesktopHarnessStatus);
+    if (path === "/harness/claude-desktop/localization/status") return json({
+      installed: true, supported: true, state: "applied", app_version: "19.56994.1",
+      applied_app_version: "19.56994.1", applied_language: "zh-CN", applied_patch_version: "1.4.39",
+      has_backup: true, source_repo: "javaht/claude-desktop-zh-cn",
+    });
+    if (path === "/harness/claude-desktop/localization/check-update") return json({
+      current_version: "1.4.39", latest_version: "1.4.39", update_available: false,
+    });
     if (path === "/harness/claude-code/status") return json(claudeCodeHarnessStatus);
     if (path === "/harness/claude-code/config" && body) {
       claudeCodeHarnessStatus = {
@@ -406,12 +744,26 @@ export function installDemoApi() {
         message: "Claude Code 本地网关连通正常",
       });
     }
-    if (path === "/plugins") return json({ items: [] });
+    if (path === "/plugins") return json({ items: [routePlugin] });
+    if (path === "/plugins/demo") return json(routePlugin);
+    if (path === "/plugins/demo/providers/chat/models/enabled" && method === "PUT") {
+      const update = body as import("../api/generated").PluginModelEnabledRequest;
+      const model = routePlugin.providers[0].models.find(m=>m.modelId===update.modelId);
+      if (!model) return new Response(null,{status:404});
+      model.enabled = update.enabled;
+      if(update.visibleClients)model.visibleClients=update.visibleClients;
+      model.displayName = update.displayName || model.displayName;
+      model.imageGeneration = update.imageGeneration ?? model.imageGeneration;
+      return empty();
+    }
+    if (path === "/plugins/demo/settings" && method === "PUT") {
+      Object.assign(routePlugin,body);
+      return empty();
+    }
     if (path === "/plugins/browsers") return json({ items: [] });
     if (/^\/plugins\/[^/]+\/settings$/.test(path) && method === "PUT") return new Response(null, { status: 204 });
     if (/^\/plugins\/[^/]+\/open-url$/.test(path) && method === "POST") return new Response(null, { status: 204 });
-    if (/^\/plugins\/[^/]+$/.test(path) && method === "GET") return json({ error: "not found" }, 404);
-    if (path === "/plugins/registry") return json({ items: [], errors: [] });
+    if (path === "/plugins/registry") return json({ items: registry, errors: [] });
     if (path === "/plugins/registry/install") return json({ pluginId: "demo", name: "Demo", version: "1.0.0", kind: "native", source: "custom" });
     if (path === "/plugins/registry/install/status") return json({ items: [] });
     if (/^\/plugins\/[^/]+\/resources\/[^/]+\/add\/[^/]+\/submit$/.test(path)) {
@@ -419,6 +771,7 @@ export function installDemoApi() {
     }
     if (path.startsWith("/plugins/installed/") && method === "DELETE") return new Response(null, { status: 204 });
     if (path === "/plugins/runtime") return json({ state: "ready", version: "demo", target: null, phase: null, downloaded_bytes: 0, total_bytes: null, error: null });
+    if (/^\/plugins\/[^/]+$/.test(path) && method === "GET") return json({ error: "not found" }, 404);
     if (path === "/settings/plugin-registries") {
       if (method === "PUT" && body) return json(body);
       return json({
@@ -436,10 +789,6 @@ export function installDemoApi() {
         }
       }
       return json(runMode);
-    }
-    if (path === "/settings/pricing") {
-      if (method === "PUT") pricingSettings = body as typeof pricingSettings;
-      return json(pricingSettings);
     }
     if (path === "/settings/default-headers") {
       if (method === "PUT") {
@@ -539,7 +888,7 @@ export function installDemoApi() {
           : action === "clear"
             ? false
             : externalApiSettings.has_secret;
-        externalApiSettings = { enabled: next.enabled, has_secret: hasSecret };
+        externalApiSettings = { enabled: next.enabled, has_secret: hasSecret, max_body_size_mib: next.max_body_size_mib };
       }
       return json(externalApiSettings);
     }
@@ -555,6 +904,14 @@ export function installDemoApi() {
         proxySettings = { mode: next.mode, address: next.address, auth_enabled: next.auth_enabled, username: next.username, has_secret: hasSecret };
       }
       return json(proxySettings);
+    }
+    if(path==="/settings/model-display"){
+      if(method==="PUT")modelDisplay={...(body as typeof modelDisplay),revision:crypto.randomUUID()};
+      return json(modelDisplay);
+    }
+    if (path === "/settings/sidebar-clients") {
+      if (method === "PUT") sidebar.items = (body as SidebarClientsSettings).items;
+      return json(sidebar);
     }
     if (path === "/settings/tab") {
       if (method === "PUT") tabSettings = body as TabSettings;
@@ -579,8 +936,24 @@ export function installDemoApi() {
       }
       return json(demoCursorErrorSettings);
     }
+    if (path === "/settings/image-generation") {
+      if (method === "PUT" && body) imageSettings = body as ImageGenerationSettings;
+      return json({ settings: imageSettings, models: [demoImage], plugin_models: [] });
+    }
+    if (path === "/settings/image-generation/test" && method === "POST") {
+      return json({ preview: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", elapsed_ms: 24 });
+    }
     if (path === "/settings/commit") {
       return json({ model_id: "", prompt: "", prompt_locale: "zh-CN", default_prompt: "Generate a concise commit message." });
+    }
+    if (path === "/settings/review") {
+      if (method === "PUT" && body) {
+        demoReviewSettings = { ...demoReviewSettings, ...(body as Partial<typeof demoReviewSettings>) };
+      }
+      return json({
+        ...demoReviewSettings,
+        default_agent_review_prompt: "Review the diff for concrete bugs and security regressions.",
+      });
     }
     if (path === "/storage/quota") {
       if (method === "PUT") {
@@ -612,23 +985,105 @@ export function installDemoApi() {
       });
     }
     if (path === "/storage/statistics") {
-      if (method === "DELETE") storage = { call_count: 0, trace_count: 0 };
+      if (method === "DELETE") {
+        const scope = (body as { scope?: string } | null)?.scope;
+        storage = scope === "all"
+          ? { call_count: 0, trace_count: 0, detailed_call_count: 0, detail_bytes: 0, trace_artifact_bytes: 0 }
+          : { ...storage, detailed_call_count: 0, detail_bytes: 0, trace_artifact_bytes: 0 };
+      }
       return json(storage);
     }
     if (path === "/storage/retention") return json(method === "PUT" ? body : { enabled: false, retention_days: 90 });
     if (path === "/storage/conversations") {
+      const sort = url.searchParams.get("sort");
+      const filter = url.searchParams.get("filter") ?? "all";
+      const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
+      const limit = Number(url.searchParams.get("limit") ?? 100);
+      const offset = Number(url.searchParams.get("offset") ?? 0);
+      const previews = localStorage.getItem("crbyok.locale") === "en-US" ? [
+        "Review storage quotas and disk usage",
+        "Debug an SSH proxy timeout",
+        "Tune SQLite WAL checkpoints",
+        "Check translations and bundle size",
+        "Restore placeholders in streamed replies",
+        "Compare tool calls in the Responses API",
+      ] : [
+        "重构存储配额计算与全局资产面板",
+        "排查 Beta Agents Window SSH 代理超时",
+        "优化 Rust SQLite WAL 检查点策略",
+        "添加多语言翻译与打包体积预算检查",
+        "修复流式响应内容还原边界条件",
+        "对比 OpenAI Responses API 工具调用格式",
+      ];
+      const workspaces = ["cursor-byok", "cursor-byok", "api-gateway", "desktop-ui", "cursor-byok", "sdk-core"];
+      const all = calls.slice(0, 6).map((call, index) => ({
+        conversation_id: call.conversation_id,
+        active_run_id: null,
+        pinned: index === 0,
+        message_count: 12 + index * 10,
+        payload_bytes: (3 + index) * 1024 * 1024,
+        attachment_bytes: index % 2 === 0 ? (index + 1) * 2 * 1024 * 1024 : 0,
+        run_count: index + 1,
+        last_active_ms: call.created_at_ms,
+        preview: previews[index % previews.length],
+        workspace_name: workspaces[index % workspaces.length],
+      }));
+      const total_bytes = all.reduce((sum, item) => sum + item.payload_bytes, 0);
+      const total_attachment_bytes = all.reduce((sum, item) => sum + item.attachment_bytes, 0);
+      let filtered = all.filter((item) => {
+        if (filter === "pinned") return item.pinned;
+        if (filter === "unpinned") return !item.pinned;
+        if (filter === "stale30d") return item.last_active_ms < Date.now() - 30 * 86_400_000;
+        return true;
+      });
+      if (q) {
+        filtered = filtered.filter((item) =>
+          item.conversation_id.toLowerCase().includes(q)
+          || item.preview.toLowerCase().includes(q)
+          || item.workspace_name.toLowerCase().includes(q),
+        );
+      }
+      if (sort === "size_desc") {
+        filtered.sort((a, b) => (b.payload_bytes + b.attachment_bytes) - (a.payload_bytes + a.attachment_bytes));
+      } else {
+        filtered.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.last_active_ms - a.last_active_ms);
+      }
+      const items = filtered.slice(offset, offset + limit);
       return json({
-        items: calls.slice(0, 6).map((call, index) => ({
-          conversation_id: call.conversation_id,
-          active_run_id: null,
-          pinned: index === 0,
-          message_count: 12 + index * 7,
-          payload_bytes: (3 + index) * 1024 * 1024,
-          run_count: index + 1,
-          last_active_ms: call.created_at_ms,
-        })),
+        items,
+        total_count: all.length,
+        filtered_count: filtered.length,
+        total_bytes,
+        total_attachment_bytes,
+        has_more: offset + limit < filtered.length,
       });
     }
+    if (/^\/storage\/conversations\/[^/]+\/preview$/.test(path)) {
+      const id = decodeURIComponent(path.slice("/storage/conversations/".length, -"/preview".length));
+      return json({
+        conversation_id: id,
+        active_run_id: null,
+        pinned: false,
+        message_count: 24,
+        payload_bytes: 5 * 1024 * 1024,
+        attachment_bytes: 2 * 1024 * 1024,
+        run_count: 3,
+        last_active_ms: FIXED_NOW,
+        workspace_name: "cursor-byok",
+        workspace_path: "/Users/demo/cursor-byok",
+        total_checkpoint_messages: 24,
+        messages: [
+          { role: "user", text: "重构存储配额计算与全局资产面板", tool_call_count: 0, image_count: 1, image_bytes: 2 * 1024 * 1024, truncated_text: false },
+          { role: "assistant", text: "已完成全局存储配额拆分，并新增调用详细负载 7 天自动过期与对话预览。", tool_call_count: 4, image_count: 0, image_bytes: 0, truncated_text: false },
+        ],
+      });
+    }
+    if (path === "/storage/logs/clear" && method === "POST") {
+      const removed_bytes = quota.logs_bytes ?? 0;
+      quota = { ...quota, logs_bytes: 0 };
+      return json({ removed_files: removed_bytes > 0 ? 3 : 0, removed_bytes });
+    }
+    if (path === "/desktop/open-data-dir" && method === "POST") return empty();
     if (path === "/storage/jobs") {
       if (method === "POST") {
         const job: StorageJob = {
@@ -693,7 +1148,7 @@ function createModel({ hash, order, name, type, url, modelId, endpoint = "/v1/re
     sort_order: order,
     display_name: name,
     group_name: null,
-    visible_clients: ["cursor", "codex", "claude_code"],
+    visible_clients: ["cursor", "codex", "claude_code", "claude_desktop"],
     type,
     base_url: url,
     use_full_url: false,
@@ -713,6 +1168,9 @@ function createModel({ hash, order, name, type, url, modelId, endpoint = "/v1/re
     anthropic_max_tokens: type === "anthropic" ? 32_000 : null,
     anthropic_thinking_effort: type === "anthropic" ? "high" : null,
     thinking_budget_tokens: null,
+    preset_context: null,
+    preset_effort: null,
+    preset_fast: null,
     created_at_ms: FIXED_NOW - order * 86_400_000,
     updated_at_ms: FIXED_NOW,
   };
@@ -735,6 +1193,9 @@ function createOverview(params: URLSearchParams): Overview {
   const llmCalls = Math.max(12, Math.round(count * 5.4));
 
   return {
+    cursor_messages: params.get("client_activity") === "true"
+      ? new Set(calls.filter(c=>c.created_at_ms>=start && c.created_at_ms<end && !c.call_id.includes(":") && !c.routing?.test).map(c=>c.run_id)).size
+      : undefined,
     metrics: {
       llm_calls: llmCalls,
       successful_calls: llmCalls - Math.max(1, Math.floor(llmCalls * 0.008)),
@@ -775,13 +1236,17 @@ function createOverview(params: URLSearchParams): Overview {
 
 function createSeries(count: number, step: number, end: number): OverviewTokenUsageBucket[] {
   return Array.from({ length: count }, (_, index) => {
-    const wave = 0.72 + ((index * 17) % 31) / 50;
+    const date = new Date(end - (count - index) * step);
+    const day = Math.floor(date.getTime() / 86_400_000);
+    const activity = step < 86_400_000 ? index : day;
+    const weekend = date.getUTCDay() === 0 || date.getUTCDay() === 6;
+    const wave = (weekend ? 0.28 : 0.95) * (1 + 0.36 * Math.cos(activity * 1.2) + 0.23 * Math.sin(activity * 0.37));
     return {
       bucket_start_ms: end - (count - index) * step,
-      input_tokens: Math.round(800 * wave),
-      cache_read_tokens: Math.round(79_200 * wave),
-      cache_write_tokens: Math.round(7_500 * wave),
-      output_tokens: Math.round(12_500 * wave),
+      input_tokens: Math.round(9_800 * wave),
+      cache_read_tokens: Math.round(61_200 * wave),
+      cache_write_tokens: Math.round(11_500 * wave),
+      output_tokens: Math.round(20_500 * wave),
     };
   });
 }

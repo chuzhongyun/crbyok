@@ -152,6 +152,12 @@ impl ConversationOutput {
     }
 
     async fn run_inner(&mut self) -> Result<RunFinish> {
+        if let Some(user) = self.context.turn_user.as_ref().filter(|user| {
+            user.simulated_msg_reason == Some(pb::SimulatedMsgReason::GoalContinuation as i32)
+        }) {
+            self.handle
+                .emit(&events::user_message_appended(user.clone()))?;
+        }
         if self.context.compacting {
             self.handle.emit(&events::summary_started())?;
         }
@@ -306,7 +312,7 @@ impl ConversationOutput {
                             );
                             self.handle
                                 .emit(&codec::tool_completed(call, &completion))?;
-                            presentation.tool_completed(&completion);
+                            presentation.tool_completed(completion);
                         }
                         response_text.clear();
                         response_thinking.clear();
@@ -475,6 +481,9 @@ impl ConversationOutput {
                             interrupted_tool_calls.extend(active_tool_calls.iter().cloned());
                             continue;
                         }
+                        if let Some(images) = &mut self.context.exec.images {
+                            std::sync::Arc::make_mut(images).round_id = round_id.to_string();
+                        }
                         for dispatched in self
                             .tools
                             .start_batch(
@@ -556,6 +565,38 @@ impl ConversationOutput {
                                     delivered_at_ms,
                                 ))?;
                                 if let Some(user_message) = pending.user_message {
+                                    // Apply a queued goal only once its user message actually committed.
+                                    if self.handle.parent().is_none() {
+                                        let new_goal = crate::cursor::goal::create(
+                                            &user_message,
+                                            &self.context.exec.conversation_id,
+                                            self.context.agent_session_id.as_deref(),
+                                            crate::cursor::tools::runtime::now_ms(),
+                                        );
+                                        if crate::cursor::goal::command(&user_message).is_some() {
+                                            let kind = new_goal
+                                                .map(CheckpointKind::GoalStarted)
+                                                .unwrap_or_else(|| {
+                                                    CheckpointKind::GoalControl(Box::new(
+                                                        user_message.clone(),
+                                                    ))
+                                                });
+                                            worker
+                                                .jobs
+                                                .send(CheckpointJob {
+                                                    kind,
+                                                    presentation: Default::default(),
+                                                    context_tokens: None,
+                                                    ready: None,
+                                                })
+                                                .await
+                                                .map_err(|_| {
+                                                    Error::Protocol(
+                                                        "checkpoint worker closed".into(),
+                                                    )
+                                                })?;
+                                        }
+                                    }
                                     self.handle
                                         .emit(&events::user_message_appended(user_message))?;
                                 }
@@ -589,7 +630,7 @@ impl ConversationOutput {
                                     ))
                                 })?;
                             if !interrupted {
-                                let completion = completions.remove(call_id).ok_or_else(|| {
+                                let mut completion = completions.remove(call_id).ok_or_else(|| {
                                     Error::Protocol(format!(
                                         "core committed a tool result without typed Cursor state: {call_id}"
                                     ))
@@ -619,7 +660,8 @@ impl ConversationOutput {
                                 }
                                 self.handle
                                     .emit(&codec::tool_completed(call, &completion))?;
-                                presentation.tool_completed(&completion);
+                                completion.image_preview = None;
+                                presentation.tool_completed(completion);
                             }
                             completed.insert(call_id.clone());
                             tool_round_settled = snapshot.status == ToolRoundStatus::Settled;

@@ -1,4 +1,5 @@
 //! Exposes the local persistence interface.
+mod call_groups;
 mod cas;
 mod checkpoints;
 mod conversations;
@@ -6,20 +7,27 @@ mod cursor_traces;
 mod diskspace;
 mod export;
 mod input_anchors;
+mod integrity;
 mod jobs;
 mod leases;
 mod llm_calls;
 mod maintenance;
 mod messages;
 mod migrations;
+mod model_display;
 mod models;
 mod overview;
 mod prune;
+mod remote_devices;
+mod remote_web;
+mod routing_groups;
+pub use remote_web::WebBinding;
 mod reserve;
 mod reset;
 mod retention;
 mod runs;
 mod settings;
+mod sidebar_clients;
 mod sqlite;
 mod tool_rounds;
 mod usage;
@@ -38,8 +46,12 @@ pub use llm_calls::CallPageQuery;
 pub(crate) use llm_calls::{BufferedLlmChunk, ContextUsageAnchor};
 pub use maintenance::{MaintenanceStatus, VacuumSkip};
 pub use prune::{PruneDisposition, PruneMode, PruneOutcome};
+pub use remote_devices::{
+    RemoteControlSettings, RemoteDeviceRecord, RemoteNotifyProvider, RemoteNotifySettings,
+    RemoteNotifySettingsInput, RemoteRelayMode,
+};
 pub use reset::request_runtime_reset;
-pub use retention::{suggested_limit_bytes, QuotaStatus, RetentionReport};
+pub use retention::{suggested_limit_bytes, ClearLogsReport, QuotaStatus, RetentionReport};
 pub use runs::*;
 pub use settings::*;
 pub(crate) use sqlite::now_ms;

@@ -1,4 +1,8 @@
-import type { Model } from "../../api/generated";
+import type { Model, PluginDescriptor } from "../../api/generated";
+
+export function isPluginEnabled(plugin: PluginDescriptor): boolean {
+  return plugin.enabled !== false;
+}
 
 export function providerDomain(baseUrl: string): string {
   const value = baseUrl.trim();

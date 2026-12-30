@@ -31,7 +31,13 @@ pub(super) fn context_budget(context_window: u64) -> u64 {
 }
 
 pub(super) fn input_budget(prepared: &PreparedRun) -> Option<u64> {
-    prepared.model.context_window_tokens.map(context_budget)
+    let budget = context_budget(prepared.model.context_window_tokens?);
+    Some(
+        prepared
+            .model
+            .compact_at
+            .map_or(budget, |at| budget.min(at)),
+    )
 }
 
 /// Whether a provider failure means the prompt did not fit.
@@ -221,6 +227,7 @@ mod tests {
         PreparedRun {
             run_id: RunId::new("run"),
             cursor_request_id: None,
+            cursor_http_version: None,
             conversation_id: ConversationId::new("conversation"),
             kind: RunKind::Root,
             model,
@@ -232,6 +239,20 @@ mod tests {
             action: RunAction::Start,
             base_checkpoint_id: CheckpointId(1),
         }
+    }
+
+    #[test]
+    fn group_threshold_only_lowers_the_automatic_compaction_budget() {
+        let mut run = prepared(200_000);
+        run.model = serde_json::from_value({
+            let mut value = serde_json::to_value(&run.model).unwrap();
+            value["compact_at"] = 80_000.into();
+            value
+        })
+        .unwrap();
+        assert_eq!(input_budget(&run), Some(80_000));
+        run.model.context_window_tokens = Some(50_000);
+        assert_eq!(input_budget(&run), Some(45_000));
     }
 
     #[test]

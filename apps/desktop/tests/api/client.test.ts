@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../src/api/session", () => ({
+  connectionEpoch: () => 1,
+  connectionState: () => ({ instanceId: "one" }),
+  assertSession: vi.fn(),
   controlSession: vi.fn(),
   refreshControlSession: vi.fn(),
 }));
 
-import { ControlRequestError, controlApi } from "../../src/api/client";
+import { ControlRequestError, controlApi, uploadPortableArchive } from "../../src/api/client";
 import type { ModelInput } from "../../src/api/generated";
 import { controlSession, refreshControlSession } from "../../src/api/session";
 
@@ -28,7 +31,7 @@ function headersOf(call: [RequestInfo | URL, RequestInit?]) {
 
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
-  session.mockResolvedValue({ baseUrl: "http://127.0.0.1:55964", token: "session-token" });
+  session.mockReturnValue({ baseUrl: "http://127.0.0.1:55964", token: "session-token" });
   refresh.mockResolvedValue("refreshed-token");
 });
 
@@ -38,6 +41,13 @@ afterEach(() => {
 });
 
 describe("control transport", () => {
+  it("only requests an online compatibility check on explicit refresh", async () => {
+    fetchMock.mockImplementation(async () => jsonResponse({}));
+    await controlApi.harnessCursorStatus();
+    await controlApi.harnessCursorStatus({ headers: { "Cache-Control": "no-cache" } });
+    expect(fetchMock.mock.calls.map(call => headersOf(call)["cache-control"])).toEqual(["no-store", "no-cache"]);
+  });
+
   it("sends the session token in a header, never in the URL", async () => {
     fetchMock.mockResolvedValue(jsonResponse({ revision: "rev-1", items: [] }));
 
@@ -100,6 +110,13 @@ describe("control transport", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("preserves a network failure after refreshing an expired session", async () => {
+    const offline = new TypeError("Failed to fetch");
+    fetchMock.mockResolvedValueOnce(jsonResponse({}, { status: 401 })).mockRejectedValueOnce(offline);
+    await expect(controlApi.meta()).rejects.toBe(offline);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps conflict details and the request id for the caller", async () => {
     fetchMock.mockResolvedValue(
       jsonResponse(
@@ -144,4 +161,22 @@ describe("control transport", () => {
     await expect(controlApi.modelsDelete("model-1", "rev-1")).resolves.toBeUndefined();
     expect(headersOf(fetchMock.mock.calls[0])["if-match"]).toBe("rev-1");
   });
+});
+
+it("does not replay a timed out write or a 503", async () => {
+  fetchMock.mockRejectedValueOnce(new DOMException("timeout", "TimeoutError"));
+  await expect(controlApi.modelsUpdate("m", "r", modelInput)).rejects.toThrow("核对结果");
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await expect(controlApi.modelsDelete("m", "r")).rejects.toMatchObject({ status: 503 });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+it("retries an archive upload only once on explicit 401 at the same origin", async () => {
+  fetchMock.mockResolvedValue(new Response(null, { status: 401 }));
+  await expect(uploadPortableArchive(new Blob(["fixture"]))).rejects.toMatchObject({ status: 401 });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  const [first, second] = fetchMock.mock.calls;
+  expect(String(second[0])).toBe(String(first[0]));
+  expect(headersOf(second)["x-byok-token"]).toBe("refreshed-token");
 });

@@ -13,9 +13,17 @@ use serde_json::Value;
 
 use crate::{config, Error, Result};
 
+const LEGACY_KERBEROS_SPN_KEY: &str = "http.proxyKerberosServicePrincipal";
 const KEYS: [&str; 6] = [
     "http.proxy",
-    "http.proxyKerberosServicePrincipal",
+    LEGACY_KERBEROS_SPN_KEY,
+    "http.proxySupport",
+    "cursor.general.disableHttp2",
+    "http.experimental.systemCertificatesV2",
+    "cursorAgentHost.remoteInferenceRoute",
+];
+const APPLIED_KEYS: [&str; 5] = [
+    "http.proxy",
     "http.proxySupport",
     "cursor.general.disableHttp2",
     "http.experimental.systemCertificatesV2",
@@ -41,18 +49,23 @@ fn conflict(detail: impl std::fmt::Display) -> Error {
 
 // http.noProxy belongs entirely to the user. Cursor is the only target, so no
 // additional bypass entries are needed or added.
-fn applied_values(proxy_url: &str) -> BTreeMap<String, Value> {
-    BTreeMap::from([
-        (KEYS[0].into(), Value::String(proxy_url.into())),
-        (KEYS[1].into(), Value::String(proxy_url.into())),
-        (KEYS[2].into(), Value::String("on".into())),
-        (KEYS[3].into(), Value::Bool(true)),
-        (KEYS[4].into(), Value::Bool(true)),
+// http.proxyKerberosServicePrincipal is no longer written (kept in KEYS only
+// for lossless cleanup/restore of legacy takeover journals).
+fn managed_values(proxy_url: &str, native: bool) -> BTreeMap<String, Value> {
+    let mut values = BTreeMap::from([
+        (APPLIED_KEYS[0].into(), Value::String(proxy_url.into())),
+        (APPLIED_KEYS[1].into(), Value::String("on".into())),
+        (APPLIED_KEYS[2].into(), Value::Bool(true)),
+        (APPLIED_KEYS[3].into(), Value::Bool(true)),
         // Force Remote-SSH / WSL / DevContainer agent-host-daemon to relay inference
         // back through the local Cursor window's http.proxy (CR BYOK) instead of
         // dialing api2.cursor.sh directly from the remote host.
-        (KEYS[5].into(), Value::String("always".into())),
-    ])
+        (APPLIED_KEYS[4].into(), Value::String("always".into())),
+    ]);
+    if native {
+        values.remove(APPLIED_KEYS[2]);
+    }
+    values
 }
 
 fn path() -> Result<PathBuf> {
@@ -66,6 +79,7 @@ fn path() -> Result<PathBuf> {
             .join("Cursor/User/settings.json")),
         "linux" => Ok(std::env::var_os("XDG_CONFIG_HOME")
             .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
             .unwrap_or_else(|| home.join(".config"))
             .join("Cursor/User/settings.json")),
         platform => Err(Error::Config(format!(
@@ -300,11 +314,17 @@ fn to_input(value: &Value) -> CstInputValue {
     }
 }
 
-pub fn write_proxy_settings(proxy_url: &str) -> Result<()> {
-    write_proxy_settings_in(&SettingsFiles::managed()?, proxy_url)
+pub fn write_proxy_settings(proxy_url: &str, http2_preferred: bool) -> Result<()> {
+    apply_settings(&SettingsFiles::managed()?, proxy_url, http2_preferred)
 }
 
+#[cfg(test)]
 fn write_proxy_settings_in(files: &SettingsFiles, proxy_url: &str) -> Result<()> {
+    apply_settings(files, proxy_url, false)
+}
+
+fn apply_settings(files: &SettingsFiles, proxy_url: &str, native: bool) -> Result<()> {
+    let values = managed_values(proxy_url, native);
     let _lock = SETTINGS_LOCK.lock();
     let current = read_text(&files.settings)?;
     let existing = read_journal(files)?;
@@ -320,10 +340,10 @@ fn write_proxy_settings_in(files: &SettingsFiles, proxy_url: &str) -> Result<()>
             journal
                 .snapshots()
                 .find(|snapshot| {
-                    snapshot
-                        .values
-                        .iter()
-                        .all(|(key, value)| property_value(&object, key).as_ref() == Some(value))
+                    snapshot.values.iter().all(|(key, value)| {
+                        (native && key == APPLIED_KEYS[2])
+                            || property_value(&object, key).as_ref() == Some(value)
+                    })
                 })
                 .cloned()
         });
@@ -360,7 +380,7 @@ fn write_proxy_settings_in(files: &SettingsFiles, proxy_url: &str) -> Result<()>
         if journal.pending.is_none()
             && matched
                 .as_ref()
-                .is_some_and(|snapshot| snapshot.values == applied_values(proxy_url))
+                .is_some_and(|snapshot| snapshot.values == values)
         {
             return Ok(());
         }
@@ -368,7 +388,8 @@ fn write_proxy_settings_in(files: &SettingsFiles, proxy_url: &str) -> Result<()>
             // When upgrading an existing takeover journal to a newer managed key set,
             // capture any pre-existing user value for newly managed keys so restore is lossless.
             for key in KEYS {
-                if !snapshot.values.contains_key(key) && !journal.before.contains_key(key) {
+                if !snapshot.values.contains_key(key) && values.contains_key(key) {
+                    journal.before.remove(key);
                     if let Some(value) = property_value(&object, key) {
                         journal.before.insert(key.into(), value);
                     }
@@ -400,7 +421,25 @@ fn write_proxy_settings_in(files: &SettingsFiles, proxy_url: &str) -> Result<()>
     let object = root
         .object_value_or_create()
         .ok_or_else(|| Error::Config("Cursor settings JSONC root is not an object".into()))?;
-    let values = applied_values(proxy_url);
+
+    // Clean up any retired managed keys (e.g. legacy Kerberos SPN) if they still
+    // hold our previously applied value, restoring any pre-existing user value.
+    if let Some(previous) = journal.applied.as_ref() {
+        for (old_key, old_value) in &previous.values {
+            if !values.contains_key(old_key)
+                && property_value(&object, old_key).as_ref() == Some(old_value)
+            {
+                match journal.before.get(old_key) {
+                    Some(original) => set_property(&object, old_key, original),
+                    None => {
+                        if let Some(property) = object.get(old_key) {
+                            property.remove();
+                        }
+                    }
+                }
+            }
+        }
+    }
     for (key, value) in &values {
         set_property(&object, key, value);
     }
@@ -496,11 +535,11 @@ fn restore_untouched_keys(current: &str, journal: &SettingsJournal) -> Result<St
     Ok(root.to_string())
 }
 
-pub fn settings_match(proxy_url: &str) -> Result<bool> {
-    settings_match_at(&path()?, proxy_url)
+pub fn settings_match(proxy_url: &str, http2_preferred: bool) -> Result<bool> {
+    settings_match_at(&path()?, proxy_url, http2_preferred)
 }
 
-fn settings_match_at(settings_path: &Path, proxy_url: &str) -> Result<bool> {
+fn settings_match_at(settings_path: &Path, proxy_url: &str, http2_preferred: bool) -> Result<bool> {
     let _lock = SETTINGS_LOCK.lock();
     let Some(text) = read_text(settings_path)? else {
         return Ok(false);
@@ -509,7 +548,7 @@ fn settings_match_at(settings_path: &Path, proxy_url: &str) -> Result<bool> {
     let Some(object) = root.object_value() else {
         return Ok(false);
     };
-    Ok(applied_values(proxy_url)
+    Ok(managed_values(proxy_url, http2_preferred)
         .iter()
         .all(|(key, expected)| property_value(&object, key).as_ref() == Some(expected)))
 }
@@ -690,10 +729,7 @@ mod tests {
 
     fn assert_applied(value: &Value, proxy: &str) {
         assert_eq!(value.get("http.proxy"), Some(&json!(proxy)));
-        assert_eq!(
-            value.get("http.proxyKerberosServicePrincipal"),
-            Some(&json!(proxy))
-        );
+        assert_eq!(value.get(LEGACY_KERBEROS_SPN_KEY), None);
         assert_eq!(value.get("http.proxySupport"), Some(&json!("on")));
         assert_eq!(value.get("cursor.general.disableHttp2"), Some(&json!(true)));
         assert_eq!(
@@ -707,6 +743,51 @@ mod tests {
     }
 
     #[test]
+    fn switching_protocol_preserves_external_edits_and_comments() {
+        let settings = TempSettings::new();
+        settings.write(
+            r#"{// original
+            "cursor.general.disableHttp2":true, "editor.fontSize": 16}"#,
+        );
+        apply_settings(&settings.files, PROXY, true).unwrap();
+        settings.write(
+            &settings
+                .read()
+                .replace("disableHttp2\":true", "disableHttp2\":false"),
+        );
+        assert_eq!(settings.value()[APPLIED_KEYS[2]], false);
+        apply_settings(&settings.files, PROXY, false).unwrap();
+        assert_eq!(settings.value()[APPLIED_KEYS[2]], true);
+        apply_settings(&settings.files, PROXY, true).unwrap();
+        assert_eq!(settings.value()[APPLIED_KEYS[2]], false);
+        assert!(settings_match_at(&settings.files.settings, PROXY, true).unwrap());
+        clear_proxy_settings_in(&settings.files).unwrap();
+        assert_eq!(settings.value()[APPLIED_KEYS[2]], false);
+        assert!(settings.read().contains("// original"));
+    }
+
+    #[test]
+    fn native_run_releases_only_owned_protocol_value() {
+        for original in [
+            r#"{}"#,
+            r#"{"cursor.general.disableHttp2":false}"#,
+            r#"{"cursor.general.disableHttp2":true}"#,
+        ] {
+            let settings = TempSettings::new();
+            settings.write(original);
+            apply_settings(&settings.files, PROXY, false).unwrap();
+            apply_settings(&settings.files, PROXY, true).unwrap();
+            let expected: Value = serde_json::from_str(original).unwrap();
+            assert_eq!(
+                settings.value().get(APPLIED_KEYS[2]),
+                expected.get(APPLIED_KEYS[2])
+            );
+            clear_proxy_settings_in(&settings.files).unwrap();
+            assert_eq!(settings.value(), expected);
+        }
+    }
+
+    #[test]
     fn takeover_writes_literal_flat_keys_and_restores_original_bytes() {
         let fixture = TempSettings::new();
         fixture.write(USER_SETTINGS);
@@ -716,8 +797,8 @@ mod tests {
         assert_applied(&value, PROXY);
         assert!(value.get("http").is_none());
         assert!(value.get("cursor").is_none());
-        assert!(settings_match_at(&fixture.files.settings, PROXY).unwrap());
-        assert!(!settings_match_at(&fixture.files.settings, NEW_PROXY).unwrap());
+        assert!(settings_match_at(&fixture.files.settings, PROXY, false).unwrap());
+        assert!(!settings_match_at(&fixture.files.settings, NEW_PROXY, false).unwrap());
         assert_eq!(value["editor.fontSize"], 13);
         assert_eq!(value["http.noProxy"], json!(["*.corp", "10.0.0.0/8"]));
         let applied = fixture.read();
@@ -738,7 +819,7 @@ mod tests {
         fixture.write(
             r#"{"http.proxy":"user-proxy", "http":{"proxy":"http://127.0.0.1:58160"}, "cursor":{"general":{"disableHttp2":false}}}"#,
         );
-        assert!(!settings_match_at(&fixture.files.settings, PROXY).unwrap());
+        assert!(!settings_match_at(&fixture.files.settings, PROXY, false).unwrap());
         let original = fixture.value();
         write_proxy_settings_in(&fixture.files, PROXY).unwrap();
         let value = fixture.value();
@@ -859,7 +940,7 @@ mod tests {
             assert_eq!(fixture.read(), edited);
             assert_eq!(fs::read(&fixture.files.journal).unwrap(), journal);
         }
-        assert!(!settings_match_at(&fixture.files.settings, PROXY).unwrap());
+        assert!(!settings_match_at(&fixture.files.settings, PROXY, false).unwrap());
         clear_proxy_settings_in(&fixture.files).unwrap();
         let value = fixture.value();
         assert_eq!(value["http.proxy"], "http://new-user-proxy:8080");
@@ -1131,7 +1212,7 @@ mod tests {
         let journal = fixture.journal();
         assert_eq!(journal.original_text.as_deref(), Some(USER_SETTINGS));
         let proxy = fixture.value()["http.proxy"].as_str().unwrap().to_string();
-        assert!(settings_match_at(&fixture.files.settings, &proxy).unwrap());
+        assert!(settings_match_at(&fixture.files.settings, &proxy, false).unwrap());
         clear_proxy_settings_in(&fixture.files).unwrap();
         assert_eq!(fixture.read(), USER_SETTINGS);
     }
@@ -1139,11 +1220,11 @@ mod tests {
     #[test]
     fn matching_is_read_only() {
         let fixture = TempSettings::new();
-        assert!(!settings_match_at(&fixture.files.settings, PROXY).unwrap());
+        assert!(!settings_match_at(&fixture.files.settings, PROXY, false).unwrap());
         assert!(!fixture.files.settings.exists());
         assert!(!fixture.files.journal.exists());
         fixture.write(USER_SETTINGS);
-        assert!(!settings_match_at(&fixture.files.settings, PROXY).unwrap());
+        assert!(!settings_match_at(&fixture.files.settings, PROXY, false).unwrap());
         assert_eq!(fixture.read(), USER_SETTINGS);
         assert!(!fixture.files.journal.exists());
     }
@@ -1397,7 +1478,7 @@ mod tests {
         fixture.write(original);
 
         // Simulate an existing 5-key journal written by an older CR BYOK release.
-        let mut legacy_values = applied_values(PROXY);
+        let mut legacy_values = managed_values(PROXY, false);
         legacy_values.remove("cursorAgentHost.remoteInferenceRoute");
         let root = parse_root(original).unwrap();
         let object = root.object_value().unwrap();
@@ -1430,6 +1511,47 @@ mod tests {
         );
 
         // Disabling restores the user's pre-existing value cleanly.
+        clear_proxy_settings_in(&fixture.files).unwrap();
+        assert_eq!(fixture.read(), original);
+    }
+
+    #[test]
+    fn upgrades_legacy_journal_retiring_kerberos_spn_and_restores_cleanly() {
+        let fixture = TempSettings::new();
+        let original = r#"{"editor.fontSize": 13}"#;
+        fixture.write(original);
+
+        // Simulate a legacy journal that still managed http.proxyKerberosServicePrincipal.
+        let mut legacy_values = managed_values(PROXY, false);
+        legacy_values.insert("http.proxyKerberosServicePrincipal".into(), json!(""));
+        let root = parse_root(original).unwrap();
+        let object = root.object_value().unwrap();
+        for (k, v) in &legacy_values {
+            set_property(&object, k, v);
+        }
+        let legacy_text = root.to_string();
+        fixture.write(&legacy_text);
+        let legacy_journal = SettingsJournal {
+            original_text: Some(original.into()),
+            before: BTreeMap::new(),
+            applied: Some(AppliedSettings {
+                text: legacy_text,
+                values: legacy_values,
+            }),
+            pending: None,
+            restore_original: true,
+        };
+        write_journal(&fixture.files, &legacy_journal).unwrap();
+
+        // Re-applying removes the retired Kerberos key without conflict.
+        write_proxy_settings_in(&fixture.files, PROXY).unwrap();
+        assert_applied(&fixture.value(), PROXY);
+        assert!(fixture
+            .value()
+            .get("http.proxyKerberosServicePrincipal")
+            .is_none());
+
+        // Disabling restores the original file cleanly.
         clear_proxy_settings_in(&fixture.files).unwrap();
         assert_eq!(fixture.read(), original);
     }

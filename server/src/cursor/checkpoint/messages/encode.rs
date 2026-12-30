@@ -2,6 +2,7 @@
 use std::collections::HashSet;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
+use serde::Serialize;
 use serde_json::{json, Map, Value};
 
 use crate::{
@@ -14,12 +15,22 @@ use crate::{
 
 use super::REPLAY_ENVELOPE_PREFIX;
 
-pub fn stable_messages(
+pub async fn stable_messages(
+    store: &crate::storage::Store,
     instructions: &str,
     messages: &[CanonicalMessage],
     model: &str,
 ) -> Result<Vec<Vec<u8>>> {
     let mut projected = project_messages(messages)?;
+    crate::run::hydrate_tool_images(store, &mut projected).await?;
+    encode_projected(instructions, projected, model)
+}
+
+pub(super) fn encode_projected(
+    instructions: &str,
+    mut projected: Vec<ProjectedMessage>,
+    model: &str,
+) -> Result<Vec<Vec<u8>>> {
     if !instructions.is_empty() {
         projected.insert(
             0,
@@ -110,19 +121,26 @@ pub(super) struct PendingContext<'a> {
     tool_calls: Option<&'a [ToolCall]>,
 }
 
+/// Wire format for Cursor checkpoint messages.
+///
+/// Field declaration order is significant: Cursor's `molten` engine inspects
+/// checkpoint root blobs by raw UTF-8 prefix (`{"role":"user"`, `{"role":"tool"`),
+/// so `role` must always serialize as the first JSON object key.
+#[derive(Serialize)]
+pub(super) struct WireMessage {
+    role: &'static str,
+    id: String,
+    content: Value,
+    #[serde(rename = "providerOptions", skip_serializing_if = "Option::is_none")]
+    provider_options: Option<Value>,
+}
+
 pub(super) fn wire_message(
     message: &ProjectedMessage,
     model: &str,
     pending: Option<PendingContext<'_>>,
-) -> Result<Value> {
-    let mut root = Map::new();
-    root.insert(
-        "role".into(),
-        Value::String(role_name(&message.role).into()),
-    );
-    root.insert("content".into(), wire_content(&message.content, model)?);
-    root.insert("id".into(), Value::String(wire_message_id(message)));
-    if let ProjectedContent::Assistant { calls, .. } = &message.content {
+) -> Result<WireMessage> {
+    let provider_options = if let ProjectedContent::Assistant { calls, .. } = &message.content {
         let mut cursor = Map::new();
         if let Some(pending) = pending {
             cursor.insert(
@@ -157,11 +175,30 @@ pub(super) fn wire_message(
                 ),
             );
         }
-        if !cursor.is_empty() {
-            root.insert("providerOptions".into(), json!({"cursor": cursor}));
-        }
-    }
-    Ok(Value::Object(root))
+        (!cursor.is_empty()).then(|| json!({"cursor": cursor}))
+    } else {
+        None
+    };
+    Ok(WireMessage {
+        role: role_name(&message.role),
+        id: wire_message_id(message),
+        content: if message.role == Role::System {
+            let ProjectedContent::Parts(parts) = &message.content else {
+                return Err(Error::Protocol("non-text system root".into()));
+            };
+            let mut value = String::new();
+            for part in parts {
+                let ContentPart::Text { text } = part else {
+                    return Err(Error::Protocol("non-text system root".into()));
+                };
+                value.push_str(text);
+            }
+            Value::String(value)
+        } else {
+            wire_content(&message.content, model)?
+        },
+        provider_options,
+    })
 }
 
 fn tool_identifier(name: &str, dynamic_tools: &HashSet<String>) -> String {
@@ -244,7 +281,14 @@ fn wire_content(content: &ProjectedContent, model: &str) -> Result<Value> {
             "toolCallId": result.call_id,
             "toolName": result.name,
             "result": result.content,
-            "experimental_content": [{"type":"text", "text":result.content}],
+            "experimental_content": if result.provider_parts.is_empty() {
+                vec![json!({"type":"text", "text":result.content})]
+            } else {
+                result.provider_parts.iter().map(|part|match part {
+                    ContentPart::Text{text}=>json!({"type":"text","text":text}),
+                    ContentPart::Image{mime_type,data}=>json!({"type":"image","data":STANDARD.encode(data),"mimeType":mime_type})
+                }).collect()
+            },
             "isError": result.is_error,
         }]),
     })

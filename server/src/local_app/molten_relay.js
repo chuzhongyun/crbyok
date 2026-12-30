@@ -5,7 +5,12 @@
   const http = require("node:http");
   const https = require("node:https");
   const zlib = require("node:zlib");
+  const util = require("node:util");
   const crypto = require("node:crypto");
+
+  const gunzipAsync = util.promisify(zlib.gunzip);
+  const brotliDecompressAsync = util.promisify(zlib.brotliDecompress);
+  const inflateAsync = util.promisify(zlib.inflate);
 
   const CONFIG_PATH = __CRBYOK_RELAY_CONFIG_PATH__;
   const UPSTREAM_ORIGIN = "https://api2.cursor.sh";
@@ -50,6 +55,8 @@
     "content-type",
     "content-encoding",
     "accept-encoding",
+    "connect-accept-encoding",
+    "connect-content-encoding",
     "forwarded",
     "host",
     "keep-alive",
@@ -152,6 +159,7 @@
     const cid = typeof input.clientInstanceId === "string" ? input.clientInstanceId.trim() : "";
     if (input.signedOut === true) {
       if (cid) state.authByClient.delete(cid);
+      state.latestAuth = { accessToken: "", selectedTeamId: "" };
       return;
     }
     const token = typeof input.accessToken === "string" ? input.accessToken.trim() : "";
@@ -482,6 +490,7 @@
     out["content-type"] = contentType;
     out["connect-protocol-version"] = "1";
     out["accept-encoding"] = "identity";
+    out["connect-accept-encoding"] = "identity";
     out[UPSTREAM_URL_HEADER] = `${UPSTREAM_ORIGIN}${targetPath}`;
     return out;
   }
@@ -548,8 +557,19 @@
     });
   }
 
+  async function decompressConnectFrame(payload, encoding) {
+    const normalized = (encoding || "gzip").toLowerCase().trim();
+    if (!normalized || normalized === "identity") return payload;
+    if (normalized === "gzip") return gunzipAsync(payload);
+    if (normalized === "br") return brotliDecompressAsync(payload);
+    if (normalized === "deflate") return inflateAsync(payload);
+    throw Object.assign(new Error(`unsupported Connect frame encoding: ${normalized}`), { connectCode: 13 });
+  }
+
   async function* decodeConnectStreamFrames(res, signal) {
     let buf = Buffer.alloc(0);
+    const rawEncoding = res.headers ? res.headers["connect-content-encoding"] : undefined;
+    const frameEncoding = Array.isArray(rawEncoding) ? rawEncoding[0] : rawEncoding;
     const onAbort = () => {
       try {
         res.destroy();
@@ -567,7 +587,7 @@
           let payload = buf.subarray(5, 5 + len);
           buf = buf.subarray(5 + len);
           if (flags & 1) {
-            payload = zlib.gunzipSync(payload);
+            payload = await decompressConnectFrame(payload, frameEncoding);
           }
           if (flags & 2) {
             let parsed = {};
@@ -609,16 +629,14 @@
       return;
     }
 
+    // Only AgentService/Run speaks AgentClientMessage over BidiAppend + RunSSE.
     const isBidiRun =
       head.methodKind === 4 &&
-      ((head.serviceTypeName === "agent.v1.AgentService" && head.methodName === "Run") ||
-        (head.serviceTypeName === "aiserver.v1.InferenceService" && head.methodName === "RunInference"));
+      head.serviceTypeName === "agent.v1.AgentService" &&
+      head.methodName === "Run";
 
     if (isBidiRun) {
-      const ssePath =
-        head.methodName === "Run"
-          ? "/agent.v1.AgentService/RunSSE"
-          : "/aiserver.v1.InferenceService/RunInferenceSSE";
+      const ssePath = "/agent.v1.AgentService/RunSSE";
       const appendPath = "/aiserver.v1.BidiService/BidiAppend";
       const requestId = crypto.randomUUID();
       const sseAbort = new AbortController();
@@ -975,6 +993,8 @@
     }
     const origUnary = transport.unary.bind(transport);
     const origStream = transport.stream.bind(transport);
+    let nativeRelaySeen = false;
+    const activeRelays = new Set();
 
     return {
       unary(service, method, signal, timeoutMs, header, input, contextValues) {
@@ -986,18 +1006,38 @@
       },
       async stream(service, method, signal, timeoutMs, header, input, contextValues) {
         captureHeaderEntries(header);
-        if (reach !== "remote" || !method || method.name !== "OpenAgentHostSurfaceChannel") {
+        if (method && method.name === "OpenAgentHostNetworkRelay") {
+          // Cursor natively opened a network relay on this transport; yield immediately.
+          nativeRelaySeen = true;
+          for (const controller of activeRelays) {
+            controller.abort();
+          }
+          activeRelays.clear();
+          return origStream(service, method, signal, timeoutMs, header, input, contextValues);
+        }
+        if (
+          (reach !== "remote" && reach !== "local") ||
+          !method ||
+          method.name !== "OpenAgentHostSurfaceChannel"
+        ) {
           return origStream(service, method, signal, timeoutMs, header, input, contextValues);
         }
 
         let capturedClientId = "";
         let relayAbort = null;
+        const stopRelay = () => {
+          if (!relayAbort) return;
+          activeRelays.delete(relayAbort);
+          relayAbort.abort();
+          relayAbort = null;
+        };
         const ensureStarted = () => {
-          if (relayAbort || !capturedClientId) return;
+          if (nativeRelaySeen || relayAbort || !capturedClientId) return;
           if (signal && signal.aborted) return;
           relayAbort = new AbortController();
+          activeRelays.add(relayAbort);
           if (signal) {
-            signal.addEventListener("abort", () => relayAbort && relayAbort.abort(), { once: true });
+            signal.addEventListener("abort", stopRelay, { once: true });
           }
           startNetworkRelay(transport, capturedClientId, relayAbort.signal);
         };
@@ -1006,6 +1046,7 @@
           for await (const item of input) {
             if (!capturedClientId && item && typeof item.clientInstanceId === "string" && item.clientInstanceId.trim()) {
               capturedClientId = item.clientInstanceId.trim();
+              ensureStarted();
             }
             yield item;
           }
@@ -1022,7 +1063,7 @@
               yield ev;
             }
           } finally {
-            if (relayAbort) relayAbort.abort();
+            stopRelay();
           }
         })();
 

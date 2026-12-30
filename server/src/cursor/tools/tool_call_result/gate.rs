@@ -626,14 +626,7 @@ fn gate_generate_image(tool: &mut pb::GenerateImageToolCall) {
     else {
         return;
     };
-    if !success.image_data.trim().is_empty()
-        && !success
-            .image_data
-            .starts_with("[base64 image data omitted from replay; bytes=")
-    {
-        let original = success.image_data.trim().len();
-        success.image_data = format!("[base64 image data omitted from replay; bytes={original}]");
-    }
+    success.image_data.clear();
 }
 
 fn truncate_text(tool_name: &str, content: &str, limit: usize) -> String {

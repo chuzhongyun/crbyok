@@ -11,3 +11,19 @@ pub use inbox::*;
 pub(crate) use lifecycle::*;
 pub use output::*;
 pub use registry::*;
+
+/// Correlate stages within this server process without emitting the request ID.
+/// The diagnostics exporter renumbers these keys separately for each report.
+pub(crate) fn inference_event(stage: &'static str, request_id: &str) {
+    let flow = inference_flow(request_id);
+    tracing::info!(%stage, flow, "Cursor inference stage");
+}
+
+pub(crate) fn inference_flow(request_id: &str) -> u64 {
+    use std::{
+        hash::{BuildHasher, RandomState},
+        sync::LazyLock,
+    };
+    static KEYS: LazyLock<RandomState> = LazyLock::new(RandomState::new);
+    KEYS.hash_one(request_id)
+}

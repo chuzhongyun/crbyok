@@ -3,12 +3,14 @@ const EXIT_MS = 200;
 
 export type MessageOptions = {
   duration?: number;
+  action?: { label: string; run: () => void };
 };
 
 export type MessageItem = {
   id: string;
   content: string;
   leaving: boolean;
+  action?: MessageOptions["action"];
 };
 
 type MessageSnapshot = {
@@ -70,7 +72,7 @@ function showMessage(content: unknown, options: MessageOptions = {}) {
   const duration = Number.isFinite(options.duration) ? Math.max(0, options.duration!) : 2400;
   const id = `message-${Date.now()}-${seed += 1}`;
   shownAt = Date.now();
-  update({ id, content: normalizedContent, leaving: false });
+  update({ id, content: normalizedContent, leaving: false, action: options.action });
 
   if (duration > 0) {
     dismissTimer = window.setTimeout(() => beginExit(id), Math.max(duration, MIN_VISIBLE_MS));

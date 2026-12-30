@@ -22,6 +22,15 @@ impl PromptCompiler {
         render(&self.assets.mode(mode).runtime, values)
     }
 
+    pub fn builtin_tool(&self, name: &str) -> Option<ToolDefinition> {
+        self.assets
+            .mode(Mode::Agent)
+            .tools
+            .iter()
+            .find(|tool| tool.name == name)
+            .cloned()
+    }
+
     pub fn prompt_spec(
         &self,
         mode: Mode,
@@ -43,12 +52,17 @@ impl PromptCompiler {
             .filter(|name| !name.is_empty())
             .map(clean_model_name)
             .unwrap_or_else(|| clean_model_name(model.model_id.as_str()));
+        let mut instructions = self
+            .assets
+            .mode(mode)
+            .prompt
+            .replace("{{FAKE_MODEL_NAME}}", fake_model_name);
+        if tools.iter().any(|tool| tool.name == "GenerateImage") {
+            instructions.push_str("\n\n");
+            instructions.push_str(self.assets.image_generation.trim());
+        }
         Ok(PromptSpec {
-            instructions: self
-                .assets
-                .mode(mode)
-                .prompt
-                .replace("{{FAKE_MODEL_NAME}}", fake_model_name),
+            instructions,
             tools,
         })
     }

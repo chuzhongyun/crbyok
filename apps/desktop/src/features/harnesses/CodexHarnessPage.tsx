@@ -1,5 +1,10 @@
+import {useDraftGuard} from "../../routes/useDestination";
+import { useRouteOptions } from "../../api/routingGroups";
+import { useHarnessConfirmation } from "./useHarnessConfirmation";
+import { usePageData } from "../../shell/ConnectionProvider";
+import { RoutePlaceholder } from "../../shell/RoutePlaceholder";
+import { HarnessActions } from "./HarnessActions";
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import type { HarnessConnectivityResult } from "../../api/generated";
 import {
   useCodexHarness,
@@ -11,14 +16,11 @@ import { useModels } from "../../api/models";
 import { usePlugins } from "../../api/plugins";
 import { useI18n } from "../../i18n/store";
 import { buildModelSelectOptions } from "../../shared/utils/modelOptions";
-import { PageActions } from "../../shell/PageActions";
 import { PageContent } from "../../shell/layout/PageContent";
 import { Button } from "../../ui/Button";
 import { ModelSelect } from "../../ui/ModelSelect";
 import { Select } from "../../ui/Select";
-import { Switch } from "../../ui/Switch";
 import { TitledCard } from "../../ui/TitledCard";
-import { TooltipTrigger } from "../../ui/TooltipTrigger";
 import { useMessage } from "../../ui/message";
 import { HarnessStatusCard } from "./HarnessStatusCard";
 import styles from "./HarnessPage.module.scss";
@@ -29,13 +31,14 @@ function errorText(cause: unknown) {
 
 export function CodexHarnessPage() {
   const harnessQuery = useCodexHarness();
+  usePageData("harness-codex", !!harnessQuery.data);
   const updateConfig = useUpdateCodexHarnessConfig();
   const setEnabled = useSetCodexEnabled();
   const testHarness = useTestCodexHarness();
   const { data: modelCatalog } = useModels();
+  const routes = useRouteOptions("codex");
   const { data: plugins = [] } = usePlugins();
   const { locale } = useI18n();
-  const navigate = useNavigate();
   const message = useMessage();
 
   const status = harnessQuery.data ?? null;
@@ -43,13 +46,15 @@ export function CodexHarnessPage() {
 
   const [defaultModelId, setDefaultModelId] = useState("");
   const [reasoningEffort, setReasoningEffort] = useState("");
-  const [testResult, setTestResult] = useState<HarnessConnectivityResult | null>(null);
+  const [validation, setValidation] = useState<{ key: string; result: HarnessConnectivityResult } | null>(null);
+  const configKey = JSON.stringify([defaultModelId, reasoningEffort, status?.base_url, status?.enabled]);
+  const testResult = validation?.key === configKey ? validation.result : null;
 
   useEffect(() => {
     if (!status) return;
     setDefaultModelId(status.config.default_model_id ?? "");
     setReasoningEffort(status.config.reasoning_effort ?? "");
-  }, [status]);
+  }, [status?.config]);
 
   const modelOptions = useMemo(
     () => buildModelSelectOptions({
@@ -57,12 +62,12 @@ export function CodexHarnessPage() {
       plugins,
       locale,
       client: "codex",
-      leading: [{ value: "", label: t("自动（首个可用模型）"), group: "Codex" }],
+      leading: [{ value: "", label: t("自动（首个可用模型）"), group: "Codex" }, ...routes],
       includeModelIdInLabel: true,
       fallbackValue: defaultModelId || undefined,
       fallbackGroup: "Codex",
     }),
-    [defaultModelId, locale, models, plugins],
+    [defaultModelId, locale, models, plugins, routes],
   );
 
   const reasoningOptions = useMemo(
@@ -84,7 +89,9 @@ export function CodexHarnessPage() {
       || (status.config.reasoning_effort ?? "") !== reasoningEffort
     ),
   );
+  useDraftGuard(dirty,"page");
 
+  const { guard, dialog } = useHarnessConfirmation(status?.config_state, status?.conflict_detail);
   const takenOver = Boolean(status?.enabled && status.config_state === "applied");
   const busy = setEnabled.isPending || updateConfig.isPending;
 
@@ -120,6 +127,7 @@ export function CodexHarnessPage() {
   };
 
   const runTest = async () => {
+    setValidation(null);
     try {
       if (dirty) {
         await updateConfig.mutateAsync({
@@ -128,7 +136,7 @@ export function CodexHarnessPage() {
         });
       }
       const result = await testHarness.mutateAsync();
-      setTestResult(result);
+      setValidation({ key: configKey, result });
       message(
         result.passed
           ? result.model_id
@@ -145,7 +153,7 @@ export function CodexHarnessPage() {
   const takeoverStatusText = status?.enabled
     ? status.config_state === "applied"
       ? t("已接管")
-      : status.config_state === "port_mismatch"
+      : ["port_mismatch", "catalog_missing", "sync_failed"].includes(status.config_state)
         ? t("需同步")
         : t("配置冲突")
     : t("未接管");
@@ -154,6 +162,19 @@ export function CodexHarnessPage() {
 
   const content = (
     <div className={styles.page}>
+      {dialog}
+        <HarnessStatusCard
+        configPath={status?.config_path ?? "~/.codex/config.toml"}
+        baseUrl={status?.base_url ?? "http://127.0.0.1/harness/codex/v1"}
+        baseUrlHint={t("Responses 协议 · 独立鉴权，无需开启外部 API")}
+        configState={status?.config_state ?? "not_taken_over"}
+        conflictDetail={status?.conflict_detail}
+        runtimes={status?.runtimes ?? []}
+      />
+      {!testResult && <div className={styles.verification} role="status">
+        {testHarness.isPending ? t("测试中…") : t("连通性未验证")}
+        <span>{t("测试将调用所选模型，可能产生费用。")}</span>
+      </div>}
       {testResult && (
         <div className={styles.testStrip} data-passed={String(testResult.passed)}>
           <span>
@@ -174,8 +195,8 @@ export function CodexHarnessPage() {
           <Button
             size="small"
             variant="primary"
-            disabled={!dirty || updateConfig.isPending}
-            onClick={() => void saveConfig()}
+            disabled={(!dirty && (!status?.enabled || takenOver)) || updateConfig.isPending}
+            onClick={() => guard(Boolean(status?.enabled), saveConfig)}
           >
             {updateConfig.isPending ? t("保存中…") : t("保存")}
           </Button>
@@ -215,42 +236,19 @@ export function CodexHarnessPage() {
         </div>
       </TitledCard>
 
-      <HarnessStatusCard
-        configPath={status?.config_path ?? "~/.codex/config.toml"}
-        baseUrl={status?.base_url ?? "http://127.0.0.1/harness/codex/v1"}
-        baseUrlHint={t("Responses 协议 · 独立鉴权，无需开启外部 API")}
-        configState={status?.config_state ?? "not_taken_over"}
-        conflictDetail={status?.conflict_detail}
-        runtimes={status?.runtimes ?? []}
-      />
+
     </div>
   );
 
+  if (!harnessQuery.data) return <RoutePlaceholder retry={harnessQuery.isError ? () => void harnessQuery.refetch() : undefined} />;
+
   return (
     <>
-      <PageActions position="left">
-        <div className={styles.takeoverActions}>
-          <span className={styles.takeoverStatus} data-taken={takenOver || undefined}>
-            {takeoverStatusText}
-          </span>
-          <TooltipTrigger label={takeoverLabel}>
-            <Switch
-              checked={Boolean(status?.enabled)}
-              disabled={!status || busy}
-              label={takeoverLabel}
-              onChange={(enabled) => void toggleTakeover(enabled)}
-            />
-          </TooltipTrigger>
-        </div>
-      </PageActions>
-      <PageActions>
-        <Button size="small" onClick={() => navigate("/providers")}>
-          {t("供应商与模型")}
-        </Button>
-        <Button size="small" disabled={testHarness.isPending} onClick={() => void runTest()}>
-          {testHarness.isPending ? t("测试中…") : t("测试连通性")}
-        </Button>
-      </PageActions>
+      <HarnessActions taken={takenOver} enabled={Boolean(status?.enabled)}
+        disabled={!status || busy || testHarness.isPending} status={takeoverStatusText} label={takeoverLabel}
+        onChange={(enabled) => guard(enabled, () => toggleTakeover(enabled))}
+        testing={!status || testHarness.isPending || busy} onTest={() => guard(Boolean(status?.enabled && dirty), runTest)}
+        testLabel={testHarness.isPending ? t("测试中…") : dirty ? t("保存并测试") : t("测试连通性")} />
       <PageContent
         title="Codex"
         sections={[{ key: "codex-harness", estimatedHeight: 420, content }]}

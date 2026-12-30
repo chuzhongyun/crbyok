@@ -51,3 +51,11 @@ The following built-in plugins bundled under `server/plugins/build-in/` preserve
 External plugins installed by users through the plugin marketplace from [magpie-community/plugins](https://github.com/magpie-community/plugins) or any other third-party source remain governed exclusively by their own respective licenses and copyright notices. They are independent of and are not covered or overridden by this project's CR BYOK Community License 1.0.
 
 说明：用户通过插件市场从 `magpie-community/plugins` 等第三方源安装的外部插件各自遵循其原始许可证，不受《CR BYOK 社区许可证 1.0》覆盖。
+
+---
+
+## 4. Optional On-Demand Localization Packs
+
+When a user explicitly triggers Claude Desktop Chinese localization from the desktop console, CR BYOK downloads and caches release bundles on demand from **[javaht/claude-desktop-zh-cn](https://github.com/javaht/claude-desktop-zh-cn)** (licensed under the MIT License). Those bundles are not redistributed inside CR BYOK binaries and remain governed by their upstream MIT license and copyright notice.
+
+说明：当用户在桌面端主动触发 Claude Desktop 汉化时，CR BYOK 会按需从 `javaht/claude-desktop-zh-cn`（MIT 协议）下载并缓存语言包。相关语言包不随 CR BYOK 安装包分发，仍遵循其上游 MIT 许可证。

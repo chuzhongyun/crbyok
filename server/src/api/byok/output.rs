@@ -120,6 +120,9 @@ impl Output {
             }
             Protocol::Messages => {
                 let mut content = Vec::new();
+                if !self.thinking.is_empty() {
+                    content.push(json!({"type":"thinking","thinking":self.thinking}));
+                }
                 if !self.text.is_empty() {
                     content.push(json!({"type":"text","text":self.text}));
                 }
@@ -233,10 +236,18 @@ pub(super) fn streamed(
         }
         let mut text_started = false;
         let mut text_closed = false;
+        let mut messages_state = MessagesStreamState::default();
         let mut closed_tools = HashSet::new();
         while let Some(result) = provider.next().await {
             match result {
                 Ok(event) => {
+                    if matches!(protocol, Protocol::Messages) {
+                        output.update(&event);
+                        for (name, value) in messages_stream_events(&event, &output, &mut messages_state) {
+                            yield Ok(Event::default().event(name).data(value.to_string()));
+                        }
+                        continue;
+                    }
                     if matches!(event, ModelEvent::TextDelta(_)) && !text_started && !matches!(protocol, Protocol::Chat) {
                         for (name, value) in stream_events(protocol, &ModelEvent::TextStart, &id, &model, &output, &custom_tools, &mut text_started) {
                             yield Ok(Event::default().event(name).data(value.to_string()));
@@ -439,68 +450,213 @@ fn stream_events(
             )],
             _ => Vec::new(),
         },
-        Protocol::Messages => match event {
-            ModelEvent::TextStart => {
-                if *text_started {
-                    Vec::new()
-                } else {
-                    *text_started = true;
-                    vec![(
-                        "content_block_start",
-                        json!({"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}),
-                    )]
-                }
-            }
-            ModelEvent::TextDelta(delta) => {
-                let mut events = Vec::new();
-                if !*text_started {
-                    *text_started = true;
-                    events.push(("content_block_start",json!({"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}})));
-                }
-                events.push(("content_block_delta",json!({"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":delta}})));
-                events
-            }
-            ModelEvent::TextEnd => {
-                if *text_started {
-                    vec![(
-                        "content_block_stop",
-                        json!({"type":"content_block_stop","index":0}),
-                    )]
-                } else {
-                    Vec::new()
-                }
-            }
-            ModelEvent::ToolCallStart {
-                index,
-                call_id,
-                name,
-            } => vec![(
-                "content_block_start",
-                json!({"type":"content_block_start","index":index + usize::from(*text_started),"content_block":{"type":"tool_use","id":call_id,"name":name,"input":{}}}),
-            )],
-            ModelEvent::ToolCallArgumentsDelta { index, delta } => vec![(
-                "content_block_delta",
-                json!({"type":"content_block_delta","index":index + usize::from(*text_started),"delta":{"type":"input_json_delta","partial_json":delta}}),
-            )],
-            ModelEvent::ToolCallEnd { index } => vec![(
+        Protocol::Messages => Vec::new(),
+    }
+}
+
+#[derive(Default)]
+struct MessagesStreamState {
+    next_block_index: usize,
+    thinking_index: Option<usize>,
+    text_index: Option<usize>,
+    tool_blocks: BTreeMap<usize, usize>,
+}
+
+impl MessagesStreamState {
+    fn close_thinking(&mut self, events: &mut Vec<(&'static str, Value)>) {
+        if let Some(index) = self.thinking_index.take() {
+            events.push((
                 "content_block_stop",
-                json!({"type":"content_block_stop","index":index + usize::from(*text_started)}),
-            )],
-            ModelEvent::Done(reason) => {
-                let stop = match reason {
-                    FinishReason::Stop => "end_turn",
-                    FinishReason::Length => "max_tokens",
-                    FinishReason::ToolUse => "tool_use",
-                };
-                vec![
-                    (
-                        "message_delta",
-                        json!({"type":"message_delta","delta":{"stop_reason":stop,"stop_sequence":null},"usage":output.usage_json(protocol)}),
-                    ),
-                    ("message_stop", json!({"type":"message_stop"})),
-                ]
+                json!({"type":"content_block_stop","index":index}),
+            ));
+        }
+    }
+
+    fn close_text(&mut self, events: &mut Vec<(&'static str, Value)>) {
+        if let Some(index) = self.text_index.take() {
+            events.push((
+                "content_block_stop",
+                json!({"type":"content_block_stop","index":index}),
+            ));
+        }
+    }
+
+    fn ensure_thinking(&mut self, events: &mut Vec<(&'static str, Value)>) -> usize {
+        if let Some(index) = self.thinking_index {
+            return index;
+        }
+        self.close_text(events);
+        let index = self.next_block_index;
+        self.next_block_index += 1;
+        self.thinking_index = Some(index);
+        events.push((
+            "content_block_start",
+            json!({"type":"content_block_start","index":index,"content_block":{"type":"thinking","thinking":""}}),
+        ));
+        index
+    }
+
+    fn ensure_text(&mut self, events: &mut Vec<(&'static str, Value)>) -> usize {
+        if let Some(index) = self.text_index {
+            return index;
+        }
+        self.close_thinking(events);
+        let index = self.next_block_index;
+        self.next_block_index += 1;
+        self.text_index = Some(index);
+        events.push((
+            "content_block_start",
+            json!({"type":"content_block_start","index":index,"content_block":{"type":"text","text":""}}),
+        ));
+        index
+    }
+}
+
+fn messages_stream_events(
+    event: &ModelEvent,
+    output: &Output,
+    state: &mut MessagesStreamState,
+) -> Vec<(&'static str, Value)> {
+    let mut events = Vec::new();
+    match event {
+        ModelEvent::ThinkingStart => {
+            state.ensure_thinking(&mut events);
+        }
+        ModelEvent::ThinkingDelta(delta) => {
+            let index = state.ensure_thinking(&mut events);
+            events.push((
+                "content_block_delta",
+                json!({"type":"content_block_delta","index":index,"delta":{"type":"thinking_delta","thinking":delta}}),
+            ));
+        }
+        ModelEvent::ThinkingEnd => {
+            state.close_thinking(&mut events);
+        }
+        ModelEvent::TextStart => {
+            state.ensure_text(&mut events);
+        }
+        ModelEvent::TextDelta(delta) => {
+            let index = state.ensure_text(&mut events);
+            events.push((
+                "content_block_delta",
+                json!({"type":"content_block_delta","index":index,"delta":{"type":"text_delta","text":delta}}),
+            ));
+        }
+        ModelEvent::TextEnd => {
+            state.close_text(&mut events);
+        }
+        ModelEvent::ToolCallStart {
+            index,
+            call_id,
+            name,
+        } => {
+            state.close_thinking(&mut events);
+            state.close_text(&mut events);
+            let block_index = state.next_block_index;
+            state.next_block_index += 1;
+            state.tool_blocks.insert(*index, block_index);
+            events.push((
+                "content_block_start",
+                json!({"type":"content_block_start","index":block_index,"content_block":{"type":"tool_use","id":call_id,"name":name,"input":{}}}),
+            ));
+        }
+        ModelEvent::ToolCallArgumentsDelta { index, delta } => {
+            if let Some(&block_index) = state.tool_blocks.get(index) {
+                events.push((
+                    "content_block_delta",
+                    json!({"type":"content_block_delta","index":block_index,"delta":{"type":"input_json_delta","partial_json":delta}}),
+                ));
             }
-            _ => Vec::new(),
-        },
+        }
+        ModelEvent::ToolCallEnd { index } => {
+            if let Some(block_index) = state.tool_blocks.remove(index) {
+                events.push((
+                    "content_block_stop",
+                    json!({"type":"content_block_stop","index":block_index}),
+                ));
+            }
+        }
+        ModelEvent::Done(reason) => {
+            state.close_thinking(&mut events);
+            state.close_text(&mut events);
+            for (_, block_index) in std::mem::take(&mut state.tool_blocks) {
+                events.push((
+                    "content_block_stop",
+                    json!({"type":"content_block_stop","index":block_index}),
+                ));
+            }
+            let stop = match reason {
+                FinishReason::Stop => "end_turn",
+                FinishReason::Length => "max_tokens",
+                FinishReason::ToolUse => "tool_use",
+            };
+            events.push((
+                "message_delta",
+                json!({"type":"message_delta","delta":{"stop_reason":stop,"stop_sequence":null},"usage":output.usage_json(Protocol::Messages)}),
+            ));
+            events.push(("message_stop", json!({"type":"message_stop"})));
+        }
+        _ => {}
+    }
+    events
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn messages_stream_emits_thinking_text_and_tool_blocks_with_monotonic_indexes() {
+        let mut output = Output::default();
+        let mut state = MessagesStreamState::default();
+        let seq = vec![
+            ModelEvent::ThinkingDelta("plan".into()),
+            ModelEvent::TextDelta("hello".into()),
+            ModelEvent::ToolCallStart {
+                index: 0,
+                call_id: "call_1".into(),
+                name: "bash".into(),
+            },
+            ModelEvent::ToolCallArgumentsDelta {
+                index: 0,
+                delta: r#"{"cmd":"ls"}"#.into(),
+            },
+            ModelEvent::Done(FinishReason::ToolUse),
+        ];
+
+        let mut emitted = Vec::new();
+        for event in seq {
+            output.update(&event);
+            emitted.extend(messages_stream_events(&event, &output, &mut state));
+        }
+
+        let summary: Vec<(&str, Option<u64>, Option<&str>)> = emitted
+            .iter()
+            .map(|(name, val)| {
+                (
+                    *name,
+                    val.get("index").and_then(Value::as_u64),
+                    val.pointer("/content_block/type")
+                        .or_else(|| val.pointer("/delta/type"))
+                        .and_then(Value::as_str),
+                )
+            })
+            .collect();
+        assert_eq!(
+            summary,
+            vec![
+                ("content_block_start", Some(0), Some("thinking")),
+                ("content_block_delta", Some(0), Some("thinking_delta")),
+                ("content_block_stop", Some(0), None),
+                ("content_block_start", Some(1), Some("text")),
+                ("content_block_delta", Some(1), Some("text_delta")),
+                ("content_block_stop", Some(1), None),
+                ("content_block_start", Some(2), Some("tool_use")),
+                ("content_block_delta", Some(2), Some("input_json_delta")),
+                ("content_block_stop", Some(2), None),
+                ("message_delta", None, None),
+                ("message_stop", None, None),
+            ]
+        );
     }
 }

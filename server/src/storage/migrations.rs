@@ -22,6 +22,14 @@ const MIGRATION_STAGE_TIMEOUT: Duration = Duration::from_secs(30);
 static CONFIG_MIGRATIONS: Migrator = sqlx::migrate!("./migrations/config");
 static RUNTIME_MIGRATIONS: Migrator = sqlx::migrate!("./migrations/runtime");
 
+pub(super) fn runtime_version() -> i64 {
+    RUNTIME_MIGRATIONS
+        .iter()
+        .last()
+        .expect("runtime migration set")
+        .version
+}
+
 /// Which schema a connection pool is allowed to see.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DatabaseKind {
@@ -46,7 +54,17 @@ impl DatabaseKind {
 
     fn owned_tables(self) -> &'static [&'static str] {
         match self {
-            Self::Config => &["provider_models", "providers", "service_settings"],
+            Self::Config => &[
+                "provider_models",
+                "providers",
+                "routing_groups",
+                "routing_group_members",
+                "routing_group_versions",
+                "remote_devices",
+                "remote_web_binding",
+                "remote_web_revocations",
+                "service_settings",
+            ],
             Self::Runtime => &[
                 "cas_objects",
                 "checkpoint_messages",
@@ -61,7 +79,12 @@ impl DatabaseKind {
                 "llm_calls",
                 "message_attachments",
                 "messages",
+                "overview_hourly",
+                "overview_rebuild",
+                "route_bindings",
+                "route_requests",
                 "runs",
+                "runtime_generation",
                 "storage_events",
                 "storage_jobs",
                 "tool_round_calls",
@@ -76,6 +99,7 @@ pub(super) async fn run(
     pool: &SqlitePool,
     database_path: Option<&Path>,
 ) -> Result<()> {
+    let started = std::time::Instant::now();
     tracing::info!(
         schema = kind.label(),
         "running database migrations with diagnostics"
@@ -87,6 +111,21 @@ pub(super) async fn run(
 
     let migrator = kind.migrator();
     let applied = load_applied_migrations(pool).await?;
+    if matches!(kind, DatabaseKind::Config)
+        && applied.iter().any(|m| m.version == 15)
+        && !applied.iter().any(|m| m.version == 17)
+    {
+        let ids: Vec<String> =
+            sqlx::query_scalar("SELECT id FROM provider_models WHERE backup_model_id IS NOT NULL")
+                .fetch_all(pool)
+                .await?;
+        if !ids.is_empty() {
+            return Err(Error::Config(format!(
+                "Disable existing model backups before upgrading: {}",
+                ids.join(", ")
+            )));
+        }
+    }
     let known = migrator
         .iter()
         .map(|migration| format!("{:04} {}", migration.version, migration.description))
@@ -138,7 +177,43 @@ pub(super) async fn run(
     )
     .await?;
     verify_table_ownership(kind, pool).await?;
-    tracing::info!(schema = kind.label(), "database migrations completed");
+    if kind == DatabaseKind::Runtime && !pending.is_empty() {
+        // Keep index creation out of SQLx's mandatory stage on large upgrades.
+        // A progress handler interrupts an unusually slow scan on this connection.
+        let mut connection = pool.acquire().await?;
+        let began = std::time::Instant::now();
+        connection
+            .lock_handle()
+            .await?
+            .set_progress_handler(10_000, move || began.elapsed() < Duration::from_secs(10));
+        let result = recovery_indexes(&mut connection).await;
+        connection.lock_handle().await?.remove_progress_handler();
+        match result {
+            Err(Error::Database(sqlx::Error::Database(ref e)))
+                if e.code().as_deref() == Some("9") =>
+            {
+                tracing::warn!("recovery indexes deferred to explicit maintenance")
+            }
+            other => other?,
+        }
+    }
+    tracing::debug!(
+        ?kind,
+        phase = "migrations",
+        elapsed_ms = started.elapsed().as_millis() as u64,
+        pending_count = pending.len(),
+        "storage startup"
+    );
+    Ok(())
+}
+
+pub(super) async fn recovery_indexes(connection: &mut sqlx::SqliteConnection) -> Result<()> {
+    for statement in include_str!("recovery_indexes.sql")
+        .split(';')
+        .filter(|s| !s.trim().is_empty())
+    {
+        sqlx::query(statement).execute(&mut *connection).await?;
+    }
     Ok(())
 }
 
@@ -165,6 +240,10 @@ pub(super) async fn verify_table_ownership(kind: DatabaseKind, pool: &SqlitePool
         unexpected,
         missing
     )))
+}
+
+pub(super) async fn is_empty(pool: &SqlitePool) -> Result<bool> {
+    Ok(sqlite_tables(pool).await?.is_empty() && load_applied_migrations(pool).await?.is_empty())
 }
 
 async fn sqlite_tables(pool: &SqlitePool) -> Result<BTreeSet<String>> {
@@ -376,16 +455,53 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn runtime_http_version_upgrade_preserves_existing_trace() {
+        let pool = memory_pool().await;
+        let old = Migrator {
+            migrations: std::borrow::Cow::Owned(
+                RUNTIME_MIGRATIONS.iter().take(6).cloned().collect(),
+            ),
+            ..Migrator::DEFAULT
+        };
+        old.run(&pool).await.unwrap();
+        sqlx::query("INSERT INTO cursor_run_traces(request_id,route,status,received_at_ms) VALUES ('old','local_byok','completed',1)").execute(&pool).await.unwrap();
+        run(DatabaseKind::Runtime, &pool, None).await.unwrap();
+        let result: (String, Option<String>) = sqlx::query_as(
+            "SELECT status,cursor_http_version FROM cursor_run_traces WHERE request_id='old'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(result, ("completed".to_owned(), None));
+        assert!(
+            sqlx::query("UPDATE cursor_run_traces SET cursor_http_version='unknown'")
+                .execute(&pool)
+                .await
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
     async fn each_schema_creates_only_its_own_tables() {
         let config = memory_pool().await;
         run(DatabaseKind::Config, &config, None).await.unwrap();
         let config_tables = sqlite_tables(&config).await.unwrap();
         assert_eq!(
             config_tables,
-            ["provider_models", "providers", "service_settings"]
-                .into_iter()
-                .map(str::to_owned)
-                .collect()
+            [
+                "provider_models",
+                "providers",
+                "routing_group_members",
+                "routing_group_versions",
+                "routing_groups",
+                "remote_devices",
+                "remote_web_binding",
+                "remote_web_revocations",
+                "service_settings"
+            ]
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
         );
 
         let runtime = memory_pool().await;
@@ -393,8 +509,14 @@ mod tests {
         let runtime_tables = sqlite_tables(&runtime).await.unwrap();
         assert!(runtime_tables.contains("conversations"));
         assert!(runtime_tables.contains("cas_objects"));
+        assert!(runtime_tables.contains("route_requests"));
+        assert!(runtime_tables.contains("route_bindings"));
+        assert!(!runtime_tables.contains("routing_groups"));
+        assert!(!runtime_tables.contains("routing_group_members"));
+        assert!(!runtime_tables.contains("routing_group_versions"));
         assert!(!runtime_tables.contains("providers"));
         assert!(!runtime_tables.contains("provider_models"));
+        assert!(!runtime_tables.contains("remote_devices"));
         assert!(!runtime_tables.contains("service_settings"));
         verify_table_ownership(DatabaseKind::Runtime, &runtime)
             .await
@@ -570,11 +692,58 @@ mod tests {
                 .unwrap();
         assert_eq!(enabled, 1);
         assert_eq!(display_name, "GPT-5");
+        let image_generation: bool =
+            sqlx::query_scalar("SELECT image_generation FROM provider_models WHERE id='pm-1'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(!image_generation);
+        sqlx::query("UPDATE provider_models SET image_generation=2 WHERE id='pm-1'")
+            .execute(&pool)
+            .await
+            .expect_err("Image generation flag must be boolean");
 
         sqlx::query("UPDATE provider_models SET enabled = 2 WHERE id = 'pm-1'")
             .execute(&pool)
             .await
             .expect_err("CHECK(enabled IN (0, 1)) must reject out-of-range values");
+    }
+
+    #[tokio::test]
+    async fn config_migration_0013_enables_claude_desktop_for_existing_providers() {
+        let pool = memory_pool().await;
+        let before_desktop = Migrator {
+            migrations: std::borrow::Cow::Owned(
+                CONFIG_MIGRATIONS.iter().take(12).cloned().collect(),
+            ),
+            ignore_missing: true,
+            ..Migrator::DEFAULT
+        };
+        before_desktop.run(&pool).await.unwrap();
+        sqlx::query(
+            r#"INSERT INTO providers(
+                id, sort_order, name, icon, enabled, enabled_clients_json, model_type,
+                base_url, use_full_url, secret_ref, has_secret, created_at_ms, updated_at_ms
+            ) VALUES ('p-1', 0, 'DeepSeek', 'brand:deepseek', 1,
+                '["cursor","codex","claude_code"]', 'openai', 'https://api.deepseek.com',
+                0, 's-1', 1, 1000, 2000)"#,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        run(DatabaseKind::Config, &pool, None).await.unwrap();
+
+        let clients: Vec<control_api::HarnessClient> = serde_json::from_str(
+            &sqlx::query_scalar::<_, String>(
+                "SELECT enabled_clients_json FROM providers WHERE id = 'p-1'",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(clients, control_api::HarnessClient::all());
     }
 
     #[tokio::test]

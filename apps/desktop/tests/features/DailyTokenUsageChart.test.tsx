@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { DailyTokenUsageChart } from "../../src/features/home/charts/DailyTokenUsageChart";
+import { DailyTokenUsageChart } from "../../src/features/usage/charts/DailyTokenUsageChart";
 
-vi.mock("../../src/features/home/charts/EChart", () => ({
+vi.mock("../../src/features/usage/charts/EChart", () => ({
   EChart: ({ className }: { className?: string }) => <div data-testid="mock-echart" className={className} />,
 }));
 

@@ -31,6 +31,7 @@ fn run(conversation: &ConversationId, base: CheckpointId) -> PreparedRun {
     PreparedRun {
         run_id: RunId::new(OWNER),
         cursor_request_id: None,
+        cursor_http_version: None,
         conversation_id: conversation.clone(),
         kind: RunKind::Root,
         model: ModelSpec::new("history-model"),

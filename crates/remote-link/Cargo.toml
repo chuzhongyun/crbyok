@@ -1,0 +1,20 @@
+[package]
+name = "remote-link"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+bytes = "1"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+hex = "0.4"
+iroh = { version = "1.7", default-features = false, features = ["tls-aws-lc-rs", "portmapper"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+subtle = "2"
+thiserror = "2"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+tracing = "0.1"
+url = "2"

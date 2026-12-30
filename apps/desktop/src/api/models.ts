@@ -9,9 +9,10 @@ import { apiKeys } from "./keys";
 
 export type Model = ContractModel;
 
-export function useModels() {
+export function useModels(enabled = true) {
   const scope = useApiScope();
   return useQuery({
+    enabled,
     queryKey: apiKeys.models(scope),
     queryFn: () => controlApi.modelsList(),
   });

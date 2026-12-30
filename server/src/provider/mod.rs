@@ -1,6 +1,7 @@
 //! Defines the provider interface and exports provider implementations.
 mod anthropic;
 mod attempt;
+pub use routing::routing_destination;
 mod delta;
 mod event;
 mod gemini;
@@ -11,6 +12,7 @@ mod openai_responses;
 mod recorder;
 mod request_template;
 mod router;
+pub(crate) mod routing;
 
 use std::pin::Pin;
 
@@ -33,7 +35,9 @@ pub(crate) fn native_usage(
 ) -> crate::model::Usage {
     match kind {
         crate::model::ProviderType::OpenAiChat => openai_chat::openai_usage(value),
-        crate::model::ProviderType::OpenAiResponses => openai_responses::responses_usage(value),
+        crate::model::ProviderType::OpenAiImages | crate::model::ProviderType::OpenAiResponses => {
+            openai_responses::responses_usage(value)
+        }
         crate::model::ProviderType::Anthropic => anthropic::anthropic_usage(value),
         crate::model::ProviderType::Gemini => gemini::gemini_usage(value),
         crate::model::ProviderType::Plugin => {
@@ -66,6 +70,17 @@ pub(crate) fn json_request(
 }
 
 pub trait Provider: Send + Sync {
+    /// The bool indicates that this stream owns the entire retry budget.
+    fn client_stream(
+        &self,
+        invocation: ModelInvocation,
+        cancellation: CancellationToken,
+        _entry: control_api::RouteEntry,
+        _streaming: bool,
+    ) -> futures_util::future::BoxFuture<'_, Result<(ProviderStream, bool)>> {
+        Box::pin(async move { Ok((self.stream(invocation, cancellation), false)) })
+    }
+
     fn stream(
         &self,
         invocation: ModelInvocation,

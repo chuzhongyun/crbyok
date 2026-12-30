@@ -23,8 +23,12 @@ pub struct ModelSpec {
     pub display_name: Option<String>,
     pub reasoning: ReasoningSpec,
     pub latency: ModelLatency,
+    #[serde(default)]
+    pub latency_explicit: bool,
     pub max_output_tokens: Option<u64>,
     pub context_window_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compact_at: Option<u64>,
     #[serde(default)]
     pub supports_image_generation: bool,
     #[serde(default)]
@@ -38,8 +42,10 @@ impl ModelSpec {
             display_name: None,
             reasoning: ReasoningSpec::default(),
             latency: ModelLatency::Standard,
+            latency_explicit: false,
             max_output_tokens: None,
             context_window_tokens: None,
+            compact_at: None,
             supports_image_generation: false,
             extra_params: serde_json::json!({}),
         }

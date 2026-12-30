@@ -1,0 +1,17 @@
+# Minimal blind iroh-relay configuration for CR BYOK mobile remote control.
+# The relay only forwards QUIC/TLS 1.3 ciphertext between endpoints; it cannot
+# inspect or decrypt any conversation content.
+
+enable_relay = true
+http_bind_addr = "[::]:80"
+
+[tls]
+https_bind_addr = "[::]:443"
+cert_mode = "LetsEncrypt"
+hostname = "relay.example.com"
+contact = "admin@example.com"
+prod_tls = true
+cert_dir = "/var/lib/iroh-relay/certs"
+
+enable_quic_addr_discovery = true
+quic_bind_addr = "[::]:3478"

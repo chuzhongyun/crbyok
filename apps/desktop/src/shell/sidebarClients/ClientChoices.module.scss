@@ -1,0 +1,82 @@
+@use "../../styles/typography" as type;
+
+.body,
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.list {
+  gap: 7px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--vscode-widget-border);
+  background: var(--vscode-editorWidget-background);
+  &[data-visible="true"] {
+    background: color-mix(in srgb, var(--vscode-focusBorder) 5%, var(--vscode-editorWidget-background));
+    border-color: color-mix(in srgb, var(--vscode-focusBorder) 38%, var(--vscode-widget-border));
+  }
+  &[data-target="true"] {
+    outline: 2px solid var(--vscode-focusBorder);
+  }
+  label {
+    min-height: 32px;
+  }
+}
+
+.status,
+.hint,
+.warning,
+.actions {
+  font-size: type.$font-size-xs;
+  color: var(--vscode-descriptionForeground);
+  line-height: 1.5;
+}
+
+.status {
+  margin-left: auto;
+  text-align: right;
+  &[data-active="true"] {
+    color: var(--oa-status-success);
+  }
+}
+
+.warning {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--oa-status-danger-bg);
+  color: var(--oa-status-danger);
+}
+
+.grip {
+  cursor: grab;
+  &:active {
+    cursor: grabbing;
+  }
+  user-select: none;
+  touch-action: none;
+  flex: none;
+  width: 12px;
+  height: 18px;
+  color: var(--vscode-descriptionForeground);
+  background: radial-gradient(circle, currentColor 1px, transparent 1.4px) 0 0 / 6px 6px;
+}
+
+.actions,
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.controls button {
+  padding-inline: 5px;
+}

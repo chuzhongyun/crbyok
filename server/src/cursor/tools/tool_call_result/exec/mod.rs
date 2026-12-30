@@ -43,6 +43,7 @@ pub(crate) fn from_exec(
         }
         _ => interaction::render_tool_call(call, false)?,
     };
+    let mut file_edit = None;
     match (rendered.tool.as_mut(), wire_result) {
         (Some(Tool::ShellToolCall(tool)), Message::ShellResult(result))
         | (Some(Tool::ShellToolCall(tool)), Message::MiniSweAgentBashResult(result)) => {
@@ -74,9 +75,22 @@ pub(crate) fn from_exec(
             tool.result = Some(render::task(result, call, pending.started_at_ms)?);
         }
         (Some(Tool::EditToolCall(tool)), Message::WriteResult(result)) => {
-            tool.result = Some(match (&pending.stage, result.result.as_ref()) {
+            tool.result = Some(match (pending.stage, result.result.as_ref()) {
                 (ExecStage::EditWrite(write), Some(pb::write_result::Result::Success(success))) => {
-                    edit::success(success.path.clone(), write)
+                    let path = if success.path.is_empty() {
+                        edit::path(call)?
+                    } else {
+                        success.path.clone()
+                    };
+                    let result = edit::success(path.clone(), &write);
+                    if write.snapshot_allowed {
+                        let mut write = write;
+                        if let Some(actual) = &success.file_content_after_write {
+                            write.after.clone_from(actual);
+                        }
+                        file_edit = Some((path, write));
+                    }
+                    result
                 }
                 _ => render::write(result)?,
             });
@@ -91,7 +105,7 @@ pub(crate) fn from_exec(
     let tool = rendered.tool.ok_or_else(|| {
         Error::Protocol(format!("tool {} has no Cursor representation", call.name))
     })?;
-    Ok(ToolCompletion::new(
+    let mut completion = ToolCompletion::new(
         call,
         pending.started_at_ms,
         ToolResult {
@@ -102,7 +116,9 @@ pub(crate) fn from_exec(
         },
         tool,
     )
-    .with_read_image(read_image))
+    .with_read_image(read_image);
+    completion.file_edit = file_edit;
+    Ok(completion)
 }
 
 fn read_image(message: &pb::exec_client_message::Message) -> Option<ReadImage> {

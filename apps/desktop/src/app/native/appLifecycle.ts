@@ -3,8 +3,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type DownloadEvent, type Update } from "@tauri-apps/plugin-updater";
-import { controlApi } from "../../api/client";
-import type { DesktopSettings, DockIconMode } from "../../api/generated";
+import type { DockIconMode } from "../../api/generated";
 import { desktopPlatform } from "./platform";
 
 export function hasNativeAppLifecycle(): boolean {
@@ -25,14 +24,6 @@ export async function readAutostart(): Promise<boolean> {
 
 export async function writeAutostart(enabled: boolean): Promise<void> {
   await (enabled ? enable() : disable());
-}
-
-export async function readDesktopSettings(): Promise<DesktopSettings> {
-  return controlApi.settingsDesktopGet();
-}
-
-export async function writeSilentStart(silentStart: boolean): Promise<void> {
-  await controlApi.settingsDesktopUpdate({ silent_start: silentStart });
 }
 
 export async function writeDockIconMode(mode: DockIconMode): Promise<void> {

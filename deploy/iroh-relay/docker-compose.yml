@@ -1,0 +1,16 @@
+services:
+  iroh-relay:
+    image: n0computer/iroh-relay:latest
+    container_name: crbyok-iroh-relay
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "3478:3478/udp"
+    volumes:
+      - ./relay.toml:/etc/iroh-relay/relay.toml:ro
+      - relay_certs:/var/lib/iroh-relay/certs
+    command: ["--config-path", "/etc/iroh-relay/relay.toml"]
+
+volumes:
+  relay_certs:

@@ -9,10 +9,10 @@ import { TextInput } from "../../../ui/FormControls";
 import { Icon } from "../../../ui/Icon";
 import { checkIcon, chevronDownIcon, chevronUpIcon } from "../../../ui/icons";
 import { SegmentedGroup } from "../../../ui/SegmentedGroup";
-import { ModelTestResult, type ModelTestState } from "../ModelTestResult";
+import { ModelTestResult, type ModelTestState } from "../../models/ModelTestResult";
 import styles from "./ModelChipSelector.module.scss";
 
-type FilterMode = "all" | "selected" | "free";
+type FilterMode = "all" | "selected" | "free" | "image";
 const COLLAPSE_THRESHOLD = 18;
 
 export function ModelChipSelector({
@@ -24,6 +24,7 @@ export function ModelChipSelector({
   onToggleModel,
   onSetAllEnabled,
   onSyncModels,
+  onOpenModelSettings,
   onTestModel,
   onTestAllEnabled,
   onCancelAllTests,
@@ -36,6 +37,7 @@ export function ModelChipSelector({
   onToggleModel: (model: PluginModelDescriptor, enabled: boolean) => void;
   onSetAllEnabled: (enabled: boolean) => void;
   onSyncModels: () => void;
+  onOpenModelSettings?: () => void;
   onTestModel: (model: PluginModelDescriptor) => void;
   onTestAllEnabled: (models: PluginModelDescriptor[]) => void;
   onCancelAllTests: (modelIds: string[]) => void;
@@ -49,6 +51,7 @@ export function ModelChipSelector({
     () => provider.models.filter((model) => model.enabled),
     [provider.models],
   );
+  const chatModels = enabledModels.filter((model) => !model.imageGeneration);
   const freeModels = useMemo(
     () => provider.models.filter(isFreeModel),
     [provider.models],
@@ -57,6 +60,7 @@ export function ModelChipSelector({
   const visibleModels = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
     return provider.models.filter((model) => {
+      if (filter === "image" && !model.imageGeneration) return false;
       if (filter === "selected" && !model.enabled) return false;
       if (filter === "free" && !isFreeModel(model)) return false;
       if (!needle) return true;
@@ -77,7 +81,7 @@ export function ModelChipSelector({
     [displayedModels],
   );
 
-  const anyTesting = enabledModels.some((model) => testingIds.has(model.id));
+  const anyTesting = chatModels.some((model) => testingIds.has(model.id));
   const title = pluginText(provider.displayName, locale) || provider.id;
 
   return (
@@ -98,14 +102,19 @@ export function ModelChipSelector({
         </div>
 
         <div className={styles.toolbar}>
-          {enabledModels.length > 0 && (
+          {onOpenModelSettings && (
+            <Button size="small" disabled={busy || !provider.models.length} onClick={onOpenModelSettings}>
+              {t("模型设置")}
+            </Button>
+          )}
+          {chatModels.length > 0 && (
             <Button
               size="small"
               disabled={busy && !anyTesting}
               onClick={() =>
                 anyTesting
-                  ? onCancelAllTests(enabledModels.map((model) => model.id))
-                  : onTestAllEnabled(enabledModels)}
+                  ? onCancelAllTests(chatModels.map((model) => model.id))
+                  : onTestAllEnabled(chatModels)}
             >
               {anyTesting ? t("取消全部测试") : t("测试已启用")}
             </Button>
@@ -136,6 +145,11 @@ export function ModelChipSelector({
               >
                 {t("仅所选 ({count})", { count: enabledModels.length })}
               </button>
+              {provider.models.some((m) => m.supportsImageGeneration || m.imageGeneration) && (
+                <button type="button" aria-pressed={filter === "image"} onClick={() => setFilter("image")}>
+                  {t("生图模型")}
+                </button>
+              )}
               {freeModels.length > 0 && (
                 <button
                   type="button"
@@ -188,6 +202,7 @@ export function ModelChipSelector({
                         >
                           {model.enabled && <Icon icon={checkIcon} size="0.95em" />}
                           <span>{model.displayName}</span>
+                          {model.imageGeneration && <span className={styles.chipBadge}>{t("图片生成")}</span>}
                           {free && (
                             <span className={`${styles.chipBadge} ${styles.chipFree}`}>
                               {t("免费")}
@@ -215,9 +230,9 @@ export function ModelChipSelector({
             </div>
           )}
 
-          {enabledModels.length > 0 && testResults.size > 0 && (
+          {chatModels.length > 0 && testResults.size > 0 && (
             <div className={styles.testList}>
-              {enabledModels
+              {chatModels
                 .filter((model) => testingIds.has(model.id) || testResults.has(model.id))
                 .map((model) => {
                   const testing = testingIds.has(model.id);

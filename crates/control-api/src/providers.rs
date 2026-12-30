@@ -13,6 +13,8 @@ use crate::{
 /// Read shape of one enabled model under a provider.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ProviderModel {
+    #[serde(default)]
+    pub image_generation: bool,
     pub id: String,
     pub provider_id: String,
     pub sort_order: i64,
@@ -28,6 +30,12 @@ pub struct ProviderModel {
     pub anthropic_max_tokens: Option<u64>,
     pub anthropic_thinking_effort: Option<String>,
     pub thinking_budget_tokens: Option<u64>,
+    #[serde(default)]
+    pub preset_context: Option<String>,
+    #[serde(default)]
+    pub preset_effort: Option<String>,
+    #[serde(default)]
+    pub preset_fast: Option<bool>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
 }
@@ -35,6 +43,8 @@ pub struct ProviderModel {
 /// Write shape for enabling one model under a provider.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ProviderModelInput {
+    #[serde(default)]
+    pub image_generation: bool,
     pub model_id: String,
     #[serde(default)]
     pub display_name: Option<String>,
@@ -56,11 +66,19 @@ pub struct ProviderModelInput {
     pub anthropic_thinking_effort: Option<String>,
     #[serde(default)]
     pub thinking_budget_tokens: Option<u64>,
+    #[serde(default)]
+    pub preset_context: Option<String>,
+    #[serde(default)]
+    pub preset_effort: Option<String>,
+    #[serde(default)]
+    pub preset_fast: Option<bool>,
 }
 
 /// Write shape for editing overrides on one enabled provider model.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ProviderModelUpdateInput {
+    #[serde(default)]
+    pub image_generation: bool,
     pub display_name: String,
     #[serde(default)]
     pub tooltip_data: String,
@@ -80,6 +98,12 @@ pub struct ProviderModelUpdateInput {
     pub anthropic_thinking_effort: Option<String>,
     #[serde(default)]
     pub thinking_budget_tokens: Option<u64>,
+    #[serde(default)]
+    pub preset_context: Option<String>,
+    #[serde(default)]
+    pub preset_effort: Option<String>,
+    #[serde(default)]
+    pub preset_fast: Option<bool>,
 }
 
 /// Read shape of a configured provider and its enabled models.
@@ -177,4 +201,11 @@ pub struct FetchFaviconRequest {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct FetchFaviconResponse {
     pub icon: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct ProviderReachability {
+    pub http_status: Option<u16>,
+    pub duration_ms: u64,
+    pub timed_out: bool,
 }

@@ -9,7 +9,7 @@ import styles from "./Select.module.scss";
 
 export type SelectOption = { value: string; label: string; icon?: IconProps["icon"]; iconSrc?: string };
 
-export function Select({ value, options, disabled, ariaLabel, variant = "default", onChange }: { value: string; options: SelectOption[]; disabled?: boolean; ariaLabel: string; variant?: "default" | "toolbar"; onChange: (value: string) => void }) {
+export function Select({ value, options, disabled, ariaLabel, triggerLabel, variant = "default", onChange }: { value: string; options: SelectOption[]; disabled?: boolean; ariaLabel: string; triggerLabel?: string; variant?: "default" | "toolbar"; onChange: (value: string) => void }) {
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const listApi = useRef<VirtualListApi | null>(null);
@@ -39,19 +39,28 @@ export function Select({ value, options, disabled, ariaLabel, variant = "default
   const move = (step: number) => {
     if (!options.length) return;
     setOpen(true);
-    setActive((index) => (index + step + options.length) % options.length);
+    setActive((index) => {
+      const current = open ? index : options.findIndex((option) => option.value === value);
+      return (Math.max(0, current) + step + options.length) % options.length;
+    });
   };
   const choose = (option: SelectOption) => { onChange(option.value); setOpen(false); button.current?.focus(); };
   return <>
     <button ref={button} type="button" className={[styles.trigger, variant === "toolbar" && styles.triggerToolbar].filter(Boolean).join(" ")} aria-label={ariaLabel} aria-haspopup="listbox" aria-controls={open ? menuId : undefined} aria-expanded={open} disabled={disabled} onClick={() => { const nextOpen = !open; setOpen(nextOpen); if (nextOpen) setActive(Math.max(0, options.findIndex((option) => option.value === value))); }} onKeyDown={(event) => {
       if (event.key === "ArrowDown") { event.preventDefault(); move(1); }
       if (event.key === "ArrowUp") { event.preventDefault(); move(-1); }
-      if (event.key === "Enter" && open) { event.preventDefault(); choose(options[active]); }
-      if (event.key === "Escape") setOpen(false);
-    }}><span className={styles.optionContent}>{(selected?.icon || selected?.iconSrc) && <Icon icon={selected.icon} src={selected.iconSrc} />}<span>{selected?.label ?? value}</span></span><Icon icon={chevronDownIcon} size="1.1em" className={[styles.dropdownIcon, open && styles.dropdownIconOpen].filter(Boolean).join(" ")} /></button>
-    {open && createPortal(<div id={menuId} ref={menu} className={styles.menu} role="listbox" style={{ left: position.left, top: position.top, width: position.width }}>
+      if (event.key === "Enter" && open) { event.preventDefault(); if (options[active]) choose(options[active]); }
+      if (event.key === "Escape" && open) {
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(false);
+        button.current?.focus();
+      }
+      if (event.key === "Tab") setOpen(false);
+    }}><span className={styles.optionContent}>{(selected?.icon || selected?.iconSrc) && <Icon icon={selected.icon} src={selected.iconSrc} />}<span>{triggerLabel ?? selected?.label ?? value}</span></span><Icon icon={chevronDownIcon} size="1.1em" className={[styles.dropdownIcon, open && styles.dropdownIconOpen].filter(Boolean).join(" ")} /></button>
+    {open && createPortal(<div id={menuId} ref={menu} className={styles.menu} role="listbox" aria-label={ariaLabel} style={{ left: position.left, top: position.top, width: position.width }}>
       <VirtualList items={options} itemKey="value" estimatedItemHeight={30} onReady={(api) => { listApi.current = api; api.scrollToIndex(active); }} style={{ height: Math.min(options.length * 30, Math.max(30, position.maxHeight - 8)) }}>
-        {(option, index) => <button type="button" role="option" aria-selected={option.value === value} data-active={index === active || undefined} onMouseEnter={() => setActive(index)} onClick={() => choose(option)}><span className={styles.optionContent}>{(option.icon || option.iconSrc) && <Icon icon={option.icon} src={option.iconSrc} />}<span>{option.label}</span></span></button>}
+        {(option, index) => <button type="button" role="option" tabIndex={-1} title={option.label} aria-selected={option.value === value} data-active={index === active || undefined} onMouseEnter={() => setActive(index)} onClick={() => choose(option)}><span className={styles.optionContent}>{(option.icon || option.iconSrc) && <Icon icon={option.icon} src={option.iconSrc} />}<span>{option.label}</span></span></button>}
       </VirtualList>
     </div>, document.body)}
   </>;

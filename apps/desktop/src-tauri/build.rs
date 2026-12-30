@@ -3,6 +3,7 @@ fn main() {
         "set_dock_icon_mode",
         "backend_status",
         "retry_backend",
+        "refresh_control_session",
         "check_portable_update",
         "install_portable_update",
     ]);

@@ -1,0 +1,146 @@
+.workbench:not(.desktop) .chat,
+.chat:has(.expand-detail) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.inspect,
+.expand-detail {
+  grid-row: 1;
+  grid-column: 1;
+  justify-self: end;
+  align-self: center;
+  margin-right: 10px;
+  font-size: 13px;
+  color: var(--link);
+}
+.chat:has(.inspect, .expand-detail) .chat-heading {
+  padding-right: 106px;
+}
+.tablet {
+  grid-template-columns: 220px minmax(0, 1fr);
+}
+.phone {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.phone:not(.in-chat) aside {
+  grid-area: 1/1/3/2;
+  background: var(--canvas);
+  border: none;
+  padding-top: 12px;
+}
+.phone .return {
+  grid-area: 1/1;
+  border: none;
+  border-radius: 0;
+  text-align: left;
+  color: var(--link);
+  padding: 6px 16px;
+}
+.phone .chat,
+.phone > .card {
+  grid-area: 2/1;
+}
+.phone .chat-heading {
+  padding: 10px 12px;
+}
+.phone .chat-heading h1 {
+  font-size: 15px;
+}
+.phone .chat-actions {
+  padding: 4px 8px 8px;
+  max-height: 58vh;
+}
+.phone .composer {
+  padding: 6px;
+}
+.phone .composer textarea {
+  height: 64px;
+  font-size: 16px;
+}
+.phone .send-options > select {
+  flex: 1 1 38%;
+  width: 38%;
+}
+.phone .send-options > small {
+  display: none;
+}
+.phone .composer fieldset {
+  gap: 4px;
+}
+.phone .message {
+  padding-block: 9px;
+}
+.phone dialog.inspector {
+  width: 100vw;
+}
+.phone .send-options label {
+  font-size: 12px;
+}
+.phone .send-options label select {
+  max-width: 80px;
+}
+@media (max-height: 510px) {
+  .chat-actions {
+    max-height: 56vh;
+  }
+  .composer textarea,
+  .phone .composer textarea {
+    min-height: 40px;
+    height: 40px;
+  }
+  .phone .return {
+    min-height: 32px;
+  }
+  .chat-heading small,
+  .chat-heading p {
+    display: none;
+  }
+  .phone .chat-heading {
+    padding-block: 6px;
+  }
+  .send-options select,
+  .composer button,
+  .image-input,
+  .inspect {
+    min-height: 44px;
+  }
+  .send-options {
+    padding-block: 0;
+  }
+  .phone .chat-actions {
+    max-height: 55vh;
+  }
+}
+.phone .send-options > select {
+  flex: 1 1 0;
+  width: 0;
+}
+.model-options {
+  color: var(--ink);
+  background: var(--surface);
+  border: 0;
+  border-radius: 16px 16px 0 0;
+  width: 100%;
+  max-width: 100vw;
+  margin: auto 0 0;
+  padding: 22px 20px calc(22px + env(safe-area-inset-bottom));
+}
+.model-options::backdrop {
+  background: #09153366;
+}
+.phone .model-options label {
+  display: flex;
+  gap: 12px;
+  font-size: 16px;
+  margin-bottom: 16px;
+  align-items: center;
+}
+.phone .model-options label select {
+  max-width: 60%;
+  margin-left: auto;
+}
+.model-options .primary {
+  display: block;
+  margin-top: 20px;
+  width: 100%;
+}

@@ -1,3 +1,5 @@
+import {useDraftGuard} from "../../../routes/useDestination";
+import { FeatureRow } from "./FeatureRow";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { controlApi } from "../../../api/client";
 import type { CommitSettingsView } from "../../../api/generated";
@@ -9,7 +11,6 @@ import { Button } from "../../../ui/Button";
 import { Modal } from "../../../ui/Modal";
 import { ModelSelect } from "../../../ui/ModelSelect";
 import { SourceBadge } from "../../../ui/SourceBadge";
-import { TitledCard } from "../../../ui/TitledCard";
 import { useMessage } from "../../../ui/message";
 import controls from "../../../ui/Controls.module.scss";
 import { buildModelSelectOptions } from "../../../shared/utils/modelOptions";
@@ -33,6 +34,7 @@ export function CommitSettingsCard() {
   const [promptOpen, setPromptOpen] = useState(false);
   const [promptDraft, setPromptDraft] = useState("");
   const [savingPrompt, setSavingPrompt] = useState(false);
+  useDraftGuard((editing && modelDraft!==view?.model_id)||(promptOpen&&promptDraft!==(view?.prompt||view?.default_prompt)),"page");
 
   useEffect(() => {
     let active = true;
@@ -150,49 +152,40 @@ export function CommitSettingsCard() {
     ? selectedOption.group
     : null;
 
-  const action = editing ? (
-    <div className={harnessStyles.cardActions}>
-      <Button size="small" disabled={savingModel} onClick={cancelModelEdit}>{t("取消")}</Button>
-      <Button variant="primary" size="small" disabled={savingModel} onClick={() => void saveModel()}>
-        {savingModel ? t("保存中…") : t("保存")}
-      </Button>
-    </div>
-  ) : (
-    <div className={harnessStyles.cardActions}>
-      <Button size="small" disabled={!view} onClick={openPrompt}>{t("提示词设置")}</Button>
-      <Button size="small" disabled={!view} onClick={editModel}>{t("编辑")}</Button>
-    </div>
-  );
+  if (!editing) {
+    return (
+      <FeatureRow label={t("生成提交信息")} disabled={!view} onOpen={editModel}>
+        <span>{selectedModelLabel}</span>
+        {selectedSource && <SourceBadge label={selectedSource} compact />}
+      </FeatureRow>
+    );
+  }
 
   return (
     <>
-      <TitledCard title={t("Commit 提交代码模型设置")} action={action}>
-        <div className={harnessStyles.cardBody}>
-          <div className={harnessStyles.row}>
-            <div className={harnessStyles.rowLabel}>
-              <strong>{t("生成模型")}</strong>
-              <small>{t("为 Cursor Git 提交信息指定生成模型；选择直连时沿用默认行为。")}</small>
-            </div>
-            {editing ? (
-              <div className={harnessStyles.rowControl}>
-                <ModelSelect
-                  mode="single"
-                  value={modelDraft}
-                  options={modelOptions}
-                  disabled={savingModel}
-                  label={t("生成模型")}
-                  onChange={setModelDraft}
-                />
-              </div>
-            ) : (
-              <div className={harnessStyles.rowValue}>
-                <span>{selectedModelLabel}</span>
-                {selectedSource && <SourceBadge label={selectedSource} compact />}
-              </div>
-            )}
-          </div>
+      <div className={harnessStyles.row}>
+        <div className={harnessStyles.rowLabel}>
+          <strong>{t("生成提交信息")}</strong>
+          <small>{t("为 Cursor Git 提交信息指定生成模型；选择直连时沿用默认行为。")}</small>
+          <span><Button variant="link" disabled={savingModel} onClick={openPrompt}>{t("提示词设置")}</Button></span>
         </div>
-      </TitledCard>
+        <div className={harnessStyles.rowControl}>
+          <ModelSelect
+            mode="single"
+            value={modelDraft}
+            options={modelOptions}
+            disabled={savingModel}
+            label={t("生成模型")}
+            onChange={setModelDraft}
+          />
+        </div>
+        <div className={harnessStyles.cardActions}>
+          <Button size="small" disabled={savingModel} onClick={cancelModelEdit}>{t("取消")}</Button>
+          <Button variant="primary" size="small" disabled={savingModel} onClick={() => void saveModel()}>
+            {savingModel ? t("保存中…") : t("保存")}
+          </Button>
+        </div>
+      </div>
 
       <Modal
         open={promptOpen}

@@ -352,6 +352,7 @@ async fn drive_completion(
     let mut output = handle.subscribe();
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: 0,
             message: Box::new(message),
         })
@@ -380,6 +381,7 @@ async fn drive_completion(
                 ));
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno: append_seqno,
                         message: Box::new(pb::AgentClientMessage {
                             message: Some(
@@ -400,6 +402,7 @@ async fn drive_completion(
                 append_seqno += 1;
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno: append_seqno,
                         message: Box::new(pb::AgentClientMessage {
                             message: Some(pb::agent_client_message::Message::ExecClientMessage(
@@ -436,6 +439,7 @@ async fn drive_completion(
                 }
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno: append_seqno,
                         message: Box::new(kv_ack(kv.id)),
                     })
@@ -461,6 +465,7 @@ async fn drive_forwarded_completion(handle: &TransportHandle, message: pb::Agent
     let mut output = handle.subscribe();
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: 0,
             message: Box::new(message),
         })
@@ -483,6 +488,7 @@ async fn drive_forwarded_completion(handle: &TransportHandle, message: pb::Agent
                 assert_eq!(exec.id, 0);
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno: append_seqno,
                         message: Box::new(pb::AgentClientMessage {
                             message: Some(
@@ -503,6 +509,7 @@ async fn drive_forwarded_completion(handle: &TransportHandle, message: pb::Agent
                 append_seqno += 1;
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno: append_seqno,
                         message: Box::new(pb::AgentClientMessage {
                             message: Some(pb::agent_client_message::Message::ExecClientMessage(
@@ -536,6 +543,7 @@ async fn drive_forwarded_completion(handle: &TransportHandle, message: pb::Agent
             Some(pb::agent_server_message::Message::KvServerMessage(kv)) => {
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno: append_seqno,
                         message: Box::new(kv_ack(kv.id)),
                     })

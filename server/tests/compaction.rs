@@ -50,6 +50,9 @@ async fn summarize_replaces_model_history_and_preserves_cursor_history() {
             anthropic_max_tokens: None,
             anthropic_thinking_effort: None,
             thinking_budget_tokens: None,
+            preset_context: None,
+            preset_effort: None,
+            preset_fast: None,
         })
         .await
         .unwrap();
@@ -223,6 +226,9 @@ async fn automatic_compaction_preflights_provider_input_and_records_rebuilt_toke
             anthropic_max_tokens: None,
             anthropic_thinking_effort: None,
             thinking_budget_tokens: None,
+            preset_context: None,
+            preset_effort: None,
+            preset_fast: None,
         })
         .await
         .unwrap();
@@ -335,6 +341,9 @@ async fn incremental_preflight_uses_conversation_anchor_across_model_switch() {
             anthropic_max_tokens: None,
             anthropic_thinking_effort: None,
             thinking_budget_tokens: None,
+            preset_context: None,
+            preset_effort: None,
+            preset_fast: None,
         })
         .await
         .unwrap();
@@ -365,6 +374,9 @@ async fn incremental_preflight_uses_conversation_anchor_across_model_switch() {
             anthropic_max_tokens: None,
             anthropic_thinking_effort: None,
             thinking_budget_tokens: None,
+            preset_context: None,
+            preset_effort: None,
+            preset_fast: None,
         })
         .await
         .unwrap();
@@ -443,6 +455,9 @@ async fn irreducibly_oversized_current_input_fails_before_provider_dispatch() {
             anthropic_max_tokens: None,
             anthropic_thinking_effort: None,
             thinking_budget_tokens: None,
+            preset_context: None,
+            preset_effort: None,
+            preset_fast: None,
         })
         .await
         .unwrap();
@@ -504,6 +519,9 @@ fn windowed_model(model_id: &str, context_window_tokens: Option<u64>) -> ModelCo
         anthropic_max_tokens: None,
         anthropic_thinking_effort: None,
         thinking_budget_tokens: None,
+        preset_context: None,
+        preset_effort: None,
+        preset_fast: None,
     }
 }
 
@@ -544,7 +562,7 @@ async fn hiding_a_model_preserves_an_existing_cursor_conversation() {
         )
         .await;
         assert_eq!(first.turn_ended, 1);
-        input.hidden = true;
+        input.visible_clients = Some(Vec::new());
         let hidden = store.update_model(&model.id, &input).await.unwrap();
         assert_eq!(hidden.id, model.id);
         let continued = run(
@@ -566,7 +584,13 @@ async fn hiding_a_model_preserves_an_existing_cursor_conversation() {
         assert!(serde_json::to_string(&requests[1].history)
             .unwrap()
             .contains("remembered answer"));
-        assert!(store.model(&model.id).await.unwrap().unwrap().hidden);
+        assert!(store
+            .model(&model.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .visible_clients
+            .is_empty());
         registry.shutdown().await;
     }
 }
@@ -745,6 +769,7 @@ async fn run(
     let mut receiver = handle.subscribe();
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: 0,
             message: Box::new(request),
         })
@@ -769,6 +794,7 @@ async fn run(
                 }
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno: append_seqno,
                         message: Box::new(kv_ack(kv.id)),
                     })

@@ -5,23 +5,28 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
-  padding: var(--oa-space-card);
+  gap: var(--oa-space-card);
+  min-height: 46px;
+  padding: 10px var(--oa-space-card);
 
   & + & {
-    border-top: 1px solid var(--vscode-sideBar-border);
+    border-top: 1px solid var(--oa-divider);
   }
 }
 
 .copy {
   min-width: 0;
   display: grid;
-  gap: 5px;
+  gap: 3px;
+  overflow-wrap: anywhere;
 }
 
 .title {
+  font-weight: 500;
   color: var(--vscode-foreground);
   font-size: type.$font-size-base;
+
+  strong { font-weight: inherit; }
 }
 
 .description {
@@ -32,6 +37,8 @@
 
 .control {
   flex: 0 0 auto;
+  min-width: 0;
+  max-width: 65%;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -42,5 +49,6 @@
     align-items: stretch;
     flex-direction: column;
     gap: 12px;
+    .control { max-width: none; }
   }
 }

@@ -1,3 +1,4 @@
+import { TooltipProvider } from "../../src/ui/Tooltip";
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,7 +7,16 @@ import type { UpdateMode } from "../../src/app/preferences";
 let mockUpdateMode: UpdateMode = "auto";
 let mockAvailableVersion: string | null = null;
 
-vi.mock("../../src/app/preferences", () => ({
+vi.mock("../../src/shell/ConnectionProvider", () => ({
+  useConnection: () => ({ instanceId: "test", kind: "ready", secondary: true, background: true }),
+}));
+
+vi.mock("../../src/api/sidebarClients", () => ({
+  useSidebarClients: () => ({isPending: false, isError: false, data: {pending: false, items: [{client: "cursor", visible: true}]}}),
+}));
+
+vi.mock("../../src/app/preferences", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../src/app/preferences")>(),
   useCursorDisplayName: () => "Cursor",
   useUpdateMode: () => mockUpdateMode,
 }));
@@ -27,7 +37,12 @@ vi.mock("../../src/app/updateStore", () => ({
 vi.mock("../../src/api/harness", () => ({
   useCursorHarness: () => ({ data: undefined }),
   useClaudeCodeHarness: () => ({ data: undefined }),
+  useClaudeDesktopHarness: () => ({ data: undefined }),
   useCodexHarness: () => ({ data: undefined }),
+}));
+
+vi.mock("../../src/api/remote", () => ({
+  useRemoteStatus: () => ({ data: undefined }),
 }));
 
 vi.mock("../../src/api/overview", () => ({
@@ -83,17 +98,17 @@ describe("AppLayout settings update indicator", () => {
     mockAvailableVersion = "2.0.6";
     const { rerender } = render(
       <MemoryRouter>
-        <AppLayout />
+        <TooltipProvider><AppLayout /></TooltipProvider>
       </MemoryRouter>,
     );
 
-    const settingsLink = screen.getByRole("link", { name: "系统设置" });
+    const settingsLink = screen.getByRole("link", { name: "设置" });
     expect(settingsLink.querySelector("[data-update-indicator]")).not.toBeNull();
 
     mockAvailableVersion = null;
     rerender(
       <MemoryRouter>
-        <AppLayout />
+        <TooltipProvider><AppLayout /></TooltipProvider>
       </MemoryRouter>,
     );
     expect(settingsLink.querySelector("[data-update-indicator]")).toBeNull();
@@ -102,7 +117,7 @@ describe("AppLayout settings update indicator", () => {
     mockAvailableVersion = "2.0.6";
     rerender(
       <MemoryRouter>
-        <AppLayout />
+        <TooltipProvider><AppLayout /></TooltipProvider>
       </MemoryRouter>,
     );
     expect(settingsLink.querySelector("[data-update-indicator]")).toBeNull();
@@ -110,7 +125,7 @@ describe("AppLayout settings update indicator", () => {
     mockUpdateMode = "off";
     rerender(
       <MemoryRouter>
-        <AppLayout />
+        <TooltipProvider><AppLayout /></TooltipProvider>
       </MemoryRouter>,
     );
     expect(settingsLink.querySelector("[data-update-indicator]")).toBeNull();

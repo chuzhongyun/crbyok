@@ -19,6 +19,37 @@ use super::{
     mapping,
 };
 
+pub(super) async fn get_model_display(
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::ModelDisplaySettings>> {
+    Ok(Json(service.store().model_display().await?))
+}
+
+pub(super) async fn set_model_display(
+    State(service): State<ControlService>,
+    ApiJson(input): ApiJson<api::ModelDisplaySettings>,
+) -> ApiResult<Json<api::ModelDisplaySettings>> {
+    let saved = service.store().set_model_display(input).await?;
+    service
+        .client_harnesses()
+        .sync_model_catalogs_if_enabled()
+        .await;
+    Ok(Json(saved))
+}
+
+pub(super) async fn get_sidebar_clients(
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::SidebarClientsSettings>> {
+    Ok(Json(service.store().sidebar_clients().await?))
+}
+
+pub(super) async fn update_sidebar_clients(
+    State(service): State<ControlService>,
+    ApiJson(body): ApiJson<api::UpdateSidebarClientsInput>,
+) -> ApiResult<Json<api::SidebarClientsSettings>> {
+    Ok(Json(service.store().set_sidebar_clients(body.items).await?))
+}
+
 pub(super) async fn get_observability(
     State(service): State<ControlService>,
 ) -> ApiResult<Json<api::ObservabilitySettings>> {
@@ -94,6 +125,7 @@ pub(super) async fn get_external_api(
     Ok(Json(api::ExternalApiSettings {
         enabled: status.enabled,
         has_secret: status.has_secret,
+        max_body_size_mib: status.max_body_size_mib,
     }))
 }
 
@@ -109,6 +141,7 @@ pub(super) async fn update_external_api(
     let saved = service
         .set_external_api_settings(crate::storage::ExternalApiSettingsInput {
             enabled: body.enabled,
+            max_body_size_mib: body.max_body_size_mib,
             api_key,
             clear_credential,
         })
@@ -116,6 +149,7 @@ pub(super) async fn update_external_api(
     Ok(Json(api::ExternalApiSettings {
         enabled: saved.enabled,
         has_secret: saved.has_secret,
+        max_body_size_mib: saved.max_body_size_mib,
     }))
 }
 
@@ -401,26 +435,69 @@ pub(super) async fn update_commit(
     }))
 }
 
-pub(super) async fn get_pricing(
-    State(service): State<ControlService>,
-) -> ApiResult<Json<api::TokenPricingSettings>> {
-    Ok(Json(mapping::pricing(service.pricing_settings().await?)))
+fn review_view(settings: crate::storage::ReviewSettings) -> api::ReviewSettingsView {
+    api::ReviewSettingsView {
+        agent_review_mode: match settings.agent_review_mode {
+            crate::storage::AgentReviewMode::Official => api::AgentReviewMode::Official,
+            crate::storage::AgentReviewMode::Byok => api::AgentReviewMode::Byok,
+        },
+        agent_review_model_id: settings.agent_review_model_id,
+        agent_review_budget: match settings.agent_review_budget {
+            crate::storage::AgentReviewBudget::Compact => api::AgentReviewBudget::Compact,
+            crate::storage::AgentReviewBudget::Standard => api::AgentReviewBudget::Standard,
+            crate::storage::AgentReviewBudget::Deep => api::AgentReviewBudget::Deep,
+        },
+        agent_review_prompt: settings.agent_review_prompt,
+        default_agent_review_prompt: crate::storage::DEFAULT_AGENT_REVIEW_PROMPT.to_owned(),
+        auto_review_mode: match settings.auto_review_mode {
+            crate::storage::AutoReviewMode::Official => api::AutoReviewMode::Official,
+            crate::storage::AutoReviewMode::Byok => api::AutoReviewMode::Byok,
+            crate::storage::AutoReviewMode::Manual => api::AutoReviewMode::Manual,
+        },
+        auto_review_model_id: settings.auto_review_model_id,
+        auto_review_timeout_secs: settings.auto_review_timeout_secs,
+        auto_review_retry_once: settings.auto_review_retry_once,
+        auto_review_fallback_enabled: settings.auto_review_fallback_enabled,
+        auto_review_fallback_model_id: settings.auto_review_fallback_model_id,
+    }
 }
 
-pub(super) async fn update_pricing(
+pub(super) async fn get_review(
     State(service): State<ControlService>,
-    ApiJson(body): ApiJson<api::TokenPricingSettings>,
-) -> ApiResult<Json<api::TokenPricingSettings>> {
+) -> ApiResult<Json<api::ReviewSettingsView>> {
+    Ok(Json(review_view(service.review_settings().await?)))
+}
+
+pub(super) async fn update_review(
+    State(service): State<ControlService>,
+    ApiJson(body): ApiJson<api::ReviewSettings>,
+) -> ApiResult<Json<api::ReviewSettingsView>> {
     let saved = service
-        .set_pricing_settings(crate::storage::TokenPricingSettings {
-            enabled: body.enabled,
-            input_per_million: body.input_per_million,
-            output_per_million: body.output_per_million,
-            cache_read_per_million: body.cache_read_per_million,
-            cache_write_per_million: body.cache_write_per_million,
+        .set_review_settings(crate::storage::ReviewSettings {
+            agent_review_mode: match body.agent_review_mode {
+                api::AgentReviewMode::Official => crate::storage::AgentReviewMode::Official,
+                api::AgentReviewMode::Byok => crate::storage::AgentReviewMode::Byok,
+            },
+            agent_review_model_id: body.agent_review_model_id,
+            agent_review_budget: match body.agent_review_budget {
+                api::AgentReviewBudget::Compact => crate::storage::AgentReviewBudget::Compact,
+                api::AgentReviewBudget::Standard => crate::storage::AgentReviewBudget::Standard,
+                api::AgentReviewBudget::Deep => crate::storage::AgentReviewBudget::Deep,
+            },
+            agent_review_prompt: body.agent_review_prompt,
+            auto_review_mode: match body.auto_review_mode {
+                api::AutoReviewMode::Official => crate::storage::AutoReviewMode::Official,
+                api::AutoReviewMode::Byok => crate::storage::AutoReviewMode::Byok,
+                api::AutoReviewMode::Manual => crate::storage::AutoReviewMode::Manual,
+            },
+            auto_review_model_id: body.auto_review_model_id,
+            auto_review_timeout_secs: body.auto_review_timeout_secs,
+            auto_review_retry_once: body.auto_review_retry_once,
+            auto_review_fallback_enabled: body.auto_review_fallback_enabled,
+            auto_review_fallback_model_id: body.auto_review_fallback_model_id,
         })
         .await?;
-    Ok(Json(mapping::pricing(saved)))
+    Ok(Json(review_view(saved)))
 }
 
 fn api_redaction_action(action: crate::redaction::RedactionAction) -> api::RedactionAction {
@@ -599,4 +676,44 @@ fn requested_commit_locale(headers: &HeaderMap) -> CommitPromptLocale {
         .and_then(|value| value.to_str().ok())
         .map(CommitPromptLocale::from_interface_language)
         .unwrap_or(CommitPromptLocale::EnUs)
+}
+
+pub(super) async fn get_image(
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::ImageGenerationView>> {
+    let store = service.store();
+    Ok(Json(api::ImageGenerationView {
+        settings: store.image_settings().await?,
+        plugin_models: super::plugins::convert_json(
+            service.plugin_registry().image_models().await,
+        )?,
+        models: store
+            .image_models()
+            .await?
+            .iter()
+            .map(mapping::model)
+            .collect(),
+    }))
+}
+
+pub(super) async fn update_image(
+    State(service): State<ControlService>,
+    ApiJson(body): ApiJson<api::ImageGenerationSettings>,
+) -> ApiResult<Json<api::ImageGenerationView>> {
+    let plugins = service.plugin_registry().image_models().await;
+    service.store().save_image_settings(&body, &plugins).await?;
+    get_image(State(service)).await
+}
+
+pub(super) async fn test_image(
+    State(service): State<ControlService>,
+    ApiJson(body): ApiJson<api::ImageGenerationTest>,
+) -> ApiResult<Json<api::ImageGenerationPreview>> {
+    if !body.confirm_paid {
+        return Err(crate::Error::Config("Paid test requires confirmation".into()).into());
+    }
+    Ok(Json(
+        crate::image_generation::test(service.store(), service.plugin_registry(), &body.model_hash)
+            .await?,
+    ))
 }

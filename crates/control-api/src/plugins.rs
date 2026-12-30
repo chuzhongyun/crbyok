@@ -211,6 +211,13 @@ pub struct PluginResourceDescriptor {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginModelDescriptor {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending: Option<bool>,
+    /// Per-model selection before the plugin's client restriction is applied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub configured_clients: Option<Vec<HarnessClient>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visible_clients: Option<Vec<HarnessClient>>,
     pub id: String,
     pub plugin_id: String,
     pub plugin_name: String,
@@ -222,6 +229,10 @@ pub struct PluginModelDescriptor {
     pub provider_type: String,
     pub max_output_tokens: Option<u64>,
     pub images: bool,
+    #[serde(default)]
+    pub image_generation: bool,
+    #[serde(default)]
+    pub supports_image_generation: bool,
     pub enabled: bool,
 }
 
@@ -473,6 +484,12 @@ pub struct PluginModelSyncResult {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginModelEnabledRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visible_clients: Option<Vec<HarnessClient>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_generation: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
     pub model_id: String,
     pub enabled: bool,
 }

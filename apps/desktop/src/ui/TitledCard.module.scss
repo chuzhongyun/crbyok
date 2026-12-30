@@ -2,23 +2,24 @@
 
 .root {
   min-width: 0;
-  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oa-gap-sm);
 
   .header {
     position: relative;
-    min-height: 40px;
+    min-height: 22px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 0 var(--oa-space-card);
-    border-bottom: 1px solid var(--vscode-sideBar-border);
+    flex-wrap: wrap;
   }
 
   .title {
     margin: 0;
     font-size: type.$font-size-base;
-    font-weight: 630;
+    font-weight: 600;
   }
 
   pre {

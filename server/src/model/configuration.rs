@@ -15,6 +15,8 @@ pub const OPENAI_CHAT_ENDPOINT: &str = "/v1/chat/completions";
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub enum ProviderType {
+    #[serde(rename = "openai-images")]
+    OpenAiImages,
     #[serde(rename = "openai-chat")]
     OpenAiChat,
     #[serde(rename = "openai-responses")]
@@ -31,6 +33,7 @@ pub enum ProviderType {
 impl ProviderType {
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::OpenAiImages => "openai-images",
             Self::OpenAiChat => "openai-chat",
             Self::OpenAiResponses => "openai-responses",
             Self::Anthropic => "anthropic",
@@ -51,6 +54,7 @@ impl FromStr for ProviderType {
 
     fn from_str(value: &str) -> Result<Self> {
         match value {
+            "openai-images" => Ok(Self::OpenAiImages),
             "openai-chat" => Ok(Self::OpenAiChat),
             "openai-responses" => Ok(Self::OpenAiResponses),
             "anthropic" => Ok(Self::Anthropic),
@@ -140,6 +144,12 @@ pub struct ModelConfigInput {
     #[serde(default)]
     pub anthropic_thinking_effort: Option<String>,
     pub thinking_budget_tokens: Option<u64>,
+    #[serde(default)]
+    pub preset_context: Option<String>,
+    #[serde(default)]
+    pub preset_effort: Option<String>,
+    #[serde(default)]
+    pub preset_fast: Option<bool>,
 }
 
 impl ModelConfigInput {
@@ -189,6 +199,9 @@ pub struct ModelConfig {
     pub anthropic_max_tokens: Option<u64>,
     pub anthropic_thinking_effort: Option<String>,
     pub thinking_budget_tokens: Option<u64>,
+    pub preset_context: Option<String>,
+    pub preset_effort: Option<String>,
+    pub preset_fast: Option<bool>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
 }
@@ -237,16 +250,26 @@ impl ModelConfig {
 
     pub fn configure(&self, model: &mut ModelSpec) {
         model.display_name = Some(self.display_name.clone());
-        // A request-selected context is authoritative.  Use the saved model
-        // value only when Cursor did not send a context parameter.
+        // A request-selected context is authoritative. Use the saved preset
+        // or model context window only when Cursor did not send a context parameter.
         if model.context_window_tokens.is_none() {
-            model.context_window_tokens = self.context_window_tokens;
+            model.context_window_tokens = self
+                .preset_context
+                .as_deref()
+                .and_then(crate::model::parse_token_count)
+                .or(self.context_window_tokens);
         }
         if model.reasoning.effort.is_none() {
-            model.reasoning.effort = match self.model_type {
-                ModelType::OpenAi | ModelType::Gemini => self.reasoning_effort.clone(),
-                ModelType::Anthropic => self.anthropic_thinking_effort.clone(),
-            };
+            model.reasoning.effort = self
+                .preset_effort
+                .clone()
+                .or_else(|| match self.model_type {
+                    ModelType::OpenAi | ModelType::Gemini => self.reasoning_effort.clone(),
+                    ModelType::Anthropic => self.anthropic_thinking_effort.clone(),
+                });
+        }
+        if !model.latency_explicit && self.preset_fast == Some(true) {
+            model.latency = run_core::ModelLatency::Fast;
         }
         if model.reasoning.budget_tokens.is_none() {
             model.reasoning.budget_tokens = self.thinking_budget_tokens;
@@ -339,6 +362,9 @@ pub fn normalize_model_input(input: &ModelConfigInput) -> Result<ModelConfigInpu
         anthropic_max_tokens: positive(input.anthropic_max_tokens, "Anthropic max tokens")?,
         anthropic_thinking_effort,
         thinking_budget_tokens: positive(input.thinking_budget_tokens, "thinking budget")?,
+        preset_context: normalize_preset_context(input.preset_context.as_deref())?,
+        preset_effort: normalize_preset_effort(input.preset_effort.as_deref())?,
+        preset_fast: input.preset_fast,
     };
     resolve_request_url(
         normalized.model_type,
@@ -436,6 +462,8 @@ impl ProviderConfigInput {
 /// One enabled model belonging to a provider.
 #[derive(Clone, Debug, Serialize)]
 pub struct ProviderModelConfig {
+    #[serde(default)]
+    pub image_generation: bool,
     pub id: String,
     pub provider_id: String,
     pub sort_order: i64,
@@ -450,6 +478,9 @@ pub struct ProviderModelConfig {
     pub anthropic_max_tokens: Option<u64>,
     pub anthropic_thinking_effort: Option<String>,
     pub thinking_budget_tokens: Option<u64>,
+    pub preset_context: Option<String>,
+    pub preset_effort: Option<String>,
+    pub preset_fast: Option<bool>,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
 }
@@ -457,6 +488,8 @@ pub struct ProviderModelConfig {
 /// Write shape for enabling a model under a provider (batch sync or create).
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct ProviderModelInput {
+    #[serde(default)]
+    pub image_generation: bool,
     pub model_id: String,
     #[serde(default)]
     pub display_name: Option<String>,
@@ -478,11 +511,19 @@ pub struct ProviderModelInput {
     pub anthropic_thinking_effort: Option<String>,
     #[serde(default)]
     pub thinking_budget_tokens: Option<u64>,
+    #[serde(default)]
+    pub preset_context: Option<String>,
+    #[serde(default)]
+    pub preset_effort: Option<String>,
+    #[serde(default)]
+    pub preset_fast: Option<bool>,
 }
 
 /// Write shape for editing per-model overrides under a provider.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct ProviderModelUpdateInput {
+    #[serde(default)]
+    pub image_generation: bool,
     pub display_name: String,
     #[serde(default)]
     pub tooltip_data: String,
@@ -502,6 +543,12 @@ pub struct ProviderModelUpdateInput {
     pub anthropic_thinking_effort: Option<String>,
     #[serde(default)]
     pub thinking_budget_tokens: Option<u64>,
+    #[serde(default)]
+    pub preset_context: Option<String>,
+    #[serde(default)]
+    pub preset_effort: Option<String>,
+    #[serde(default)]
+    pub preset_fast: Option<bool>,
 }
 
 pub fn new_provider_id() -> String {
@@ -583,6 +630,11 @@ pub fn normalize_provider_model_input(
     model_type: ModelType,
     input: &ProviderModelInput,
 ) -> Result<ProviderModelInput> {
+    if input.image_generation && model_type == ModelType::Anthropic {
+        return Err(Error::Config(
+            "Image generation requires OpenAI Images or Gemini".into(),
+        ));
+    }
     let model_id = required(&input.model_id, "model id")?;
     let display_name = input
         .display_name
@@ -608,6 +660,7 @@ pub fn normalize_provider_model_input(
         ModelType::OpenAi | ModelType::Gemini => None,
     };
     Ok(ProviderModelInput {
+        image_generation: input.image_generation,
         model_id,
         display_name: Some(display_name),
         tooltip_data: input.tooltip_data.trim().to_owned(),
@@ -622,6 +675,9 @@ pub fn normalize_provider_model_input(
         anthropic_max_tokens: positive(input.anthropic_max_tokens, "Anthropic max tokens")?,
         anthropic_thinking_effort,
         thinking_budget_tokens: positive(input.thinking_budget_tokens, "thinking budget")?,
+        preset_context: normalize_preset_context(input.preset_context.as_deref())?,
+        preset_effort: normalize_preset_effort(input.preset_effort.as_deref())?,
+        preset_fast: input.preset_fast,
     })
 }
 
@@ -629,6 +685,11 @@ pub fn normalize_provider_model_update(
     model_type: ModelType,
     input: &ProviderModelUpdateInput,
 ) -> Result<ProviderModelUpdateInput> {
+    if input.image_generation && model_type == ModelType::Anthropic {
+        return Err(Error::Config(
+            "Image generation requires OpenAI Images or Gemini".into(),
+        ));
+    }
     let display_name = required(&input.display_name, "model display name")?;
     let reasoning_effort = match model_type {
         ModelType::OpenAi | ModelType::Gemini => {
@@ -647,6 +708,7 @@ pub fn normalize_provider_model_update(
         ModelType::OpenAi | ModelType::Gemini => None,
     };
     Ok(ProviderModelUpdateInput {
+        image_generation: input.image_generation,
         display_name,
         tooltip_data: input.tooltip_data.trim().to_owned(),
         visible_clients: input
@@ -660,6 +722,9 @@ pub fn normalize_provider_model_update(
         anthropic_max_tokens: positive(input.anthropic_max_tokens, "Anthropic max tokens")?,
         anthropic_thinking_effort,
         thinking_budget_tokens: positive(input.thinking_budget_tokens, "thinking budget")?,
+        preset_context: normalize_preset_context(input.preset_context.as_deref())?,
+        preset_effort: normalize_preset_effort(input.preset_effort.as_deref())?,
+        preset_fast: input.preset_fast,
     })
 }
 
@@ -781,7 +846,7 @@ fn append_gemini_base(base_url: &str) -> Result<String> {
     normalize_request_url(url.as_str())
 }
 
-fn append_standard_endpoint(base_url: &str, endpoint: &str) -> Result<String> {
+pub(crate) fn append_standard_endpoint(base_url: &str, endpoint: &str) -> Result<String> {
     let mut url = Url::parse(base_url)
         .map_err(|error| Error::Config(format!("invalid model server URL: {error}")))?;
     let base_path = url.path().trim_end_matches('/').to_string();
@@ -856,6 +921,46 @@ fn normalize_effort(value: Option<&str>, allow_empty: bool) -> Result<Option<Str
     } else {
         Err(Error::Config(format!(
             "unsupported reasoning effort: {trimmed}"
+        )))
+    }
+}
+
+fn normalize_preset_context(value: Option<&str>) -> Result<Option<String>> {
+    let trimmed = value.unwrap_or_default().trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    let normalized = trimmed.to_ascii_lowercase();
+    let Some(tokens) = crate::model::parse_token_count(&normalized) else {
+        return Err(Error::Config(format!(
+            "unsupported preset context: {trimmed}"
+        )));
+    };
+    let canonical = match tokens {
+        200_000 => "200k".to_owned(),
+        356_000 => "356k".to_owned(),
+        500_000 => "500k".to_owned(),
+        800_000 => "800k".to_owned(),
+        1_000_000 => "1m".to_owned(),
+        other => other.to_string(),
+    };
+    Ok(Some(canonical))
+}
+
+fn normalize_preset_effort(value: Option<&str>) -> Result<Option<String>> {
+    let trimmed = value.unwrap_or_default().trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    let normalized = trimmed.to_ascii_lowercase();
+    if matches!(
+        normalized.as_str(),
+        "low" | "medium" | "high" | "xhigh" | "max"
+    ) {
+        Ok(Some(normalized))
+    } else {
+        Err(Error::Config(format!(
+            "unsupported preset effort: {trimmed}"
         )))
     }
 }
@@ -970,6 +1075,9 @@ mod tests {
             anthropic_max_tokens: None,
             anthropic_thinking_effort: None,
             thinking_budget_tokens: None,
+            preset_context: None,
+            preset_effort: None,
+            preset_fast: None,
         }
     }
 

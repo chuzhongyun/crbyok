@@ -41,9 +41,10 @@ export function pluginText(value: PluginLocalizedText | null | undefined, locale
   return value["en-US"] ?? value["en"] ?? Object.values(value)[0] ?? "";
 }
 
-export function usePlugins() {
+export function usePlugins(enabled = true) {
   const scope = useApiScope();
   return useQuery<PluginDescriptor[]>({
+    enabled,
     queryKey: apiKeys.plugins(scope),
     queryFn: async () => (await controlApi.pluginsList()).items,
   });
@@ -237,7 +238,8 @@ export function useRefreshPlugin() {
     Promise.all([
       client.invalidateQueries({ queryKey: apiKeys.plugin(scope, pluginId) }),
       ...(includeCatalog
-        ? [client.invalidateQueries({ queryKey: apiKeys.plugins(scope) })]
+        ? [client.invalidateQueries({ queryKey: apiKeys.plugins(scope) }),
+          client.invalidateQueries({ queryKey: apiKeys.settings(scope, "image-generation") })]
         : []),
     ]);
 }

@@ -6,6 +6,7 @@ import { staticI18nPlugin } from "./plugins/static-i18n-plugin.ts";
 // `t()` is rewritten exactly as it is in a production build.
 export default defineConfig({
   plugins: [staticI18nPlugin(), react()],
+  server: { fs: { allow: [".", "../../LICENSE", "../../LICENSE?raw", "../../NOTICE", "../../NOTICE?raw"] } },
   test: {
     environment: "jsdom",
     include: ["tests/**/*.test.{ts,tsx}"],

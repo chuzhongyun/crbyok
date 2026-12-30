@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { CursorHarnessStatus } from "../../../api/generated";
 import { useCursorHarness, useRestartCursor, useSetCursorAutoUpdate } from "../../../api/harness";
-import { ConfirmDialog } from "../../../ui/ConfirmDialog";
+import { CursorRestartDialog } from "./CursorRestartDialog";
 import { Switch } from "../../../ui/Switch";
 import { useMessage } from "../../../ui/message";
 import styles from "./CursorAutoUpdateRow.module.scss";
@@ -41,11 +41,11 @@ export function CursorAutoUpdateRow({
     }
   };
 
-  const confirmRestartCursor = async () => {
+  const confirmRestartCursor = async (useLocalProxy: boolean) => {
     try {
-      await restartCursorRequest.mutateAsync();
+      await restartCursorRequest.mutateAsync(useLocalProxy);
       setRestartPrompt(null);
-      message(t("已重启 Cursor"));
+      message(useLocalProxy ? t("已通过代理启动 Cursor，请新建本地对话并检查调用记录。") : t("已重启 Cursor"));
     } catch (cause) {
       setRestartPrompt(null);
       message(cause instanceof Error ? cause.message : String(cause), { duration: 5000 });
@@ -55,20 +55,20 @@ export function CursorAutoUpdateRow({
   const description = !loaded
     ? t("正在读取 Cursor 自动更新状态…")
     : autoUpdateEnabled
-      ? t("当前允许自动更新。开启表示允许 Cursor 自动更新，关闭表示禁止自动更新（独立于代理接管）。")
-      : t("当前禁止自动更新。开启表示允许 Cursor 自动更新，关闭表示禁止自动更新（独立于代理接管）。");
+      ? t("当前允许自动更新")
+      : t("当前禁止自动更新");
 
   return (
     <>
       <div className={className}>
         <div className={copyClassName}>
           <strong>{t("Cursor 自动更新")}</strong>
-          <small>{description}</small>
+          {!loaded && <small>{description}</small>}
         </div>
         <span className={styles.control}>
           {loaded && (
-            <span className={[styles.stateLabel, autoUpdateEnabled && styles.enabled].filter(Boolean).join(" ")}>
-              {autoUpdateEnabled ? t("允许更新") : t("禁止更新")}
+            <span className={styles.stateLabel}>
+              {description}
             </span>
           )}
           <Switch
@@ -79,23 +79,21 @@ export function CursorAutoUpdateRow({
           />
         </span>
       </div>
-      <ConfirmDialog
-        open={restartPrompt !== null}
-        busy={restartCursorRequest.isPending}
-        title={
-          restartPrompt === "enabled"
-            ? t("Cursor 自动更新已开启，是否重启 Cursor？")
-            : t("Cursor 自动更新已关闭，是否重启 Cursor？")
-        }
-        cancelLabel={t("稍后手动重启")}
-        confirmLabel={restartCursorRequest.isPending ? t("正在重启…") : t("立即重启")}
-        onCancel={() => {
-          if (!restartCursorRequest.isPending) setRestartPrompt(null);
-        }}
-        onConfirm={() => void confirmRestartCursor()}
-      >
-        <p>{t("检测到 Cursor 正在运行，立即重启 Cursor 可使新的自动更新配置马上生效；你也可以稍后手动重启。")}</p>
-      </ConfirmDialog>
+      {restartPrompt !== null && (
+        <CursorRestartDialog
+          status={status}
+          busy={restartCursorRequest.isPending}
+          title={
+            restartPrompt === "enabled"
+              ? t("Cursor 自动更新已开启，是否重启 Cursor？")
+              : t("Cursor 自动更新已关闭，是否重启 Cursor？")
+          }
+          onCancel={() => setRestartPrompt(null)}
+          onConfirm={confirmRestartCursor}
+        >
+          <p>{t("检测到 Cursor 正在运行，立即重启 Cursor 可使新的自动更新配置马上生效；你也可以稍后手动重启。")}</p>
+        </CursorRestartDialog>
+      )}
     </>
   );
 }

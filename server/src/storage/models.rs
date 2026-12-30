@@ -30,9 +30,10 @@ const PROVIDER_COLUMNS: &str = r#"
 "#;
 
 const PROVIDER_MODEL_COLUMNS: &str = r#"
-    id, provider_id, sort_order, model_id, display_name, tooltip_data, visible_clients_json,
+    id, provider_id, sort_order, image_generation, model_id, display_name, tooltip_data, visible_clients_json,
     reasoning_effort, supported_reasoning_levels_json, context_window_tokens, max_completion_tokens,
     anthropic_max_tokens, anthropic_thinking_effort, thinking_budget_tokens,
+    preset_context, preset_effort, preset_fast,
     created_at_ms, updated_at_ms
 "#;
 
@@ -64,6 +65,9 @@ const JOINED_MODEL_COLUMNS: &str = r#"
     pm.anthropic_max_tokens AS anthropic_max_tokens,
     pm.anthropic_thinking_effort AS anthropic_thinking_effort,
     pm.thinking_budget_tokens AS thinking_budget_tokens,
+    pm.preset_context AS preset_context,
+    pm.preset_effort AS preset_effort,
+    pm.preset_fast AS preset_fast,
     pm.created_at_ms AS created_at_ms,
     pm.updated_at_ms AS updated_at_ms
 "#;
@@ -112,13 +116,13 @@ impl Store {
             if !has_secret {
                 continue;
             }
-            if let Some(key) =
-                secrets::get_blocking(self.secrets(), provider_account(&secret_ref)).await?
-            {
-                if !key.is_empty() {
-                    keys.push(key);
-                }
-            }
+            let key = secrets::get_blocking(self.secrets(), provider_account(&secret_ref))
+                .await?
+                .filter(|key| !key.is_empty())
+                .ok_or_else(|| {
+                    crate::Error::Store("configured provider credential is missing".into())
+                })?;
+            keys.push(key);
         }
         Ok(keys)
     }
@@ -193,12 +197,21 @@ impl Store {
 
     pub async fn create_provider(&self, input: &ProviderConfigInput) -> Result<ProviderConfig> {
         let input = normalize_provider_input(input)?;
-        let Some(api_key) = input.api_key.clone() else {
+        let local_chat = input.model_type == ModelType::OpenAi
+            && input.openai_endpoint == "/v1/chat/completions"
+            && url::Url::parse(&input.base_url).is_ok_and(|u| {
+                u.scheme() == "http"
+                    && u.port() == Some(11434)
+                    && matches!(u.host_str(), Some("127.0.0.1" | "localhost"))
+            });
+        if input.api_key.is_none() && !local_chat {
             return Err(Error::Config("provider API key is required".into()));
         };
         let id = new_provider_id();
         let secret_ref = new_secret_ref();
-        secrets::set_blocking(self.secrets(), provider_account(&secret_ref), api_key).await?;
+        if let Some(api_key) = input.api_key.clone() {
+            secrets::set_blocking(self.secrets(), provider_account(&secret_ref), api_key).await?;
+        }
 
         let now = now_ms();
         let _write = self.writes.lock().await;
@@ -241,7 +254,34 @@ impl Store {
             .await?
             .ok_or_else(|| Error::RunNotFound(format!("provider {id}")))?;
         let input = normalize_provider_input(input)?;
+        if input.model_type != current.model_type
+            && current.models.iter().any(|m| m.image_generation)
+        {
+            return Err(Error::Config(
+                "Switch image models to chat before changing the provider protocol".into(),
+            ));
+        }
 
+        let changed_origin = url::Url::parse(&current.base_url)
+            .ok()
+            .map(|url| url.origin())
+            != url::Url::parse(&input.base_url)
+                .ok()
+                .map(|url| url.origin());
+        if changed_origin
+            && ((current.has_secret && input.credential_mutation().is_none())
+                || (current.custom_headers_enabled
+                    && input.custom_headers_enabled
+                    && input.custom_headers == current.custom_headers
+                    && input
+                        .custom_headers
+                        .as_object()
+                        .is_some_and(|h| !h.is_empty())))
+        {
+            return Err(Error::Config(
+                "changing provider origin requires new credentials and headers".into(),
+            ));
+        }
         let has_secret = match input.credential_mutation() {
             Some("") => {
                 let (secret_ref, _) = self
@@ -347,6 +387,13 @@ impl Store {
         let secret_info = self.provider_secret_info(id).await?;
         let _write = self.writes.lock().await;
         let mut transaction = self.configuration_pool.begin().await?;
+        let used:Vec<String>=sqlx::query_scalar("SELECT DISTINCT g.name FROM routing_groups g JOIN routing_group_members m ON g.id=m.group_id JOIN provider_models pm ON pm.id=m.builtin_model_id WHERE pm.provider_id=?").bind(id).fetch_all(&mut *transaction).await?;
+        if !used.is_empty() {
+            return Err(Error::Config(format!(
+                "Used by routing groups: {}",
+                used.join(", ")
+            )));
+        }
         let result = sqlx::query("DELETE FROM providers WHERE id = ?")
             .bind(id)
             .execute(&mut *transaction)
@@ -506,13 +553,16 @@ impl Store {
         let mut transaction = self.configuration_pool.begin().await?;
         let result = sqlx::query(
             r#"UPDATE provider_models SET
-                display_name = ?, tooltip_data = ?, visible_clients_json = ?, reasoning_effort = ?,
+                image_generation = ?, display_name = ?, tooltip_data = ?, visible_clients_json = ?, reasoning_effort = ?,
                 supported_reasoning_levels_json = ?,
                 context_window_tokens = ?, max_completion_tokens = ?,
                 anthropic_max_tokens = ?, anthropic_thinking_effort = ?,
-                thinking_budget_tokens = ?, updated_at_ms = ?
+                thinking_budget_tokens = ?,
+                preset_context = ?, preset_effort = ?, preset_fast = ?,
+                updated_at_ms = ?
             WHERE id = ? AND provider_id = ?"#,
         )
+        .bind(input.image_generation)
         .bind(&input.display_name)
         .bind(&input.tooltip_data)
         .bind(
@@ -529,6 +579,9 @@ impl Store {
         .bind(input.anthropic_max_tokens.map(to_i64).transpose()?)
         .bind(&input.anthropic_thinking_effort)
         .bind(input.thinking_budget_tokens.map(to_i64).transpose()?)
+        .bind(&input.preset_context)
+        .bind(&input.preset_effort)
+        .bind(input.preset_fast.map(i64::from))
         .bind(now)
         .bind(model_row_id)
         .bind(provider_id)
@@ -560,14 +613,32 @@ impl Store {
     // -------------------------------------------------------------------------
 
     pub async fn models(&self) -> Result<Vec<ModelConfig>> {
+        self.models_by_purpose(false).await
+    }
+
+    pub(crate) async fn image_models(&self) -> Result<Vec<ModelConfig>> {
+        Ok(self
+            .models_by_purpose(true)
+            .await?
+            .into_iter()
+            .filter(|m| {
+                m.visible_for(HarnessClient::Cursor)
+                    && m.model_type != ModelType::Anthropic
+                    && crate::image_generation::Candidate::new(m).is_ok()
+            })
+            .collect())
+    }
+
+    pub(super) async fn models_by_purpose(&self, images: bool) -> Result<Vec<ModelConfig>> {
         let query = format!(
             "SELECT {JOINED_MODEL_COLUMNS} \
              FROM provider_models pm \
              INNER JOIN providers p ON pm.provider_id = p.id \
-             WHERE p.enabled = 1 AND pm.enabled = 1 \
+             WHERE p.enabled = 1 AND pm.enabled = 1 AND pm.image_generation = ? \
              ORDER BY p.sort_order, pm.sort_order, pm.display_name"
         );
         sqlx::query(&query)
+            .bind(images)
             .fetch_all(&self.configuration_pool)
             .await?
             .into_iter()
@@ -576,14 +647,19 @@ impl Store {
     }
 
     pub async fn model(&self, id: &str) -> Result<Option<ModelConfig>> {
+        self.model_by_purpose(id, false).await
+    }
+
+    async fn model_by_purpose(&self, id: &str, images: bool) -> Result<Option<ModelConfig>> {
         let query = format!(
             "SELECT {JOINED_MODEL_COLUMNS} \
              FROM provider_models pm \
              INNER JOIN providers p ON pm.provider_id = p.id \
-             WHERE pm.id = ?"
+             WHERE pm.id = ? AND pm.image_generation = ?"
         );
         sqlx::query(&query)
             .bind(id)
+            .bind(images)
             .fetch_optional(&self.configuration_pool)
             .await?
             .map(model_from_row)
@@ -663,7 +739,8 @@ impl Store {
     pub(super) async fn create_model_without_secret(
         &self,
         input: &ModelConfigInput,
-    ) -> Result<ModelConfig> {
+        images: bool,
+    ) -> Result<String> {
         let mut input = normalize_model_input(input)?;
         input.api_key = None;
         input.clear_credential = true;
@@ -690,17 +767,28 @@ impl Store {
             now,
         )
         .await?;
+        if images {
+            sqlx::query("UPDATE provider_models SET image_generation=1 WHERE id=?")
+                .bind(&model_row_id)
+                .execute(&mut *transaction)
+                .await?;
+        }
         transaction.commit().await?;
-        self.model(&model_row_id).await?.ok_or_else(|| {
-            Error::Store(format!(
-                "imported model {model_row_id} vanished after insert"
-            ))
-        })
+        Ok(model_row_id)
     }
 
     pub async fn update_model(&self, id: &str, input: &ModelConfigInput) -> Result<ModelConfig> {
+        self.update_model_by_purpose(id, input, false).await
+    }
+
+    pub(super) async fn update_model_by_purpose(
+        &self,
+        id: &str,
+        input: &ModelConfigInput,
+        images: bool,
+    ) -> Result<ModelConfig> {
         let current = self
-            .model(id)
+            .model_by_purpose(id, images)
             .await?
             .ok_or_else(|| Error::RunNotFound(format!("model {id}")))?;
         let input = normalize_model_input(input)?;
@@ -768,7 +856,9 @@ impl Store {
                 reasoning_effort = ?, supported_reasoning_levels_json = COALESCE(?, supported_reasoning_levels_json),
                 context_window_tokens = ?, max_completion_tokens = ?,
                 anthropic_max_tokens = ?, anthropic_thinking_effort = ?,
-                thinking_budget_tokens = ?, updated_at_ms = ?
+                thinking_budget_tokens = ?,
+                preset_context = ?, preset_effort = ?, preset_fast = ?,
+                updated_at_ms = ?
             WHERE id = ?"#,
         )
         .bind(input.sort_order)
@@ -795,6 +885,9 @@ impl Store {
         .bind(input.anthropic_max_tokens.map(to_i64).transpose()?)
         .bind(&input.anthropic_thinking_effort)
         .bind(input.thinking_budget_tokens.map(to_i64).transpose()?)
+        .bind(&input.preset_context)
+        .bind(&input.preset_effort)
+        .bind(input.preset_fast.map(i64::from))
         .bind(now)
         .bind(id)
         .execute(&mut *transaction)
@@ -803,7 +896,9 @@ impl Store {
             return Err(Error::RunNotFound(format!("model {id}")));
         }
         transaction.commit().await?;
-        Ok(self.model(id).await?.expect("updated model must exist"))
+        self.model_by_purpose(id, images)
+            .await?
+            .ok_or_else(|| Error::Store("Updated model unavailable".into()))
     }
 
     pub async fn delete_model(&self, id: &str) -> Result<()> {
@@ -813,6 +908,13 @@ impl Store {
         let secret_info = self.provider_secret_info(&model.provider_id).await?;
         let _write = self.writes.lock().await;
         let mut transaction = self.configuration_pool.begin().await?;
+        let used:Vec<String>=sqlx::query_scalar("SELECT g.name FROM routing_groups g JOIN routing_group_members m ON g.id=m.group_id WHERE m.builtin_model_id=?").bind(id).fetch_all(&mut *transaction).await?;
+        if !used.is_empty() {
+            return Err(Error::Config(format!(
+                "Model used by routing groups: {}",
+                used.join(", ")
+            )));
+        }
         let result = sqlx::query("DELETE FROM provider_models WHERE id = ?")
             .bind(id)
             .execute(&mut *transaction)
@@ -949,15 +1051,17 @@ async fn insert_provider_model(
     let display_name = input.display_name.as_deref().unwrap_or(&input.model_id);
     sqlx::query(
         r#"INSERT INTO provider_models(
-            id, provider_id, sort_order, enabled, model_id, display_name, tooltip_data, visible_clients_json,
+            id, provider_id, sort_order, enabled, image_generation, model_id, display_name, tooltip_data, visible_clients_json,
             reasoning_effort, supported_reasoning_levels_json, context_window_tokens, max_completion_tokens,
             anthropic_max_tokens, anthropic_thinking_effort, thinking_budget_tokens,
+            preset_context, preset_effort, preset_fast,
             created_at_ms, updated_at_ms
-        ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
+        ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
     )
     .bind(id)
     .bind(provider_id)
     .bind(sort_order)
+    .bind(input.image_generation)
     .bind(&input.model_id)
     .bind(display_name)
     .bind(&input.tooltip_data)
@@ -975,6 +1079,9 @@ async fn insert_provider_model(
     .bind(input.anthropic_max_tokens.map(to_i64).transpose()?)
     .bind(&input.anthropic_thinking_effort)
     .bind(input.thinking_budget_tokens.map(to_i64).transpose()?)
+    .bind(&input.preset_context)
+    .bind(&input.preset_effort)
+    .bind(input.preset_fast.map(i64::from))
     .bind(now)
     .bind(now)
     .execute(&mut **transaction)
@@ -993,16 +1100,17 @@ async fn insert_provider_from_model_input(
     let provider_name = input.group_name.as_deref().unwrap_or("").to_owned();
     sqlx::query(
         r#"INSERT INTO providers(
-            id, sort_order, name, model_type, base_url, use_full_url, secret_ref, has_secret,
+            id, sort_order, name, enabled_clients_json, model_type, base_url, use_full_url, secret_ref, has_secret,
             openai_endpoint, openai_extra_params_enabled, openai_extra_params_json,
             custom_headers_enabled, custom_headers_json,
             anthropic_extra_params_enabled, anthropic_extra_params_json,
             discovered_models_json, discovered_at_ms, created_at_ms, updated_at_ms
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
     )
     .bind(provider_id)
     .bind(input.sort_order)
     .bind(&provider_name)
+    .bind(serde_json::to_string(&HarnessClient::all())?)
     .bind(input.model_type.as_str())
     .bind(&input.base_url)
     .bind(input.use_full_url)
@@ -1036,8 +1144,9 @@ async fn insert_provider_model_from_model_input(
             id, provider_id, sort_order, enabled, model_id, display_name, tooltip_data, visible_clients_json,
             reasoning_effort, supported_reasoning_levels_json, context_window_tokens, max_completion_tokens,
             anthropic_max_tokens, anthropic_thinking_effort, thinking_budget_tokens,
+            preset_context, preset_effort, preset_fast,
             created_at_ms, updated_at_ms
-        ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
+        ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
     )
     .bind(id)
     .bind(provider_id)
@@ -1064,6 +1173,9 @@ async fn insert_provider_model_from_model_input(
     .bind(input.anthropic_max_tokens.map(to_i64).transpose()?)
     .bind(&input.anthropic_thinking_effort)
     .bind(input.thinking_budget_tokens.map(to_i64).transpose()?)
+    .bind(&input.preset_context)
+    .bind(&input.preset_effort)
+    .bind(input.preset_fast.map(i64::from))
     .bind(now)
     .bind(now)
     .execute(&mut **transaction)
@@ -1112,6 +1224,7 @@ fn provider_from_row(row: sqlx::sqlite::SqliteRow) -> Result<ProviderConfig> {
 
 fn provider_model_from_row(row: sqlx::sqlite::SqliteRow) -> Result<ProviderModelConfig> {
     Ok(ProviderModelConfig {
+        image_generation: row.try_get("image_generation")?,
         id: row.try_get("id")?,
         provider_id: row.try_get("provider_id")?,
         sort_order: row.try_get("sort_order")?,
@@ -1133,6 +1246,9 @@ fn provider_model_from_row(row: sqlx::sqlite::SqliteRow) -> Result<ProviderModel
         anthropic_max_tokens: optional_u64(&row, "anthropic_max_tokens")?,
         anthropic_thinking_effort: row.try_get("anthropic_thinking_effort")?,
         thinking_budget_tokens: optional_u64(&row, "thinking_budget_tokens")?,
+        preset_context: row.try_get("preset_context")?,
+        preset_effort: row.try_get("preset_effort")?,
+        preset_fast: optional_bool(&row, "preset_fast")?,
         created_at_ms: row.try_get("created_at_ms")?,
         updated_at_ms: row.try_get("updated_at_ms")?,
     })
@@ -1190,6 +1306,9 @@ fn model_from_row(row: sqlx::sqlite::SqliteRow) -> Result<ModelConfig> {
         anthropic_max_tokens: optional_u64(&row, "anthropic_max_tokens")?,
         anthropic_thinking_effort: row.try_get("anthropic_thinking_effort")?,
         thinking_budget_tokens: optional_u64(&row, "thinking_budget_tokens")?,
+        preset_context: row.try_get("preset_context")?,
+        preset_effort: row.try_get("preset_effort")?,
+        preset_fast: optional_bool(&row, "preset_fast")?,
         created_at_ms: row.try_get("created_at_ms")?,
         updated_at_ms: row.try_get("updated_at_ms")?,
     })
@@ -1219,6 +1338,12 @@ fn optional_u64(row: &sqlx::sqlite::SqliteRow, column: &str) -> Result<Option<u6
             u64::try_from(value).map_err(|_| Error::Config(format!("{column} cannot be negative")))
         })
         .transpose()
+}
+
+fn optional_bool(row: &sqlx::sqlite::SqliteRow, column: &str) -> Result<Option<bool>> {
+    Ok(row
+        .try_get::<Option<i64>, _>(column)?
+        .map(|value| value != 0))
 }
 
 fn to_i64(value: u64) -> Result<i64> {
@@ -1256,6 +1381,9 @@ mod tests {
             anthropic_max_tokens: None,
             anthropic_thinking_effort: None,
             thinking_budget_tokens: None,
+            preset_context: None,
+            preset_effort: None,
+            preset_fast: None,
         }
     }
 
@@ -1282,6 +1410,7 @@ mod tests {
             models: models
                 .into_iter()
                 .map(|id| ProviderModelInput {
+                    image_generation: false,
                     model_id: id.into(),
                     display_name: None,
                     tooltip_data: String::new(),
@@ -1293,9 +1422,70 @@ mod tests {
                     anthropic_max_tokens: None,
                     anthropic_thinking_effort: None,
                     thinking_budget_tokens: None,
+                    preset_context: None,
+                    preset_effort: None,
+                    preset_fast: None,
                 })
                 .collect(),
         }
+    }
+
+    #[tokio::test]
+    async fn image_generation_gemini_archive_preserves_purpose() {
+        let store = Store::connect("sqlite::memory:").await.unwrap();
+        let mut input = provider_input(vec!["gemini-art"]);
+        input.model_type = ModelType::Gemini;
+        input.base_url = "https://example.invalid".into();
+        input.models[0].image_generation = true;
+        store.create_provider(&input).await.unwrap();
+        let archive = store.export_portable_archive().await.unwrap();
+        let destination = Store::connect("sqlite::memory:").await.unwrap();
+        destination
+            .import_portable_archive(&archive, false)
+            .await
+            .unwrap();
+        assert!(destination.models().await.unwrap().is_empty());
+        let models = destination.image_models().await.unwrap();
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].model_type, ModelType::Gemini);
+        assert_eq!(models[0].model_id, "gemini-art");
+    }
+
+    #[tokio::test]
+    async fn image_generation_is_separate_from_chat_and_follows_provider_visibility() {
+        let store = Store::connect("sqlite::memory:").await.unwrap();
+        let mut input = provider_input(vec!["chat", "art"]);
+        input.models[1].image_generation = true;
+        let provider = store.create_provider(&input).await.unwrap();
+        let art = &provider.models[1];
+        assert!(art.image_generation);
+        assert_eq!(store.models().await.unwrap().len(), 1);
+        assert!(store.model(&art.id).await.unwrap().is_none());
+        assert_eq!(store.image_models().await.unwrap()[0].id, art.id);
+        let settings = control_api::ImageGenerationSettings {
+            mode: control_api::ImageGenerationMode::Fixed,
+            model_hash: Some(art.id.clone()),
+        };
+        store.set_image_settings(&settings).await.unwrap();
+        assert_eq!(store.image_settings().await.unwrap(), settings);
+        let archive = store.export_portable_archive().await.unwrap();
+        let destination = Store::connect("sqlite::memory:").await.unwrap();
+        for overwrite in [false, true] {
+            destination
+                .import_portable_archive(&archive, overwrite)
+                .await
+                .unwrap();
+            assert_eq!(destination.models().await.unwrap().len(), 1);
+            assert_eq!(destination.image_models().await.unwrap()[0].model_id, "art");
+            assert_eq!(
+                destination.image_settings().await.unwrap().mode,
+                control_api::ImageGenerationMode::Off
+            );
+        }
+        input.enabled = false;
+        store.update_provider(&provider.id, &input).await.unwrap();
+        assert!(store.image_models().await.unwrap().is_empty());
+        assert!(store.set_image_settings(&settings).await.is_err());
     }
 
     #[tokio::test]
@@ -1314,6 +1504,7 @@ mod tests {
                 &provider.id,
                 &original_model_id,
                 &ProviderModelUpdateInput {
+                    image_generation: false,
                     display_name: "主力 DeepSeek".into(),
                     tooltip_data: "高速通道".into(),
                     visible_clients: Some(vec![HarnessClient::Cursor, HarnessClient::ClaudeCode]),
@@ -1324,6 +1515,9 @@ mod tests {
                     anthropic_max_tokens: None,
                     anthropic_thinking_effort: None,
                     thinking_budget_tokens: None,
+                    preset_context: Some("500k".into()),
+                    preset_effort: Some("medium".into()),
+                    preset_fast: Some(true),
                 },
             )
             .await
@@ -1335,6 +1529,7 @@ mod tests {
                 &provider.id,
                 &[
                     ProviderModelInput {
+                        image_generation: false,
                         model_id: "deepseek-v4-pro".into(),
                         display_name: None,
                         tooltip_data: String::new(),
@@ -1346,8 +1541,12 @@ mod tests {
                         anthropic_max_tokens: None,
                         anthropic_thinking_effort: None,
                         thinking_budget_tokens: None,
+                        preset_context: None,
+                        preset_effort: None,
+                        preset_fast: None,
                     },
                     ProviderModelInput {
+                        image_generation: false,
                         model_id: "deepseek-v4-flash".into(),
                         display_name: None,
                         tooltip_data: String::new(),
@@ -1359,6 +1558,9 @@ mod tests {
                         anthropic_max_tokens: None,
                         anthropic_thinking_effort: None,
                         thinking_budget_tokens: None,
+                        preset_context: None,
+                        preset_effort: None,
+                        preset_fast: None,
                     },
                 ],
             )
@@ -1376,6 +1578,9 @@ mod tests {
             vec!["medium", "high", "max"]
         );
         assert_eq!(synced.models[0].context_window_tokens, Some(1_000_000));
+        assert_eq!(synced.models[0].preset_context.as_deref(), Some("500k"));
+        assert_eq!(synced.models[0].preset_effort.as_deref(), Some("medium"));
+        assert_eq!(synced.models[0].preset_fast, Some(true));
         assert_eq!(synced.models[1].model_id, "deepseek-v4-flash");
 
         // Restricting parent provider's enabled_clients intersects with model overrides.
@@ -1434,6 +1639,7 @@ mod tests {
             .sync_provider_models(
                 &provider.id,
                 &[ProviderModelInput {
+                    image_generation: false,
                     model_id: "deepseek-v4-flash".into(),
                     display_name: None,
                     tooltip_data: String::new(),
@@ -1445,6 +1651,9 @@ mod tests {
                     anthropic_max_tokens: None,
                     anthropic_thinking_effort: None,
                     thinking_budget_tokens: None,
+                    preset_context: None,
+                    preset_effort: None,
+                    preset_fast: None,
                 }],
             )
             .await
@@ -1461,6 +1670,7 @@ mod tests {
                 &provider.id,
                 &[
                     ProviderModelInput {
+                        image_generation: false,
                         model_id: "deepseek-v4-pro".into(),
                         display_name: None,
                         tooltip_data: String::new(),
@@ -1472,8 +1682,12 @@ mod tests {
                         anthropic_max_tokens: None,
                         anthropic_thinking_effort: None,
                         thinking_budget_tokens: None,
+                        preset_context: None,
+                        preset_effort: None,
+                        preset_fast: None,
                     },
                     ProviderModelInput {
+                        image_generation: false,
                         model_id: "deepseek-v4-flash".into(),
                         display_name: None,
                         tooltip_data: String::new(),
@@ -1485,6 +1699,9 @@ mod tests {
                         anthropic_max_tokens: None,
                         anthropic_thinking_effort: None,
                         thinking_budget_tokens: None,
+                        preset_context: None,
+                        preset_effort: None,
+                        preset_fast: None,
                     },
                 ],
             )

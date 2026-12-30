@@ -15,6 +15,7 @@ pub(super) enum TraceEvent {
         conversation_id: Option<String>,
         route: String,
         model_id: Option<String>,
+        http_version: Option<&'static str>,
     },
     Resume {
         request_id: String,

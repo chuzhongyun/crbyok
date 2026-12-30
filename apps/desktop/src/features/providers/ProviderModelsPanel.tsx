@@ -8,15 +8,13 @@ import { TextInput } from "../../ui/FormControls";
 import { Icon } from "../../ui/Icon";
 import { SegmentedGroup } from "../../ui/SegmentedGroup";
 import { checkIcon, chevronDownIcon, chevronUpIcon } from "../../ui/icons";
-import {
-  effectiveModelClients,
-  formatClientBadgeSummary,
-  normalizeHarnessClients,
-} from "./ClientTargetPicker";
-import { ModelTestResult, type ModelTestState } from "./ModelTestResult";
+import { effectiveModelClients, normalizeHarnessClients } from "../../shared/utils/modelClients";
+import { formatClientBadgeSummary } from "./ClientTargetPicker";
+import { ModelPurpose } from "../models/ModelPurpose";
+import { ModelTestResult, type ModelTestState } from "../models/ModelTestResult";
 import styles from "./ProvidersPage.module.scss";
 
-type FilterTab = "all" | "selected";
+type FilterTab = "all" | "selected" | "image";
 
 const COLLAPSE_THRESHOLD = 14;
 
@@ -46,6 +44,7 @@ export function ProviderModelsPanel({
   const [tab, setTab] = useState<FilterTab>("all");
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
+  const [manualImage, setManualImage] = useState(false);
   const [manualModelId, setManualModelId] = useState("");
 
   const providerClients = useMemo(
@@ -79,6 +78,7 @@ export function ProviderModelsPanel({
   const visibleModelIds = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
     return allModelIds.filter((modelId) => {
+      if (tab === "image" && !enabledByModelId.get(modelId)?.image_generation) return false;
       if (tab === "selected" && !enabledByModelId.has(modelId)) return false;
       if (!needle) return true;
       const enabled = enabledByModelId.get(modelId);
@@ -99,6 +99,7 @@ export function ProviderModelsPanel({
     const existing = enabledByModelId.get(modelId);
     if (existing) {
       return {
+        image_generation: existing.image_generation,
         model_id: existing.model_id,
         display_name: existing.display_name,
         tooltip_data: existing.tooltip_data,
@@ -151,9 +152,11 @@ export function ProviderModelsPanel({
       setManualModelId("");
       return;
     }
-    const nextIds = [...provider.models.map((item) => item.model_id), trimmed];
     setManualModelId("");
-    void onSyncModels(nextIds.map(toInput));
+    void onSyncModels([
+      ...provider.models.map((item) => toInput(item.model_id)),
+      { ...toInput(trimmed), image_generation: manualImage && provider.type !== "anthropic" },
+    ]);
   };
 
   const activeResults = provider.models
@@ -163,7 +166,6 @@ export function ProviderModelsPanel({
   return (
     <Card className={styles.panelCard}>
       <div className={styles.modelsFieldLayout}>
-        <div className={styles.modelsFieldLabel}>{t("模型")}</div>
 
         <div className={styles.modelsFieldMain}>
           <div className={styles.modelsTopRow}>
@@ -181,6 +183,9 @@ export function ProviderModelsPanel({
                 onClick={() => setTab("selected")}
               >
                 {t("仅所选 ({count})", { count: provider.models.length })}
+              </button>
+              <button type="button" aria-pressed={tab === "image"} onClick={() => setTab("image")}>
+                {t("生图模型")}
               </button>
             </SegmentedGroup>
 
@@ -217,7 +222,7 @@ export function ProviderModelsPanel({
                     <div className={styles.chipGrid}>
                       {group.items.map((modelId) => {
                         const enabled = enabledByModelId.get(modelId);
-                        const contextTag = formatContextShort(enabled?.context_window_tokens);
+                        const contextTag = enabled?.image_generation ? t("图片生成") : formatContextShort(enabled?.context_window_tokens);
                         return (
                           <ModelChip
                             key={modelId}
@@ -265,6 +270,7 @@ export function ProviderModelsPanel({
                   }
                 }}
               />
+              {provider.type !== "anthropic" && <ModelPurpose image={manualImage} onChange={setManualImage} />}
               <Button size="small" disabled={busy || !manualModelId.trim()} onClick={addManualModel}>
                 {t("添加模型")}
               </Button>
@@ -276,7 +282,7 @@ export function ProviderModelsPanel({
               </Button>
               <Button
                 size="small"
-                disabled={busy || (!anyTesting && provider.models.length === 0)}
+                disabled={busy || (!anyTesting && !provider.models.some((model) => !model.image_generation))}
                 onClick={() => void (anyTesting ? onCancelProviderTests() : onTestProviderModels())}
               >
                 {anyTesting ? t("取消测试") : t("测试模型")}
@@ -291,12 +297,15 @@ export function ProviderModelsPanel({
             </div>
 
             <span className={styles.discoveredMeta}>
-              {formatDiscoveredMeta(provider.discovered_at_ms)}
+              {formatDiscoveredMeta(provider.discovered_at_ms)} · {t("模型测试将发送真实请求，可能产生费用。")}
             </span>
           </div>
 
           {activeResults.length > 0 && (
             <div className={styles.providerTestList}>
+              {anyTesting && activeResults.length > 1 && <span role="status">
+                {t("已完成 {done} / {total}", { done: activeResults.filter((item) => !item.testing).length, total: activeResults.length })}
+              </span>}
               {activeResults.map(({ model, testing, result }) => (
                 <div className={styles.providerTestRow} key={model.id}>
                   <span className={styles.providerTestName}>{model.display_name}</span>
@@ -328,7 +337,7 @@ function ModelChip({
 }) {
   const checked = Boolean(enabled);
   const label = enabled && enabled.display_name !== modelId ? enabled.display_name : modelId;
-  const clientBadge = enabled
+  const clientBadge = enabled && !enabled.image_generation
     ? formatClientBadgeSummary(
       effectiveModelClients(providerClients, enabled.visible_clients),
       providerClients,

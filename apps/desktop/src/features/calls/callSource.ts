@@ -5,7 +5,7 @@ import { formatCursorDisplayName, preferences } from "../../app/preferences";
 import { modelProviderName, providerDomain } from "../../shared/utils/modelProvider";
 import { claudeIcon, openAiIcon } from "../../ui/icons";
 
-export type CallClientKind = "cursor" | "claude_code" | "codex" | "external_api" | "model_test";
+export type CallClientKind = "cursor" | "claude_code" | "claude_desktop" | "codex" | "external_api" | "model_test";
 
 export type CallClientInfo = {
   kind: CallClientKind;
@@ -13,9 +13,14 @@ export type CallClientInfo = {
   icon?: IconifyIcon | string;
 };
 
+export function callModelLabel(call: Pick<CallSummary, "routing" | "display_name" | "model_id">): string {
+  const model = call.display_name || call.model_id;
+  return call.routing ? `${call.routing.group_name} → ${model}` : model;
+}
+
 /**
  * Resolves which client/caller originated a recorded call from its `call_id` prefix
- * and route metadata (`Cursor / Grok Build`, `Claude Code`, `Codex`, `外部 API`, `模型测试`).
+ * and route metadata (`Cursor` / `Grok Build`, `Claude Code`, `Codex`, `外部 API`, `模型测试`).
  */
 export function resolveCallClient(
   call: Pick<CallSummary, "call_id" | "call_kind" | "route">,
@@ -26,6 +31,9 @@ export function resolveCallClient(
   }
   if (id.startsWith("harness:claude-code:")) {
     return { kind: "claude_code", label: "Claude Code", icon: claudeIcon };
+  }
+  if (id.startsWith("harness:claude-desktop:")) {
+    return { kind: "claude_desktop", label: "Claude Desktop", icon: claudeIcon };
   }
   if (id.startsWith("external-api:")) {
     return { kind: "external_api", label: t("外部 API") };

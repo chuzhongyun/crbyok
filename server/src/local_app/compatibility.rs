@@ -22,7 +22,6 @@ const REMOTE_COMPATIBILITY_SOURCE_URL: &str =
 const CACHE_FILE_NAME: &str = "cursor-compatibility.json";
 const REFRESH_TTL: Duration = Duration::from_secs(5 * 60);
 const RETRY_BACKOFF: Duration = Duration::from_secs(60);
-const STATUS_WAIT_BUDGET: Duration = Duration::from_millis(1500);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_RESPONSE_BYTES: usize = 64 * 1024;
 
@@ -102,7 +101,6 @@ pub(super) struct CompatibilityCache {
     cache_path: Option<PathBuf>,
     refresh_ttl: Duration,
     retry_backoff: Duration,
-    wait_budget: Duration,
     fetch_timeout: Duration,
     inner: Arc<CacheInner>,
 }
@@ -173,7 +171,6 @@ impl CompatibilityCache {
             cache_path,
             REFRESH_TTL,
             RETRY_BACKOFF,
-            STATUS_WAIT_BUDGET,
             FETCH_TIMEOUT,
         )
     }
@@ -183,7 +180,6 @@ impl CompatibilityCache {
         cache_path: Option<PathBuf>,
         refresh_ttl: Duration,
         retry_backoff: Duration,
-        wait_budget: Duration,
         fetch_timeout: Duration,
     ) -> Self {
         let embedded = embedded_bounds();
@@ -197,7 +193,6 @@ impl CompatibilityCache {
             cache_path,
             refresh_ttl,
             retry_backoff,
-            wait_budget,
             fetch_timeout,
             inner: Arc::new(CacheInner {
                 state: Mutex::new(CacheState {
@@ -295,12 +290,11 @@ impl CompatibilityCache {
             });
         }
 
-        let wait_limit = if force {
-            self.fetch_timeout
-        } else {
-            self.wait_budget
-        };
-        let _ = tokio::time::timeout(wait_limit, rx.changed()).await;
+        // Status reads always have embedded or cached bounds. Only an
+        // explicit recheck may put network latency on the request path.
+        if force {
+            let _ = tokio::time::timeout(self.fetch_timeout, rx.changed()).await;
+        }
     }
 }
 
@@ -467,33 +461,100 @@ fn package_paths() -> Vec<PathBuf> {
     let home = dirs::home_dir();
     match env::consts::OS {
         "macos" => {
-            paths.push(PathBuf::from(
-                "/Applications/Cursor.app/Contents/Resources/app/package.json",
-            ));
-            if let Some(home) = home {
-                paths
-                    .push(home.join("Applications/Cursor.app/Contents/Resources/app/package.json"));
+            for app_name in ["Grok Build.app", "Cursor.app"] {
+                paths.push(
+                    PathBuf::from("/Applications")
+                        .join(app_name)
+                        .join("Contents/Resources/app/package.json"),
+                );
+                if let Some(home) = home.as_ref() {
+                    paths.push(
+                        home.join("Applications")
+                            .join(app_name)
+                            .join("Contents/Resources/app/package.json"),
+                    );
+                }
             }
         }
         "windows" => {
             if let Some(local) = env::var_os("LOCALAPPDATA") {
-                paths.push(PathBuf::from(local).join("Programs/Cursor/resources/app/package.json"));
+                paths
+                    .push(PathBuf::from(&local).join("Programs/Cursor/resources/app/package.json"));
+                paths.push(
+                    PathBuf::from(local).join("Programs/Grok Build/resources/app/package.json"),
+                );
             }
             if let Some(program_files) = env::var_os("PROGRAMFILES") {
-                paths.push(PathBuf::from(program_files).join("Cursor/resources/app/package.json"));
+                paths.push(PathBuf::from(&program_files).join("Cursor/resources/app/package.json"));
+                paths.push(
+                    PathBuf::from(program_files).join("Grok Build/resources/app/package.json"),
+                );
             }
         }
         "linux" => {
-            paths.extend([
-                PathBuf::from("/usr/share/cursor/resources/app/package.json"),
-                PathBuf::from("/usr/lib/cursor/resources/app/package.json"),
-                PathBuf::from("/opt/Cursor/resources/app/package.json"),
-            ]);
-            if let Some(home) = home {
-                paths.push(home.join(".local/share/cursor/resources/app/package.json"));
-            }
+            #[cfg(target_os = "linux")]
+            paths.extend(linux_running_package_paths());
+            paths.extend(linux_static_package_paths(home.as_deref()));
         }
         _ => {}
+    }
+    paths
+}
+
+fn linux_static_package_paths(home: Option<&Path>) -> Vec<PathBuf> {
+    let mut paths = vec![
+        PathBuf::from("/usr/share/grok-build/resources/app/package.json"),
+        PathBuf::from("/usr/lib/grok-build/resources/app/package.json"),
+        PathBuf::from("/opt/Grok Build/resources/app/package.json"),
+        PathBuf::from("/opt/grok-build/resources/app/package.json"),
+        PathBuf::from("/usr/share/cursor/resources/app/package.json"),
+        PathBuf::from("/usr/lib/cursor/resources/app/package.json"),
+        PathBuf::from("/opt/Cursor/resources/app/package.json"),
+        PathBuf::from("/opt/cursor/resources/app/package.json"),
+        PathBuf::from("/snap/cursor/current/usr/share/cursor/resources/app/package.json"),
+        PathBuf::from("/var/lib/flatpak/app/com.cursor.Cursor/current/active/files/share/cursor/resources/app/package.json"),
+    ];
+    if let Some(home) = home {
+        paths.push(home.join(".local/share/grok-build/resources/app/package.json"));
+        paths.push(home.join(".local/share/cursor/resources/app/package.json"));
+        paths.push(home.join(".local/share/flatpak/app/com.cursor.Cursor/current/active/files/share/cursor/resources/app/package.json"));
+    }
+    paths
+}
+
+#[cfg(target_os = "linux")]
+fn linux_running_package_paths() -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    let Ok(entries) = fs::read_dir("/proc") else {
+        return paths;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(pid_str) = name.to_str() else {
+            continue;
+        };
+        if !pid_str.bytes().all(|b| b.is_ascii_digit()) {
+            continue;
+        }
+        let comm = fs::read_to_string(entry.path().join("comm")).unwrap_or_default();
+        let comm = comm.trim();
+        if !matches!(comm, "cursor" | "Cursor" | "grok-build") {
+            continue;
+        }
+        let Ok(exe) = fs::read_link(entry.path().join("exe")) else {
+            continue;
+        };
+        if let Some(parent) = exe.parent() {
+            for rel in [
+                "resources/app/package.json",
+                "usr/share/cursor/resources/app/package.json",
+            ] {
+                let candidate = parent.join(rel);
+                if candidate.is_file() && !paths.contains(&candidate) {
+                    paths.push(candidate);
+                }
+            }
+        }
     }
     paths
 }
@@ -647,11 +708,17 @@ mod tests {
             Duration::from_secs(300),
             Duration::from_secs(60),
             Duration::from_secs(2),
-            Duration::from_secs(2),
         );
 
-        // First status read fetches from remote and updates memory + disk cache.
+        let mut updated = cache.inner.generation.subscribe();
         cache.refresh_if_stale(&clients, false).await;
+        // No yield before the background fetch, even for a second reader.
+        cache.refresh_if_stale(&clients, false).await;
+        assert!(!updated.has_changed().unwrap());
+        tokio::time::timeout(Duration::from_secs(3), updated.changed())
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(cache.current_bounds().max, [3, 50, 0]);
         assert_eq!(hits.load(Ordering::Acquire), 1);
 
@@ -671,7 +738,6 @@ mod tests {
             Some(cache_path),
             Duration::from_secs(300),
             Duration::from_secs(60),
-            Duration::from_secs(2),
             Duration::from_secs(2),
         );
         assert_eq!(reloaded.current_bounds().max, [3, 60, 0]);
@@ -707,10 +773,17 @@ mod tests {
             Duration::from_secs(300),
             Duration::from_secs(60),
             Duration::from_secs(2),
-            Duration::from_secs(2),
         );
 
+        let mut updated = cache.inner.generation.subscribe();
         cache.refresh_if_stale(&clients, false).await;
+        // No yield before the background fetch, even for a second reader.
+        cache.refresh_if_stale(&clients, false).await;
+        assert!(!updated.has_changed().unwrap());
+        tokio::time::timeout(Duration::from_secs(3), updated.changed())
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(cache.current_bounds(), embedded_bounds());
         assert_eq!(hits.load(Ordering::Acquire), 1);
 
@@ -720,7 +793,15 @@ mod tests {
 
         // Invalidate (e.g. after proxy settings change) allows immediate retry.
         cache.invalidate();
+        let mut updated = cache.inner.generation.subscribe();
         cache.refresh_if_stale(&clients, false).await;
+        // No yield before the background fetch, even for a second reader.
+        cache.refresh_if_stale(&clients, false).await;
+        assert!(!updated.has_changed().unwrap());
+        tokio::time::timeout(Duration::from_secs(3), updated.changed())
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(hits.load(Ordering::Acquire), 2);
 
         server.abort();

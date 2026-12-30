@@ -39,7 +39,9 @@ pub struct ToolResultContent {
     pub is_error: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<ToolImageReference>,
-    #[serde(skip)]
+    // Inline tool images from Cursor roots must survive checkpoint persistence.
+    // Locally read images still use the Blob reference and hydrate only on projections.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub provider_parts: Vec<ContentPart>,
 }
 

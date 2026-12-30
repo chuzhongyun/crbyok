@@ -554,3 +554,17 @@ async fn fuzz_portable_archive_import_rejects_mutated_zip_buffers_without_panick
     }
     assert!(store.verify_integrity().await.unwrap().runtime_ok);
 }
+
+#[tokio::test]
+async fn trace_owner_lookup_uses_the_digest_index() {
+    let (_dir, store) = fixtures::temp_store().await;
+    let sql:String=sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='cursor_run_trace_artifacts' AND name='cursor_run_trace_artifacts_digest'").fetch_one(store.pool()).await.unwrap();
+    let plans = sqlx::query_as::<_, (i64, i64, i64, String)>(
+        "EXPLAIN QUERY PLAN SELECT 1 FROM cursor_run_trace_artifacts WHERE digest=?",
+    )
+    .bind(vec![0u8; 32])
+    .fetch_all(store.pool())
+    .await
+    .unwrap();
+    assert!(plans.iter().any(|plan| plan.3.contains(&sql)));
+}

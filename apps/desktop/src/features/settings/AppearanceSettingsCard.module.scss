@@ -1,10 +1,23 @@
 .themeActions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
 }
 
-.selected {
+.themeActions button::before {
+  content: "";
+  height: 14px;
+  width: 16px;
+  border: 1px solid var(--vscode-input-border);
+  border-radius: 4px;
+  background: linear-gradient(115deg, #fff 50%, #16191e 50%);
+}
+.themeActions [data-scheme="default-dark"]::before { background: #16191e; }
+.themeActions [data-scheme="default-light"]::before { background: #fff; }
+.themeActions .selected {
+  color: var(--vscode-list-activeSelectionForeground);
+  background: var(--vscode-list-activeSelectionBackground);
   border-color: var(--vscode-focusBorder);
 }
 

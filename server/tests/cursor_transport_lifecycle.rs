@@ -70,3 +70,32 @@ async fn dropping_an_output_subscription_does_not_remove_the_transport() {
 
     handle.command(TransportCommand::Disconnect).await.unwrap();
 }
+
+#[tokio::test]
+async fn delayed_upstream_cleanup_cannot_remove_a_reused_request_id() {
+    use crbyok_server::cursor::TransportRoute;
+    let (_dir, reg) = registry().await;
+    reg.mark_upstream("same").await;
+    let TransportRoute::Upstream(first) = reg.wait_route("same").await else {
+        panic!()
+    };
+    reg.finish_upstream("same".into(), first);
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while reg.upstream("same").await {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    reg.mark_upstream("same").await;
+    reg.finish_upstream("same".into(), first);
+    tokio::task::yield_now().await;
+    let TransportRoute::Upstream(next) = reg
+        .wait_route_with_timeout("same", Duration::from_millis(100))
+        .await
+    else {
+        panic!()
+    };
+    assert_ne!(first, next);
+    reg.shutdown().await;
+}

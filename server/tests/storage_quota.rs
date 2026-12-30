@@ -236,3 +236,119 @@ async fn register_trace(store: &Store, request_id: &str, received_at_ms: i64) ->
 }
 
 use crbyok_server::storage::BlobId;
+
+#[tokio::test]
+async fn pressure_shrinks_the_file_oldest_first_without_touching_active_calls_or_summaries() {
+    let (_directory, store) = fixtures::temp_store().await;
+    let now = now_ms();
+    let limit = 64 * 1024 * 1024;
+    store
+        .set_storage_quota(StorageQuota {
+            limit_bytes: Some(limit),
+        })
+        .await
+        .unwrap();
+    for (id, age, mib) in [
+        ("running", 3000, 8),
+        ("old", 2000, 16),
+        ("recent", 1000, 48),
+    ] {
+        sqlx::query(
+            "INSERT INTO llm_calls(
+            call_id, run_id, conversation_id, provider_call_index, provider_type,
+            provider_url, request_type, request_url, model_id, display_name, status,
+            created_at_ms, finished_at_ms, message_count, tool_count, detailed
+        ) VALUES (?, 'run','thread',0,'chat','url','chat','url','model','Model',?, ?, ?, 1,0,1)",
+        )
+        .bind(id)
+        .bind(if id == "running" {
+            "running"
+        } else {
+            "completed"
+        })
+        .bind(now - age)
+        .bind((id != "running").then_some(now - 1))
+        .execute(store.pool())
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO llm_call_requests VALUES (?, '{}','{}',4)")
+            .bind(id)
+            .execute(store.pool())
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO llm_call_response_chunks VALUES (?,1,0,zeroblob(?2),?2)")
+            .bind(id)
+            .bind(mib * 1024 * 1024)
+            .execute(store.pool())
+            .await
+            .unwrap();
+    }
+    assert!(store.quota_status().await.unwrap().used_bytes > limit);
+    let report = store.retention_pass(now).await.unwrap();
+    assert_eq!(report.removed_call_details, 1);
+    assert_eq!(report.removed_call_detail_bytes, 16 * 1024 * 1024 + 4);
+    let after = store.quota_status().await.unwrap();
+    assert!(after.used_bytes < limit, "{after:?}");
+    assert_eq!(store.statistics_storage().await.unwrap().call_count, 3);
+    for table in ["llm_call_requests", "llm_call_response_chunks"] {
+        let ids: Vec<String> =
+            sqlx::query_scalar(&format!("SELECT call_id FROM {table} ORDER BY call_id"))
+                .fetch_all(store.pool())
+                .await
+                .unwrap();
+        assert_eq!(ids, ["recent", "running"]);
+    }
+    assert_eq!(
+        store
+            .retention_pass(now)
+            .await
+            .unwrap()
+            .removed_call_details,
+        0
+    );
+}
+
+#[tokio::test]
+async fn protected_usage_suspends_new_diagnostics_without_changing_the_setting() {
+    let (_directory, store) = fixtures::temp_store().await;
+    store.set_detailed_logging(true).await.unwrap();
+    store
+        .set_storage_quota(StorageQuota {
+            limit_bytes: Some(64 * 1024 * 1024),
+        })
+        .await
+        .unwrap();
+    // A non-disposable allocation, like conversation history, must survive.
+    sqlx::query("CREATE TABLE protected_fixture (payload BLOB)")
+        .execute(store.pool())
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO protected_fixture VALUES (zeroblob(68157440))")
+        .execute(store.pool())
+        .await
+        .unwrap();
+    store.retention_pass(now_ms()).await.unwrap();
+    assert!(store.detailed_logging().await.unwrap());
+    assert!(!store
+        .start_cursor_trace_if_detailed("blocked", None, "route", None, None)
+        .await
+        .unwrap());
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT length(payload) FROM protected_fixture")
+            .fetch_one(store.pool())
+            .await
+            .unwrap(),
+        68157440
+    );
+    store
+        .set_storage_quota(StorageQuota {
+            limit_bytes: Some(GIB),
+        })
+        .await
+        .unwrap();
+    store.retention_pass(now_ms()).await.unwrap();
+    assert!(store
+        .start_cursor_trace_if_detailed("allowed", None, "route", None, None)
+        .await
+        .unwrap());
+}

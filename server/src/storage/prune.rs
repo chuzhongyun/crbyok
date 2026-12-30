@@ -143,11 +143,39 @@ impl Store {
         // check and the write, and `activate()` takes the same lock.
         let _write = self.writes.lock_low().await;
         let mut outcomes = Vec::with_capacity(conversation_ids.len());
+        let mut any_changed = false;
+        let mut removed_messages = 0_i64;
+        let mut removed_objects = 0_i64;
         for conversation_id in conversation_ids {
-            outcomes.push(
-                self.prune_conversation(conversation_id, cutoff_ms, mode)
-                    .await?,
-            );
+            let outcome = self
+                .prune_conversation(conversation_id, cutoff_ms, mode)
+                .await?;
+            if !outcome.disposition.is_skipped() {
+                any_changed = true;
+                removed_messages = removed_messages.saturating_add(outcome.removed_messages);
+                removed_objects = removed_objects.saturating_add(outcome.removed_objects);
+            }
+            outcomes.push(outcome);
+        }
+        if any_changed {
+            let _ = self.reclaim_free_pages().await;
+            let action = match mode {
+                PruneMode::Delete => "prune_delete",
+                PruneMode::Truncate => "prune_truncate",
+            };
+            let trigger = if cutoff_ms.is_some() {
+                "automatic"
+            } else {
+                "manual"
+            };
+            let detail = serde_json::json!({
+                "conversations": outcomes.iter().filter(|o| !o.disposition.is_skipped()).count(),
+                "removed_messages": removed_messages,
+                "removed_objects": removed_objects,
+            });
+            let _ = self
+                .record_storage_event(now_ms(), trigger, action, "conversations", 0, &detail)
+                .await;
         }
         Ok(outcomes)
     }
@@ -470,6 +498,20 @@ impl Store {
 
         let messages =
             Self::reclaim_unreachable_history_tx(tx, conversation_id, checkpoint).await?;
+        // Recalculate denormalized counters so list views immediately reflect
+        // the truncated size instead of displaying the pre-truncation bytes.
+        sqlx::query(
+            "UPDATE conversations
+             SET message_count = (SELECT COUNT(*) FROM messages WHERE conversation_id = ?1),
+                 payload_bytes = (
+                     SELECT COALESCE(SUM(LENGTH(CAST(payload_json AS BLOB))), 0)
+                     FROM messages WHERE conversation_id = ?1
+                 )
+             WHERE conversation_id = ?1",
+        )
+        .bind(conversation_id)
+        .execute(&mut **tx)
+        .await?;
         // Objects owned only by the dropped lineage: whatever the surviving
         // history no longer references.
         let owned_after = Self::conversation_attachment_digests_tx(tx, conversation_id).await?;

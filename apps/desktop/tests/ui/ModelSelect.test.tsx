@@ -47,6 +47,27 @@ afterEach(() => {
 });
 
 describe("ModelSelect", () => {
+  it("keeps the field name accessible without repeating it beside a selected model", () => {
+    render(<ModelSelect mode="single" label="默认模型" options={manyOptions} value={manyOptions[0].value} onChange={() => {}} />);
+    const trigger = screen.getByRole("button", { name: /默认模型/ });
+    expect(trigger.textContent).toBe(manyOptions[0].label);
+  });
+
+  it("distinguishes an empty routing group from an unfiltered list", () => {
+    render(<ModelSelect mode="multiple" label="选择成员" emptyLabel="未选择" options={manyOptions} value={[]} onChange={() => {}} />);
+    expect(screen.getByRole("button").textContent).toContain("未选择");
+  });
+
+  it("dismisses with Escape before options mount and returns focus to the trigger", () => {
+    render(<ModelSelect mode="single" label="模型" options={[]} value="" onChange={() => {}} />);
+    const trigger = screen.getByRole("button");
+    fireEvent.click(trigger);
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    fireEvent.keyDown(trigger, { key: "Escape" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(trigger).toHaveFocus();
+  });
+
   it("caps menu height and subtracts menu chrome so the listbox never clips at the bottom", async () => {
     render(
       <ModelSelect

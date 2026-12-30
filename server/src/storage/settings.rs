@@ -10,13 +10,19 @@ use super::{now_ms, Store};
 const PORT_SETTINGS_KEY: &str = "network_ports";
 pub(crate) const PROXY_SETTINGS_KEY: &str = "outbound_proxy";
 pub(crate) const EXTERNAL_API_SETTINGS_KEY: &str = "external_api";
+pub const MIN_EXTERNAL_API_BODY_SIZE_MIB: u16 = 1;
+pub const MAX_EXTERNAL_API_BODY_SIZE_MIB: u16 = 512;
+pub const DEFAULT_EXTERNAL_API_BODY_SIZE_MIB: u16 = 64;
 const TAB_SETTINGS_KEY: &str = "cursor_tab";
 const INSTALLATION_ID_KEY: &str = "installation_id";
 const DESKTOP_SETTINGS_KEY: &str = "desktop_lifecycle";
 const CURSOR_ERROR_SETTINGS_KEY: &str = "cursor_error_settings";
 const COMMIT_SETTINGS_KEY: &str = "commit_settings";
+const REVIEW_SETTINGS_KEY: &str = "cursor_review_settings";
 const CURSOR_TAKEOVER_ENABLED_KEY: &str = "cursor_takeover_enabled";
-const PRICING_SETTINGS_KEY: &str = "token_pricing";
+const CURSOR_OFFICIAL_MODELS_KEY: &str = "cursor_official_models";
+const CURSOR_HTTP2_PREFERRED_KEY: &str = "cursor_http2_preferred";
+const CURSOR_MOLTEN_RELAY_ENABLED_KEY: &str = "cursor_molten_relay_enabled";
 const STORAGE_RETENTION_KEY: &str = "storage_retention";
 const STORAGE_QUOTA_KEY: &str = "storage_quota";
 const PLUGIN_REGISTRIES_KEY: &str = "plugin_registries";
@@ -24,6 +30,10 @@ const DEFAULT_HEADERS_KEY: &str = "default_headers";
 const REDACTION_SETTINGS_KEY: &str = "redaction_settings";
 const HARNESS_CODEX_SETTINGS_KEY: &str = "harness_codex";
 const HARNESS_CLAUDE_CODE_SETTINGS_KEY: &str = "harness_claude_code";
+const HARNESS_CLAUDE_DESKTOP_SETTINGS_KEY: &str = "harness_claude_desktop";
+const HARNESS_CLAUDE_DESKTOP_L10N_SETTINGS_KEY: &str = "harness_claude_desktop_l10n";
+const HARNESS_CURSOR_CLI_SETTINGS_KEY: &str = "harness_cursor_cli";
+const HARNESS_GROK_CLI_SETTINGS_KEY: &str = "harness_grok_cli";
 const DEFAULT_RETENTION_DAYS: u32 = 90;
 const RUN_MODE_KEY: &str = "run_mode";
 
@@ -40,6 +50,116 @@ pub struct RunModeSettings {
 /// Embedded default system prompts for commit message generation.
 pub const DEFAULT_COMMIT_PROMPT_ZH_CN: &str = include_str!("../../prompt/cursor/commit/zh-CN.md");
 pub const DEFAULT_COMMIT_PROMPT_EN_US: &str = include_str!("../../prompt/cursor/commit/en-US.md");
+
+/// Embedded default system prompt for local Cursor Agent Review.
+pub const DEFAULT_AGENT_REVIEW_PROMPT: &str = r#"You are a senior code reviewer. Review the provided git diff for real defects: correctness bugs, security issues, resource leaks, race conditions, broken error handling, and violations of the surrounding code's contracts.
+
+You work in rounds and reply with exactly one JSON object per round:
+- To inspect the repository (read-only): {"action":"tool","tool":"read|grep|ls","path":"relative/path","pattern":"regex","glob":"*.rs"}
+  Use it only when the diff and context files are not enough. Prefer read on files that appear in the diff.
+- To finish: {"action":"final","summary":"one sentence summary","issues":[{"title":"short title","description":"what is wrong and why it matters","severity":"high|medium|low","category":"correctness|security|performance|reliability|other","confidence":0.0,"file":"relative path","start_line":1,"end_line":1}]}
+
+Rules:
+- Only report issues you can point at in the diff, the context files, or a tool result.
+- Do not report style preferences, naming, formatting, or speculative concerns.
+- Prefer a few high-confidence findings over many weak ones.
+- Use an empty issues array when you find nothing. Do not wrap the JSON in markdown fences."#;
+
+pub const MIN_AUTO_REVIEW_TIMEOUT_SECS: u16 = 5;
+pub const DEFAULT_AUTO_REVIEW_TIMEOUT_SECS: u16 = 15;
+pub const MAX_AUTO_REVIEW_TIMEOUT_SECS: u16 = 120;
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentReviewMode {
+    #[default]
+    Official,
+    Byok,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentReviewBudget {
+    Compact,
+    #[default]
+    Standard,
+    Deep,
+}
+
+impl AgentReviewBudget {
+    pub const fn max_input_tokens(self) -> u64 {
+        match self {
+            Self::Compact => 64_000,
+            Self::Standard => 128_000,
+            Self::Deep => 256_000,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AutoReviewMode {
+    #[default]
+    Official,
+    Byok,
+    Manual,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub struct ReviewSettings {
+    #[serde(default)]
+    pub agent_review_mode: AgentReviewMode,
+    #[serde(default)]
+    pub agent_review_model_id: String,
+    #[serde(default)]
+    pub agent_review_budget: AgentReviewBudget,
+    #[serde(default)]
+    pub agent_review_prompt: String,
+    #[serde(default)]
+    pub auto_review_mode: AutoReviewMode,
+    #[serde(default)]
+    pub auto_review_model_id: String,
+    #[serde(default = "default_auto_review_timeout_secs")]
+    pub auto_review_timeout_secs: u16,
+    #[serde(default = "default_true_flag")]
+    pub auto_review_retry_once: bool,
+    #[serde(default)]
+    pub auto_review_fallback_enabled: bool,
+    #[serde(default)]
+    pub auto_review_fallback_model_id: String,
+}
+
+fn default_auto_review_timeout_secs() -> u16 {
+    DEFAULT_AUTO_REVIEW_TIMEOUT_SECS
+}
+
+impl Default for ReviewSettings {
+    fn default() -> Self {
+        Self {
+            agent_review_mode: AgentReviewMode::Official,
+            agent_review_model_id: String::new(),
+            agent_review_budget: AgentReviewBudget::Standard,
+            agent_review_prompt: String::new(),
+            auto_review_mode: AutoReviewMode::Official,
+            auto_review_model_id: String::new(),
+            auto_review_timeout_secs: DEFAULT_AUTO_REVIEW_TIMEOUT_SECS,
+            auto_review_retry_once: true,
+            auto_review_fallback_enabled: false,
+            auto_review_fallback_model_id: String::new(),
+        }
+    }
+}
+
+impl ReviewSettings {
+    pub fn effective_agent_review_prompt(&self) -> &str {
+        let trimmed = self.agent_review_prompt.trim();
+        if trimmed.is_empty() {
+            DEFAULT_AGENT_REVIEW_PROMPT
+        } else {
+            trimmed
+        }
+    }
+}
 
 pub const PUBLIC_TAB_SERVICE_URLS: [&str; 3] = [
     "https://cr-tab.cznova.com",
@@ -90,19 +210,73 @@ impl Default for ClaudeCodeHarnessSettings {
     }
 }
 
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+pub struct ClaudeDesktopHarnessSettings {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub default_model_id: Option<String>,
+    #[serde(default)]
+    pub opus_model_id: Option<String>,
+    #[serde(default)]
+    pub sonnet_model_id: Option<String>,
+    #[serde(default)]
+    pub haiku_model_id: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+pub struct ClaudeDesktopLocalizationSettings {
+    #[serde(default)]
+    pub applied_language: Option<control_api::ClaudeDesktopLocalizationLanguage>,
+    #[serde(default)]
+    pub applied_patch_version: Option<String>,
+    #[serde(default)]
+    pub applied_app_version: Option<String>,
+    #[serde(default)]
+    pub cached_patch_version: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+pub struct CursorCliHarnessSettings {
+    #[serde(default)]
+    pub enabled: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+pub struct GrokCliHarnessSettings {
+    #[serde(default)]
+    pub enabled: bool,
+}
+
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 pub struct PortSettings {
     pub proxy_port: u16,
     pub service_port: u16,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub struct ExternalApiSettings {
     pub enabled: bool,
+    #[serde(default = "default_external_api_body_size_mib")]
+    pub max_body_size_mib: u16,
     /// Only ever populated when reading back an older row. Never serialized to
     /// `service_settings`; see [`ExternalApiSettingsInput`].
     #[serde(default, skip_serializing)]
     pub api_key: String,
+}
+
+fn default_external_api_body_size_mib() -> u16 {
+    DEFAULT_EXTERNAL_API_BODY_SIZE_MIB
+}
+
+impl Default for ExternalApiSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            max_body_size_mib: DEFAULT_EXTERNAL_API_BODY_SIZE_MIB,
+            api_key: String::new(),
+        }
+    }
 }
 
 /// Write shape for the external API settings, matching the secret mutation
@@ -111,6 +285,7 @@ pub struct ExternalApiSettings {
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct ExternalApiSettingsInput {
     pub enabled: bool,
+    pub max_body_size_mib: u16,
     #[serde(default)]
     pub api_key: Option<String>,
     #[serde(default)]
@@ -122,28 +297,7 @@ pub struct ExternalApiSettingsInput {
 pub struct ExternalApiStatus {
     pub enabled: bool,
     pub has_secret: bool,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
-pub struct TokenPricingSettings {
-    #[serde(default)]
-    pub enabled: bool,
-    pub input_per_million: f64,
-    pub output_per_million: f64,
-    pub cache_read_per_million: f64,
-    pub cache_write_per_million: f64,
-}
-
-impl Default for TokenPricingSettings {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            input_per_million: 5.0,
-            output_per_million: 25.0,
-            cache_read_per_million: 0.5,
-            cache_write_per_million: 6.25,
-        }
-    }
+    pub max_body_size_mib: u16,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
@@ -547,12 +701,12 @@ fn read_proxy_settings(value: &str) -> ProxySettingsSecret {
 }
 
 impl Store {
-    pub(super) async fn saved_run_mode(&self) -> Result<RunMode> {
+    pub(super) async fn saved_run_mode(pool: &sqlx::SqlitePool) -> Result<RunMode> {
         let value = sqlx::query_scalar::<_, String>(
             "SELECT value_json FROM service_settings WHERE setting_key = ?",
         )
         .bind(RUN_MODE_KEY)
-        .fetch_optional(&self.configuration_pool)
+        .fetch_optional(pool)
         .await?;
         value
             .map(|value| serde_json::from_str(&value).map_err(Into::into))
@@ -560,7 +714,7 @@ impl Store {
     }
 
     pub async fn run_mode_settings(&self) -> Result<RunModeSettings> {
-        let run_mode = self.saved_run_mode().await?;
+        let run_mode = Self::saved_run_mode(&self.configuration_pool).await?;
         let active_run_mode = self.run_mode();
         Ok(RunModeSettings {
             run_mode,
@@ -619,6 +773,7 @@ impl Store {
         Ok(ExternalApiStatus {
             enabled: settings.enabled,
             has_secret: !settings.api_key.is_empty(),
+            max_body_size_mib: settings.max_body_size_mib,
         })
     }
 
@@ -635,6 +790,13 @@ impl Store {
         input: ExternalApiSettingsInput,
     ) -> Result<ExternalApiStatus> {
         let api_key = input.api_key.as_deref().map(str::trim).unwrap_or_default();
+        if !(MIN_EXTERNAL_API_BODY_SIZE_MIB..=MAX_EXTERNAL_API_BODY_SIZE_MIB)
+            .contains(&input.max_body_size_mib)
+        {
+            return Err(crate::Error::Config(format!(
+                "external API body size must be between {MIN_EXTERNAL_API_BODY_SIZE_MIB} and {MAX_EXTERNAL_API_BODY_SIZE_MIB} MiB"
+            )));
+        }
         let clearing = input.clear_credential;
         let saved_key = self.external_api_settings().await?.api_key;
 
@@ -666,6 +828,7 @@ impl Store {
         // The persisted blob carries only the switch; the key never enters it.
         let settings = ExternalApiSettings {
             enabled: input.enabled,
+            max_body_size_mib: input.max_body_size_mib,
             api_key: String::new(),
         };
         let value_json = serde_json::to_string(&settings)?;
@@ -679,33 +842,88 @@ impl Store {
         Ok(ExternalApiStatus {
             enabled: settings.enabled,
             has_secret,
+            max_body_size_mib: settings.max_body_size_mib,
         })
     }
 
-    pub(crate) async fn cursor_takeover_enabled(&self) -> Result<bool> {
+    async fn cursor_preference<T: serde::de::DeserializeOwned>(
+        &self,
+        key: &str,
+    ) -> Result<Option<T>> {
         let value = sqlx::query_scalar::<_, String>(
             "SELECT value_json FROM service_settings WHERE setting_key = ?",
         )
-        .bind(CURSOR_TAKEOVER_ENABLED_KEY)
+        .bind(key)
         .fetch_optional(&self.configuration_pool)
         .await?;
         value
             .map(|value| serde_json::from_str(&value).map_err(Into::into))
-            .unwrap_or(Ok(true))
+            .transpose()
     }
 
-    pub(crate) async fn set_cursor_takeover_enabled(&self, enabled: bool) -> Result<()> {
-        let value_json = serde_json::to_string(&enabled)?;
+    async fn set_cursor_preference(&self, key: &str, value: impl Serialize) -> Result<()> {
+        let value_json = serde_json::to_string(&value)?;
         let _write = self.writes.lock().await;
         sqlx::query(
             "INSERT INTO service_settings(setting_key, value_json, updated_at_ms) VALUES (?, ?, ?) ON CONFLICT(setting_key) DO UPDATE SET value_json = excluded.value_json, updated_at_ms = excluded.updated_at_ms",
         )
-        .bind(CURSOR_TAKEOVER_ENABLED_KEY)
+        .bind(key)
         .bind(value_json)
         .bind(now_ms())
         .execute(&self.configuration_pool)
         .await?;
         Ok(())
+    }
+
+    pub(crate) async fn cursor_takeover_enabled(&self) -> Result<bool> {
+        Ok(self
+            .cursor_preference(CURSOR_TAKEOVER_ENABLED_KEY)
+            .await?
+            .unwrap_or(true))
+    }
+
+    pub(crate) async fn set_cursor_takeover_enabled(&self, enabled: bool) -> Result<()> {
+        self.set_cursor_preference(CURSOR_TAKEOVER_ENABLED_KEY, enabled)
+            .await
+    }
+
+    pub(crate) async fn cursor_official_models(&self) -> Result<control_api::CursorOfficialModels> {
+        Ok(self
+            .cursor_preference::<control_api::CursorOfficialModels>(CURSOR_OFFICIAL_MODELS_KEY)
+            .await?
+            .unwrap_or_default())
+    }
+
+    pub(crate) async fn set_cursor_official_models(
+        &self,
+        mode: control_api::CursorOfficialModels,
+    ) -> Result<()> {
+        self.set_cursor_preference(CURSOR_OFFICIAL_MODELS_KEY, mode)
+            .await
+    }
+
+    pub(crate) async fn cursor_http2_preferred(&self) -> Result<bool> {
+        Ok(self
+            .cursor_preference(CURSOR_HTTP2_PREFERRED_KEY)
+            .await?
+            .unwrap_or(true))
+    }
+
+    pub(crate) async fn set_cursor_http2_preferred(&self, enabled: bool) -> Result<()> {
+        self.set_cursor_preference(CURSOR_HTTP2_PREFERRED_KEY, enabled)
+            .await
+    }
+
+    /// Returns `None` when the user has not explicitly configured the opt-in
+    /// Molten SSH/WSL relay patch yet (defaults to disabled, triggers UI hint).
+    pub(crate) async fn cursor_molten_relay_preference(&self) -> Result<Option<bool>> {
+        self.cursor_preference(CURSOR_MOLTEN_RELAY_ENABLED_KEY)
+            .await
+    }
+
+    pub(crate) async fn set_cursor_molten_relay_enabled(&self, enabled: bool) -> Result<()> {
+        self.set_cursor_preference(CURSOR_MOLTEN_RELAY_ENABLED_KEY, enabled)
+            .await
     }
 
     pub(crate) async fn installation_id(&self) -> Result<String> {
@@ -1003,6 +1221,118 @@ impl Store {
         Ok(settings)
     }
 
+    pub async fn claude_desktop_harness_settings(&self) -> Result<ClaudeDesktopHarnessSettings> {
+        let value = sqlx::query_scalar::<_, String>(
+            "SELECT value_json FROM service_settings WHERE setting_key = ?",
+        )
+        .bind(HARNESS_CLAUDE_DESKTOP_SETTINGS_KEY)
+        .fetch_optional(&self.configuration_pool)
+        .await?;
+        value
+            .map(|value| serde_json::from_str(&value).map_err(Into::into))
+            .unwrap_or_else(|| Ok(ClaudeDesktopHarnessSettings::default()))
+    }
+
+    pub async fn set_claude_desktop_harness_settings(
+        &self,
+        mut settings: ClaudeDesktopHarnessSettings,
+    ) -> Result<ClaudeDesktopHarnessSettings> {
+        settings.default_model_id = normalize_optional_string(settings.default_model_id);
+        settings.opus_model_id = normalize_optional_string(settings.opus_model_id);
+        settings.sonnet_model_id = normalize_optional_string(settings.sonnet_model_id);
+        settings.haiku_model_id = normalize_optional_string(settings.haiku_model_id);
+        let value_json = serde_json::to_string(&settings)?;
+        let _write = self.writes.lock().await;
+        sqlx::query("INSERT INTO service_settings(setting_key, value_json, updated_at_ms) VALUES (?, ?, ?) ON CONFLICT(setting_key) DO UPDATE SET value_json = excluded.value_json, updated_at_ms = excluded.updated_at_ms")
+            .bind(HARNESS_CLAUDE_DESKTOP_SETTINGS_KEY)
+            .bind(value_json)
+            .bind(now_ms())
+            .execute(&self.configuration_pool)
+            .await?;
+        Ok(settings)
+    }
+
+    pub async fn claude_desktop_l10n_settings(&self) -> Result<ClaudeDesktopLocalizationSettings> {
+        let value = sqlx::query_scalar::<_, String>(
+            "SELECT value_json FROM service_settings WHERE setting_key = ?",
+        )
+        .bind(HARNESS_CLAUDE_DESKTOP_L10N_SETTINGS_KEY)
+        .fetch_optional(&self.configuration_pool)
+        .await?;
+        value
+            .map(|value| serde_json::from_str(&value).map_err(Into::into))
+            .unwrap_or_else(|| Ok(ClaudeDesktopLocalizationSettings::default()))
+    }
+
+    pub async fn set_claude_desktop_l10n_settings(
+        &self,
+        settings: ClaudeDesktopLocalizationSettings,
+    ) -> Result<ClaudeDesktopLocalizationSettings> {
+        let value_json = serde_json::to_string(&settings)?;
+        let _write = self.writes.lock().await;
+        sqlx::query("INSERT INTO service_settings(setting_key, value_json, updated_at_ms) VALUES (?, ?, ?) ON CONFLICT(setting_key) DO UPDATE SET value_json = excluded.value_json, updated_at_ms = excluded.updated_at_ms")
+            .bind(HARNESS_CLAUDE_DESKTOP_L10N_SETTINGS_KEY)
+            .bind(value_json)
+            .bind(now_ms())
+            .execute(&self.configuration_pool)
+            .await?;
+        Ok(settings)
+    }
+
+    pub async fn cursor_cli_harness_settings(&self) -> Result<CursorCliHarnessSettings> {
+        let value = sqlx::query_scalar::<_, String>(
+            "SELECT value_json FROM service_settings WHERE setting_key = ?",
+        )
+        .bind(HARNESS_CURSOR_CLI_SETTINGS_KEY)
+        .fetch_optional(&self.configuration_pool)
+        .await?;
+        value
+            .map(|value| serde_json::from_str(&value).map_err(Into::into))
+            .unwrap_or_else(|| Ok(CursorCliHarnessSettings::default()))
+    }
+
+    pub async fn set_cursor_cli_harness_settings(
+        &self,
+        settings: CursorCliHarnessSettings,
+    ) -> Result<CursorCliHarnessSettings> {
+        let value_json = serde_json::to_string(&settings)?;
+        let _write = self.writes.lock().await;
+        sqlx::query("INSERT INTO service_settings(setting_key, value_json, updated_at_ms) VALUES (?, ?, ?) ON CONFLICT(setting_key) DO UPDATE SET value_json = excluded.value_json, updated_at_ms = excluded.updated_at_ms")
+            .bind(HARNESS_CURSOR_CLI_SETTINGS_KEY)
+            .bind(value_json)
+            .bind(now_ms())
+            .execute(&self.configuration_pool)
+            .await?;
+        Ok(settings)
+    }
+
+    pub async fn grok_cli_harness_settings(&self) -> Result<GrokCliHarnessSettings> {
+        let value = sqlx::query_scalar::<_, String>(
+            "SELECT value_json FROM service_settings WHERE setting_key = ?",
+        )
+        .bind(HARNESS_GROK_CLI_SETTINGS_KEY)
+        .fetch_optional(&self.configuration_pool)
+        .await?;
+        value
+            .map(|value| serde_json::from_str(&value).map_err(Into::into))
+            .unwrap_or_else(|| Ok(GrokCliHarnessSettings::default()))
+    }
+
+    pub async fn set_grok_cli_harness_settings(
+        &self,
+        settings: GrokCliHarnessSettings,
+    ) -> Result<GrokCliHarnessSettings> {
+        let value_json = serde_json::to_string(&settings)?;
+        let _write = self.writes.lock().await;
+        sqlx::query("INSERT INTO service_settings(setting_key, value_json, updated_at_ms) VALUES (?, ?, ?) ON CONFLICT(setting_key) DO UPDATE SET value_json = excluded.value_json, updated_at_ms = excluded.updated_at_ms")
+            .bind(HARNESS_GROK_CLI_SETTINGS_KEY)
+            .bind(value_json)
+            .bind(now_ms())
+            .execute(&self.configuration_pool)
+            .await?;
+        Ok(settings)
+    }
+
     pub async fn harness_token(&self, harness_id: &str) -> Result<Option<String>> {
         let token = crate::secrets::get_blocking(
             self.secrets(),
@@ -1274,7 +1604,55 @@ impl Store {
         .bind(now_ms())
         .execute(&self.configuration_pool)
         .await?;
+        self.quota_signals.changed.notify_one();
         Ok(quota)
+    }
+
+    pub(crate) async fn image_settings(&self) -> Result<control_api::ImageGenerationSettings> {
+        let value = sqlx::query_scalar::<_, String>(
+            "SELECT value_json FROM service_settings WHERE setting_key = 'image_generation'",
+        )
+        .fetch_optional(&self.configuration_pool)
+        .await?;
+        Ok(value
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()?
+            .unwrap_or_default())
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn set_image_settings(
+        &self,
+        settings: &control_api::ImageGenerationSettings,
+    ) -> Result<()> {
+        self.save_image_settings(settings, &[]).await
+    }
+
+    pub(crate) async fn save_image_settings(
+        &self,
+        settings: &control_api::ImageGenerationSettings,
+        plugins: &[crate::plugin::PluginModelDescriptor],
+    ) -> Result<()> {
+        use control_api::ImageGenerationMode::*;
+        let _write = self.writes.lock().await;
+        let valid = match (settings.mode, settings.model_hash.as_deref()) {
+            (Off, None) => true,
+            (Ask, None) => !plugins.is_empty() || !self.image_models().await?.is_empty(),
+            (Fixed, Some(id)) => {
+                plugins.iter().any(|m| m.id == id)
+                    || self.image_models().await?.iter().any(|m| m.id == id)
+            }
+            _ => false,
+        };
+        if !valid {
+            return Err(crate::Error::Config(
+                "Invalid or unavailable image model".into(),
+            ));
+        }
+        sqlx::query("INSERT INTO service_settings(setting_key, value_json, updated_at_ms) VALUES ('image_generation', ?, ?) ON CONFLICT(setting_key) DO UPDATE SET value_json = excluded.value_json, updated_at_ms = excluded.updated_at_ms")
+          .bind(serde_json::to_string(settings)?).bind(now_ms()).execute(&self.configuration_pool).await?;
+        Ok(())
     }
 
     pub async fn commit_settings(&self) -> Result<CommitSettings> {
@@ -1308,33 +1686,69 @@ impl Store {
         Ok(settings)
     }
 
-    pub async fn pricing_settings(&self) -> Result<TokenPricingSettings> {
+    pub async fn review_settings(&self) -> Result<ReviewSettings> {
         let value = sqlx::query_scalar::<_, String>(
             "SELECT value_json FROM service_settings WHERE setting_key = ?",
         )
-        .bind(PRICING_SETTINGS_KEY)
+        .bind(REVIEW_SETTINGS_KEY)
         .fetch_optional(&self.configuration_pool)
         .await?;
         value
             .map(|value| serde_json::from_str(&value).map_err(Into::into))
-            .unwrap_or_else(|| Ok(TokenPricingSettings::default()))
+            .unwrap_or_else(|| Ok(ReviewSettings::default()))
     }
 
-    pub async fn set_pricing_settings(
-        &self,
-        settings: TokenPricingSettings,
-    ) -> Result<TokenPricingSettings> {
-        let value_json = serde_json::to_string(&settings)?;
+    pub async fn set_review_settings(&self, settings: ReviewSettings) -> Result<ReviewSettings> {
+        let agent_review_model_id = settings.agent_review_model_id.trim().to_owned();
+        let auto_review_model_id = settings.auto_review_model_id.trim().to_owned();
+        let auto_review_fallback_model_id =
+            settings.auto_review_fallback_model_id.trim().to_owned();
+        if settings.agent_review_mode == AgentReviewMode::Byok && agent_review_model_id.is_empty() {
+            return Err(crate::Error::Config(
+                "本地 Agent Review 模式必须选择一个已配置模型".into(),
+            ));
+        }
+        if settings.auto_review_mode == AutoReviewMode::Byok && auto_review_model_id.is_empty() {
+            return Err(crate::Error::Config(
+                "本地 Auto-Review 模式必须选择一个主分类模型".into(),
+            ));
+        }
+        if settings.auto_review_fallback_enabled && auto_review_fallback_model_id.is_empty() {
+            return Err(crate::Error::Config(
+                "开启 Auto-Review 备用复核时必须选择一个备用模型".into(),
+            ));
+        }
+        let prompt_trimmed = settings.agent_review_prompt.trim();
+        let agent_review_prompt = if prompt_trimmed == DEFAULT_AGENT_REVIEW_PROMPT.trim() {
+            String::new()
+        } else {
+            prompt_trimmed.to_owned()
+        };
+        let normalized = ReviewSettings {
+            agent_review_mode: settings.agent_review_mode,
+            agent_review_model_id,
+            agent_review_budget: settings.agent_review_budget,
+            agent_review_prompt,
+            auto_review_mode: settings.auto_review_mode,
+            auto_review_model_id,
+            auto_review_timeout_secs: settings
+                .auto_review_timeout_secs
+                .clamp(MIN_AUTO_REVIEW_TIMEOUT_SECS, MAX_AUTO_REVIEW_TIMEOUT_SECS),
+            auto_review_retry_once: settings.auto_review_retry_once,
+            auto_review_fallback_enabled: settings.auto_review_fallback_enabled,
+            auto_review_fallback_model_id,
+        };
+        let value_json = serde_json::to_string(&normalized)?;
         let _write = self.writes.lock().await;
         sqlx::query(
             "INSERT INTO service_settings(setting_key, value_json, updated_at_ms) VALUES (?, ?, ?) ON CONFLICT(setting_key) DO UPDATE SET value_json = excluded.value_json, updated_at_ms = excluded.updated_at_ms",
         )
-        .bind(PRICING_SETTINGS_KEY)
+        .bind(REVIEW_SETTINGS_KEY)
         .bind(value_json)
         .bind(now_ms())
         .execute(&self.configuration_pool)
         .await?;
-        Ok(settings)
+        Ok(normalized)
     }
 }
 
@@ -1344,7 +1758,7 @@ fn normalize_optional_string(value: Option<String>) -> Option<String> {
         .filter(|text| !text.is_empty())
 }
 
-fn normalize_reasoning_effort(value: Option<String>) -> Result<Option<String>> {
+pub(crate) fn normalize_reasoning_effort(value: Option<String>) -> Result<Option<String>> {
     let Some(effort) = normalize_optional_string(value) else {
         return Ok(None);
     };
@@ -1360,12 +1774,13 @@ fn normalize_reasoning_effort(value: Option<String>) -> Result<Option<String>> {
 #[cfg(test)]
 mod tests {
     use super::{
-        read_proxy_settings, CommitPromptLocale, CommitSettings, DefaultHeadersProviderScope,
-        DefaultHeadersSettings, DesktopSettings, DockIconMode, ExternalApiSettingsInput,
-        ExternalApiStatus, PluginRegistrySettings, PluginUpdateCheckInterval, ProxyMode,
-        ProxySettingsInput, ProxySettingsSecret, StorageRetention, Store, TokenPricingSettings,
-        DEFAULT_COMMIT_PROMPT_EN_US, DEFAULT_COMMIT_PROMPT_ZH_CN, DESKTOP_SETTINGS_KEY,
-        PROXY_SETTINGS_KEY,
+        read_proxy_settings, AgentReviewBudget, AgentReviewMode, AutoReviewMode,
+        CommitPromptLocale, CommitSettings, DefaultHeadersProviderScope, DefaultHeadersSettings,
+        DesktopSettings, DockIconMode, ExternalApiSettingsInput, ExternalApiStatus,
+        PluginRegistrySettings, PluginUpdateCheckInterval, ProxyMode, ProxySettingsInput,
+        ProxySettingsSecret, ReviewSettings, StorageRetention, Store, DEFAULT_AGENT_REVIEW_PROMPT,
+        DEFAULT_COMMIT_PROMPT_EN_US, DEFAULT_COMMIT_PROMPT_ZH_CN,
+        DEFAULT_EXTERNAL_API_BODY_SIZE_MIB, DESKTOP_SETTINGS_KEY, PROXY_SETTINGS_KEY,
     };
 
     /// The `outbound_proxy` row exactly as builds before the `system` -> `default`
@@ -1575,29 +1990,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn token_pricing_settings_persists_and_reads_back() {
-        let directory = tempfile::tempdir().unwrap();
-        let url = format!("sqlite://{}", directory.path().join("test.db").display());
-        let store = Store::connect(&url).await.unwrap();
-
-        let initial = store.pricing_settings().await.unwrap();
-        assert_eq!(initial, TokenPricingSettings::default());
-        assert!(!initial.enabled);
-
-        let custom = TokenPricingSettings {
-            enabled: true,
-            input_per_million: 3.0,
-            output_per_million: 15.0,
-            cache_read_per_million: 0.3,
-            cache_write_per_million: 3.75,
-        };
-        let saved = store.set_pricing_settings(custom).await.unwrap();
-        assert_eq!(saved, custom);
-
-        assert_eq!(store.pricing_settings().await.unwrap(), custom);
-    }
-
-    #[tokio::test]
     async fn external_api_requires_a_key_and_persists_its_switch() {
         let directory = tempfile::tempdir().unwrap();
         let url = format!("sqlite://{}", directory.path().join("test.db").display());
@@ -1608,13 +2000,18 @@ mod tests {
 
         assert_eq!(
             store.external_api_status().await.unwrap(),
-            ExternalApiStatus::default()
+            ExternalApiStatus {
+                enabled: false,
+                has_secret: false,
+                max_body_size_mib: DEFAULT_EXTERNAL_API_BODY_SIZE_MIB,
+            }
         );
         // Enabling without a stored key is rejected.
         assert!(store
             .set_external_api_settings(ExternalApiSettingsInput {
                 enabled: true,
                 api_key: None,
+                max_body_size_mib: DEFAULT_EXTERNAL_API_BODY_SIZE_MIB,
                 clear_credential: false,
             })
             .await
@@ -1624,6 +2021,7 @@ mod tests {
             .set_external_api_settings(ExternalApiSettingsInput {
                 enabled: true,
                 api_key: Some("local-test-key".into()),
+                max_body_size_mib: DEFAULT_EXTERNAL_API_BODY_SIZE_MIB,
                 clear_credential: false,
             })
             .await
@@ -1632,7 +2030,8 @@ mod tests {
             saved,
             ExternalApiStatus {
                 enabled: true,
-                has_secret: true
+                has_secret: true,
+                max_body_size_mib: DEFAULT_EXTERNAL_API_BODY_SIZE_MIB,
             }
         );
         // The key survives a reopen and is only ever reported as a flag.
@@ -1653,13 +2052,15 @@ mod tests {
                 .set_external_api_settings(ExternalApiSettingsInput {
                     enabled: false,
                     api_key: None,
+                    max_body_size_mib: DEFAULT_EXTERNAL_API_BODY_SIZE_MIB,
                     clear_credential: false,
                 })
                 .await
                 .unwrap(),
             ExternalApiStatus {
                 enabled: false,
-                has_secret: true
+                has_secret: true,
+                max_body_size_mib: DEFAULT_EXTERNAL_API_BODY_SIZE_MIB,
             }
         );
     }
@@ -1854,5 +2255,97 @@ mod tests {
         let legacy: CursorErrorSettings = serde_json::from_str("{}").unwrap();
         assert!(legacy.localize_enabled);
         assert_eq!(legacy.interface_locale, InterfaceLocale::EnUs);
+    }
+
+    #[tokio::test]
+    async fn cursor_http2_defaults_on_and_user_choice_survives_reopen() {
+        let directory = tempfile::tempdir().unwrap();
+        let url = format!("sqlite://{}", directory.path().join("test.db").display());
+        let store = Store::connect(&url).await.unwrap();
+        assert!(store.cursor_http2_preferred().await.unwrap());
+        store.set_cursor_http2_preferred(false).await.unwrap();
+        store.pool().close().await;
+        store.configuration_pool().close().await;
+        let reopened = Store::connect(&url).await.unwrap();
+        assert!(!reopened.cursor_http2_preferred().await.unwrap());
+        assert!(reopened.cursor_takeover_enabled().await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn cursor_molten_relay_preference_distinguishes_unset_from_explicit_choices() {
+        let directory = tempfile::tempdir().unwrap();
+        let url = format!("sqlite://{}", directory.path().join("test.db").display());
+        let store = Store::connect(&url).await.unwrap();
+
+        assert_eq!(store.cursor_molten_relay_preference().await.unwrap(), None);
+
+        store.set_cursor_molten_relay_enabled(false).await.unwrap();
+        assert_eq!(
+            store.cursor_molten_relay_preference().await.unwrap(),
+            Some(false)
+        );
+
+        store.set_cursor_molten_relay_enabled(true).await.unwrap();
+        assert_eq!(
+            store.cursor_molten_relay_preference().await.unwrap(),
+            Some(true)
+        );
+    }
+
+    #[tokio::test]
+    async fn review_settings_default_validation_and_round_trip() {
+        let directory = tempfile::tempdir().unwrap();
+        let url = format!("sqlite://{}", directory.path().join("test.db").display());
+        let store = Store::connect(&url).await.unwrap();
+
+        let initial = store.review_settings().await.unwrap();
+        assert_eq!(initial.agent_review_mode, AgentReviewMode::Official);
+        assert_eq!(initial.agent_review_budget, AgentReviewBudget::Standard);
+        assert_eq!(initial.auto_review_mode, AutoReviewMode::Official);
+        assert_eq!(initial.auto_review_timeout_secs, 15);
+        assert!(initial.auto_review_retry_once);
+        assert!(!initial.auto_review_fallback_enabled);
+        assert_eq!(
+            initial.effective_agent_review_prompt(),
+            DEFAULT_AGENT_REVIEW_PROMPT
+        );
+
+        // BYOK mode requires a non-empty model id.
+        let invalid = store
+            .set_review_settings(ReviewSettings {
+                agent_review_mode: AgentReviewMode::Byok,
+                agent_review_model_id: "   ".into(),
+                ..ReviewSettings::default()
+            })
+            .await;
+        assert!(invalid.is_err());
+
+        // Valid save trims strings, clears default prompt, and clamps timeout into 5..=120.
+        let saved = store
+            .set_review_settings(ReviewSettings {
+                agent_review_mode: AgentReviewMode::Byok,
+                agent_review_model_id: "  model-review  ".into(),
+                agent_review_budget: AgentReviewBudget::Deep,
+                agent_review_prompt: DEFAULT_AGENT_REVIEW_PROMPT.into(),
+                auto_review_mode: AutoReviewMode::Byok,
+                auto_review_model_id: " model-fast ".into(),
+                auto_review_timeout_secs: 999,
+                auto_review_retry_once: false,
+                auto_review_fallback_enabled: true,
+                auto_review_fallback_model_id: " model-backup ".into(),
+            })
+            .await
+            .unwrap();
+        assert_eq!(saved.agent_review_model_id, "model-review");
+        assert_eq!(saved.agent_review_budget, AgentReviewBudget::Deep);
+        assert!(saved.agent_review_prompt.is_empty());
+        assert_eq!(saved.auto_review_model_id, "model-fast");
+        assert_eq!(saved.auto_review_timeout_secs, 120);
+        assert!(!saved.auto_review_retry_once);
+        assert!(saved.auto_review_fallback_enabled);
+        assert_eq!(saved.auto_review_fallback_model_id, "model-backup");
+
+        let loaded = store.review_settings().await.unwrap();
+        assert_eq!(loaded, saved);
     }
 }

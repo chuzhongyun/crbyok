@@ -1,0 +1,167 @@
+x-db: &db
+  image: postgres:16.11-bookworm
+  networks: [data]
+  mem_limit: 512m
+  pids_limit: 128
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -q -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+    interval: 10s
+    timeout: 4s
+    retries: 8
+  logging: &bounded
+    driver: local
+    options: { max-size: "5m", max-file: "3" }
+services:
+  accounts-db:
+    <<: *db
+    env_file: ["${SECRETS_DIR:?}/accounts-db.env"]
+    volumes: [accounts:/var/lib/postgresql/data]
+  identity-db:
+    <<: *db
+    env_file: ["${SECRETS_DIR:?}/identity-db.env"]
+    volumes: [identities:/var/lib/postgresql/data]
+  relay:
+    build: &build
+      context: ../..
+      dockerfile: deploy/web-remote/Dockerfile
+      target: relay
+    env_file: ["${SECRETS_DIR:?}/relay.env"]
+    environment:
+      WEB_RELAY_ORIGIN: https://${WEB_HOST:?}
+      WEB_RELAY_PORT: ${WEB_RELAY_PORT:?}
+      WEB_RELAY_LOCAL_PROXY: "1"
+      ACCOUNT_LISTEN: 127.0.0.1:${ACCOUNT_PORT:?}
+    ports: ["${HTTPS_PORT:?}:${HTTPS_PORT:?}"]
+    networks: [default, data]
+    read_only: true
+    mem_limit: 768m
+    pids_limit: 128
+    restart: unless-stopped
+    healthcheck: &health
+      test: ["CMD", "bash", "/usr/local/bin/healthcheck.sh"]
+      interval: 15s
+      timeout: 4s
+      retries: 3
+    logging: *bounded
+  identity:
+    image: quay.io/keycloak/keycloak:26.8.3
+    network_mode: service:relay
+    depends_on:
+      identity-db: {condition: service_healthy}
+      relay: {condition: service_started, restart: true}
+    command: ["start"]
+    env_file: ["${SECRETS_DIR:?}/identity.env"]
+    environment:
+      KC_FEATURES: update-email
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://identity-db:5432/keycloak
+      KC_HOSTNAME: https://${IDENTITY_HOST:?}
+      KC_HTTP_HOST: 127.0.0.1
+      KC_HTTP_ENABLED: "true"
+      KC_HTTP_PORT: "8080"
+      KC_PROXY_HEADERS: xforwarded
+      KC_PROXY_TRUSTED_ADDRESSES: 127.0.0.1
+      KC_HEALTH_ENABLED: "true"
+      KC_LOG_LEVEL: error
+      KC_HTTP_ACCESS_LOG_ENABLED: "false"
+    volumes:
+      - ./theme/crbyok:/opt/keycloak/themes/crbyok:ro
+    mem_limit: 2g
+    pids_limit: 512
+    restart: unless-stopped
+    logging: *bounded
+  site:
+    image: nginx:1.28.3-alpine
+    network_mode: service:relay
+    depends_on:
+      relay: {condition: service_healthy, restart: true}
+    environment:
+      WEB_DOMAIN: ${WEB_DOMAIN:?}
+      WEB_HOST: ${WEB_HOST:?}
+      HTTPS_PORT: ${HTTPS_PORT:?}
+      WEB_RELAY_PORT: ${WEB_RELAY_PORT:?}
+      ACCOUNT_PORT: ${ACCOUNT_PORT:?}
+      IDENTITY_HOST: ${IDENTITY_HOST:?}
+      IDENTITY_DOMAIN: ${IDENTITY_DOMAIN:?}
+      NGINX_ENVSUBST_FILTER: "^(WEB_DOMAIN|WEB_HOST|HTTPS_PORT|WEB_RELAY_PORT|ACCOUNT_PORT|IDENTITY_DOMAIN|IDENTITY_HOST)$$"
+    volumes:
+      - ./nginx.conf:/etc/nginx/templates/default.conf.template:ro
+      - ${DIST_DIR:?}:/srv/web:ro
+      - ${CERT_DIR:?}:/srv/tls:ro
+    mem_limit: 256m
+    pids_limit: 128
+    restart: unless-stopped
+    logging: *bounded
+  account:
+    build:
+      <<: *build
+      target: account
+    network_mode: service:relay
+    depends_on:
+      accounts-db: {condition: service_healthy}
+      relay: {condition: service_started, restart: true}
+      site: {condition: service_started}
+      identity: {condition: service_started}
+    env_file: ["${SECRETS_DIR:?}/relay.env", "${SECRETS_DIR:?}/account.env"]
+    environment:
+      WEB_ORIGIN: https://${WEB_HOST:?}
+      ACCOUNT_LISTEN: 127.0.0.1:${ACCOUNT_PORT:?}
+      OIDC_ISSUER: https://${IDENTITY_HOST:?}/realms/crbyok
+      OIDC_WEB_ID: web
+      OIDC_DESKTOP_ID: desktop
+      KEYCLOAK_PRIVATE_ORIGIN: http://127.0.0.1:8080
+      EVENT_CURSOR: /state/cursor
+    volumes:
+      - ${SECRETS_DIR:?}/state:/state
+    read_only: true
+    mem_limit: 512m
+    pids_limit: 128
+    healthcheck: *health
+    restart: unless-stopped
+    logging: *bounded
+  console:
+    build:
+      <<: *build
+      target: account
+    network_mode: service:relay
+    depends_on:
+      relay: {condition: service_started, restart: true}
+      account: {condition: service_healthy}
+    read_only: true
+    env_file: ["${SECRETS_DIR:?}/console.env"]
+    environment:
+      CONSOLE_ORIGIN: https://${WEB_HOST:?}
+      STAFF_ISSUER: https://${IDENTITY_HOST:?}/realms/crbyok-staff
+      CONSOLE_LISTEN: 127.0.0.1:9783
+    command: ["site-console"]
+    healthcheck: *health
+    mem_limit: 256m
+    pids_limit: 64
+    restart: unless-stopped
+    logging: *bounded
+  cleanup:
+    build:
+      <<: *build
+      target: account
+    network_mode: service:relay
+    depends_on:
+      relay: {condition: service_started, restart: true}
+      account: {condition: service_healthy}
+    read_only: true
+    env_file: ["${SECRETS_DIR:?}/cleanup.env"]
+    environment:
+      OIDC_ISSUER: https://${IDENTITY_HOST:?}/realms/crbyok
+      KEYCLOAK_PRIVATE_ORIGIN: http://127.0.0.1:8080
+      STAFF_ISSUER: https://${IDENTITY_HOST:?}/realms/crbyok-staff
+    command: ["cleanup-identities"]
+    mem_limit: 128m
+    pids_limit: 64
+    restart: unless-stopped
+    logging: *bounded
+
+networks:
+  data: { internal: true }
+volumes:
+  accounts:
+  identities:

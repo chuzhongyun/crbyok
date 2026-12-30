@@ -102,10 +102,12 @@ const byPriority = <T extends { priority?: number }>(a: T, b: T) => (b.priority 
 
 export function useNoticesState({
   locale,
+  enabled = true,
   modalBlocked,
   onActionError,
 }: {
   locale: Locale;
+  enabled?: boolean;
   modalBlocked: boolean;
   onActionError: (message: string) => void;
 }) {
@@ -124,6 +126,7 @@ export function useNoticesState({
   }, []);
 
   useEffect(() => {
+    if (!enabled) return;
     let disposed = false;
     let pending = false;
     let lastAt = 0;
@@ -131,14 +134,14 @@ export function useNoticesState({
     setActiveCard(null);
     const refresh = () => {
       const now = Date.now();
-      if (pending || now - lastAt < 10_000) return;
+      if (document.hidden || pending || now - lastAt < 10_000) return;
       pending = true;
       lastAt = now;
       void fetchPromotions(locale)
         .then((fetched) => {
           const next = fetched as unknown as NoticesRuntime;
-          writeJson(cacheKey(locale), next);
           if (disposed) return;
+          writeJson(cacheKey(locale), next);
           setRuntime(next);
           setActiveCard((cur) => {
             if (!cur) return null;
@@ -161,7 +164,7 @@ export function useNoticesState({
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [locale]);
+  }, [locale, enabled]);
 
   const sidebarAnnouncements = useMemo<AnnouncementItem[]>(() => runtime.announcements
     .filter((item) => item.enabled

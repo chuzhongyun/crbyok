@@ -30,24 +30,26 @@ impl Store {
         conversation_id: Option<&str>,
         route: &str,
         model_id: Option<&str>,
+        http_version: Option<&str>,
     ) -> Result<bool> {
         if self.cursor_trace_exists(request_id).await? {
             return Ok(true);
         }
-        if !self.detailed_logging().await? {
+        if !self.capture_details().await? {
             return Ok(false);
         }
         let _write = self.writes.lock_low().await;
         sqlx::query(
             "INSERT OR IGNORE INTO cursor_run_traces(
-                request_id, conversation_id, route, model_id, status, received_at_ms
-             ) VALUES (?, ?, ?, ?, 'running', ?)",
+                request_id, conversation_id, route, model_id, status, received_at_ms,cursor_http_version
+             ) VALUES (?, ?, ?, ?, 'running', ?,?)",
         )
         .bind(request_id)
         .bind(conversation_id)
         .bind(route)
         .bind(model_id)
         .bind(now_ms())
+        .bind(http_version)
         .execute(&self.pool)
         .await?;
         Ok(true)
@@ -275,6 +277,20 @@ impl Store {
         Ok(())
     }
 
+    pub(crate) async fn cursor_trace_for_run(
+        &self,
+        run_id: &str,
+        conversation_id: &str,
+    ) -> Result<Option<CursorRunTraceSummary>> {
+        sqlx::query("SELECT t.request_id,t.conversation_id,t.route,t.model_id,t.status,t.request_bytes,
+             t.response_bytes,t.response_event_count,t.http_status,t.received_at_ms,t.first_response_at_ms,
+             t.finished_at_ms,t.error_message,t.cursor_http_version
+             FROM runs r JOIN cursor_run_traces t ON t.request_id=r.cursor_request_id
+             WHERE r.run_id=? AND r.conversation_id=? AND t.route='local_byok'
+               AND (t.conversation_id IS NULL OR t.conversation_id=r.conversation_id)")
+            .bind(run_id).bind(conversation_id).fetch_optional(&self.pool).await?.map(trace_from_row).transpose()
+    }
+
     pub async fn cursor_trace(&self, request_id: &str) -> Result<Option<CursorRunTraceSummary>> {
         sqlx::query("SELECT * FROM cursor_run_traces WHERE request_id = ?")
             .bind(request_id)
@@ -375,8 +391,9 @@ impl Store {
     }
 }
 
-fn trace_from_row(row: sqlx::sqlite::SqliteRow) -> Result<CursorRunTraceSummary> {
+pub(super) fn trace_from_row(row: sqlx::sqlite::SqliteRow) -> Result<CursorRunTraceSummary> {
     Ok(CursorRunTraceSummary {
+        cursor_http_version: row.try_get("cursor_http_version")?,
         request_id: row.try_get("request_id")?,
         conversation_id: row.try_get("conversation_id")?,
         route: row.try_get("route")?,

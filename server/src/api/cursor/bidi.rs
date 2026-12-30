@@ -156,6 +156,29 @@ fn history_image_count(history: &agent::ConversationHistory) -> usize {
         .sum()
 }
 
+pub fn raw_payload(request: &ai::BidiAppendRequest) -> Result<(String, Vec<u8>)> {
+    let request_id = request
+        .request_id
+        .as_ref()
+        .map(|id| id.request_id.as_str())
+        .filter(|id| !id.is_empty())
+        .ok_or_else(|| Error::Protocol("BidiAppend request_id is required".into()))?;
+    // Cursor 3.31.11 moved the payload from the hex `data` field to the raw
+    // `data_binary` field. Both carry the same protobuf message, so accept
+    // either: binary wins when present, otherwise fall back to hex.
+    let payload = if !request.data_binary.is_empty() {
+        request.data_binary.clone()
+    } else if !request.data.is_empty() {
+        hex::decode(&request.data)
+            .map_err(|error| Error::Protocol(format!("invalid BidiAppend hex: {error}")))?
+    } else {
+        return Err(Error::Protocol(
+            "BidiAppend contains no AgentClientMessage payload".into(),
+        ));
+    };
+    Ok((request_id.into(), payload))
+}
+
 #[tracing::instrument(
     name = "cursor.bidi.decode",
     skip_all,
@@ -169,27 +192,9 @@ fn history_image_count(history: &agent::ConversationHistory) -> usize {
     )
 )]
 pub fn decode(request: &ai::BidiAppendRequest) -> Result<DecodedAppend> {
-    let request_id = request
-        .request_id
-        .as_ref()
-        .map(|id| id.request_id.as_str())
-        .filter(|id| !id.is_empty())
-        .ok_or_else(|| Error::Protocol("BidiAppend request_id is required".into()))?;
-    // Cursor 3.31.11 moved the payload from the hex `data` field to the raw
-    // `data_binary` field. Both carry the same AgentClientMessage, so accept
-    // either: binary wins when present, otherwise fall back to hex.
-    let payload = if !request.data_binary.is_empty() {
-        request.data_binary.clone()
-    } else if !request.data.is_empty() {
-        hex::decode(&request.data)
-            .map_err(|error| Error::Protocol(format!("invalid BidiAppend hex: {error}")))?
-    } else {
-        return Err(Error::Protocol(
-            "BidiAppend contains no AgentClientMessage".into(),
-        ));
-    };
+    let (request_id, payload) = raw_payload(request)?;
     Ok(DecodedAppend {
-        request_id: request_id.into(),
+        request_id,
         seqno: request.append_seqno,
         message: agent::AgentClientMessage::decode(payload.as_slice())?,
     })
@@ -199,34 +204,14 @@ pub async fn append(
     registry: &TransportRegistry,
     request: DecodedAppend,
     parent: Option<TransportParent>,
+    http_version: Option<&'static str>,
 ) -> Result<ai::BidiAppendResponse> {
     let replace_closing = request.model_id().is_some();
     let (handle, created) = registry
         .get_or_create_for_append(&request.request_id, replace_closing)
         .await?;
-    let result = async {
-        let _admission = handle.admit()?;
-        if let Some(conversation_id) = request.conversation_id() {
-            handle.set_conversation_id(conversation_id)?;
-        }
-        if let Some(parent) = parent {
-            handle.set_parent(parent)?;
-        }
-        if matches!(
-            request.message.message.as_ref(),
-            Some(agent::agent_client_message::Message::ClientHeartbeat(_))
-        ) {
-            handle.emit(&events::heartbeat())?;
-        }
-        handle
-            .command(TransportCommand::Append {
-                seqno: request.seqno,
-                message: Box::new(request.message),
-            })
-            .await?;
-        Ok::<_, Error>(ai::BidiAppendResponse {})
-    }
-    .await;
+    let result = deliver(&handle, request, parent, http_version).await;
+
     if let Err(error) = &result {
         if created {
             if let Ok(frame) = connect::encode_error_end_stream(&connect::ConnectStreamError {
@@ -240,5 +225,40 @@ pub async fn append(
             handle.disconnect().await;
         }
     }
-    result
+    result.map(|_| ai::BidiAppendResponse {})
+}
+
+pub(super) async fn deliver(
+    handle: &crate::cursor::transport::TransportHandle,
+    request: DecodedAppend,
+    parent: Option<TransportParent>,
+    http_version: Option<&'static str>,
+) -> Result<()> {
+    let _admission = handle.admit()?;
+    if let Some(conversation_id) = request.conversation_id() {
+        handle.set_conversation_id(conversation_id)?;
+    }
+    if let Some(parent) = parent {
+        handle.set_parent(parent)?;
+    }
+    if matches!(
+        request.message.message.as_ref(),
+        Some(agent::agent_client_message::Message::ClientHeartbeat(_))
+    ) {
+        handle.emit(&events::heartbeat())?;
+    }
+    handle
+        .command(TransportCommand::Append {
+            seqno: request.seqno,
+            http_version,
+            message: Box::new(request.message),
+        })
+        .await?;
+    Ok(())
+}
+
+pub(super) async fn local_model(registry: &TransportRegistry, model_id: &str) -> Result<bool> {
+    Ok(model_id.starts_with(crate::provider::routing::PREFIX)
+        || model_id.starts_with(crate::plugin::ADAPTER_ID_PREFIX)
+        || registry.store().model(model_id).await?.is_some())
 }

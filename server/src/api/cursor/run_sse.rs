@@ -45,9 +45,11 @@ fn local_body_stream(
     handle: TransportHandle,
     trace: Option<CursorTraceRecorder>,
 ) -> impl tokio_stream::Stream<Item = std::result::Result<Bytes, Infallible>> {
+    let guard = LocalRunGuard::new(handle);
+    let trace = TraceStreamSink::new(trace, "byok_server");
     async_stream::stream! {
-        let mut guard = LocalRunGuard::new(handle);
-        let mut trace = TraceStreamSink::new(trace, "byok_server");
+        let mut guard=guard;
+        let mut trace=trace;
         while let Some(chunk) = receiver.recv().await {
             let terminal = is_end_stream_frame(&chunk);
             trace.chunk(&chunk);
@@ -65,13 +67,13 @@ fn local_body_stream(
     }
 }
 
-fn is_end_stream_frame(frame: &Bytes) -> bool {
+pub(super) fn is_end_stream_frame(frame: &Bytes) -> bool {
     frame
         .first()
         .is_some_and(|flags| flags & END_STREAM_FLAG != 0)
 }
 
-fn end_stream_error(frame: &Bytes) -> Option<String> {
+pub(super) fn end_stream_error(frame: &Bytes) -> Option<String> {
     connect::decode_frames(frame)
         .ok()?
         .into_iter()
@@ -135,13 +137,15 @@ pub async fn upstream(
     if let Some(trace) = &trace {
         trace.response_started(parts.status.as_u16());
     }
+    let guard = UpstreamRunGuard {
+        registry,
+        request_id,
+        generation,
+    };
+    let trace = TraceStreamSink::new(trace, "cursor_official");
     let stream = async_stream::stream! {
-        let _guard = UpstreamRunGuard {
-            registry,
-            request_id,
-            generation,
-        };
-        let mut trace = TraceStreamSink::new(trace, "cursor_official");
+        let _guard=guard;
+        let mut trace=trace;
         let mut body = body.into_data_stream();
         while let Some(chunk) = body.next().await {
             match chunk {
@@ -161,6 +165,38 @@ pub async fn upstream(
     Response::from_parts(parts, Body::from_stream(stream))
 }
 
+// Local output consists of one complete uncompressed Connect frame per chunk.
+// Keep the live client bytes intact, but never persist generated PNGs in traces.
+fn contains_image_payload(frame: &[u8]) -> bool {
+    use crate::cursor::protocol::proto::agent::v1 as pb;
+    use prost::Message;
+    if frame.first() != Some(&0) {
+        return false;
+    }
+    let Some(body) = frame.get(5..) else {
+        return true;
+    };
+    let Ok(message) = pb::AgentServerMessage::decode(body) else {
+        return true;
+    };
+    match message.message {
+        Some(pb::agent_server_message::Message::ExecServerMessage(exec)) => {
+            matches!(exec.message,Some(pb::exec_server_message::Message::WriteArgs(write)) if !write.file_bytes.is_empty())
+        }
+        Some(pb::agent_server_message::Message::InteractionUpdate(update)) => {
+            let Some(pb::interaction_update::Message::ToolCallCompleted(event)) = update.message
+            else {
+                return false;
+            };
+            matches!(
+                event.tool_call.and_then(|call| call.tool),
+                Some(pb::tool_call::Tool::GenerateImageToolCall(_))
+            )
+        }
+        _ => false,
+    }
+}
+
 enum TraceStreamEvent {
     Chunk(Bytes),
     Finish(Option<String>),
@@ -174,12 +210,12 @@ enum TraceStreamEvent {
 /// same policy to its own queue.
 const TRACE_STREAM_CAPACITY: usize = 256;
 
-struct TraceStreamSink {
+pub(super) struct TraceStreamSink {
     sender: Option<mpsc::Sender<TraceStreamEvent>>,
 }
 
 impl TraceStreamSink {
-    fn new(trace: Option<CursorTraceRecorder>, source: &'static str) -> Self {
+    pub(super) fn new(trace: Option<CursorTraceRecorder>, source: &'static str) -> Self {
         let Some(trace) = trace else {
             return Self { sender: None };
         };
@@ -188,6 +224,12 @@ impl TraceStreamSink {
             while let Some(event) = receiver.recv().await {
                 match event {
                     TraceStreamEvent::Chunk(chunk) => {
+                        if trace.is_disabled() {
+                            continue;
+                        }
+                        if source == "byok_server" && contains_image_payload(&chunk) {
+                            continue;
+                        }
                         trace.response_chunk(source, chunk);
                     }
                     TraceStreamEvent::Finish(error) => {
@@ -203,18 +245,19 @@ impl TraceStreamSink {
         }
     }
 
-    fn chunk(&self, chunk: &Bytes) {
+    pub(super) fn chunk(&self, chunk: &Bytes) {
         if let Some(sender) = &self.sender {
-            if sender
-                .try_send(TraceStreamEvent::Chunk(chunk.clone()))
-                .is_err()
+            if sender.capacity() <= 1
+                || sender
+                    .try_send(TraceStreamEvent::Chunk(chunk.clone()))
+                    .is_err()
             {
                 tracing::warn!("dropping Cursor trace chunk: trace writer is behind");
             }
         }
     }
 
-    fn finish(&mut self, error: Option<String>) {
+    pub(super) fn finish(&mut self, error: Option<String>) {
         if let Some(sender) = self.sender.take() {
             // A full queue only loses the error text: dropping the sender then
             // closes the channel, so the writer still calls `finish(None)`.
@@ -245,5 +288,56 @@ impl Drop for UpstreamRunGuard {
     fn drop(&mut self) {
         self.registry
             .finish_upstream(self.request_id.clone(), self.generation);
+    }
+}
+
+#[cfg(test)]
+mod image_trace_tests {
+    use super::*;
+    use crate::cursor::protocol::proto::agent::v1 as pb;
+    use pb::agent_server_message::Message;
+
+    fn filtered(message: Message) -> bool {
+        let frame = connect::encode_message(&pb::AgentServerMessage {
+            message: Some(message),
+            ..Default::default()
+        })
+        .unwrap();
+        contains_image_payload(&frame)
+    }
+
+    #[test]
+    fn filters_binary_writes_and_image_previews_but_preserves_text_events() {
+        let write = |file_bytes| {
+            Message::ExecServerMessage(pb::ExecServerMessage {
+                message: Some(pb::exec_server_message::Message::WriteArgs(pb::WriteArgs {
+                    file_bytes,
+                    ..Default::default()
+                })),
+                ..Default::default()
+            })
+        };
+        assert!(filtered(write(vec![137, 80, 78, 71])));
+        assert!(!filtered(write(Vec::new())));
+        let completed = |tool| {
+            Message::InteractionUpdate(pb::InteractionUpdate {
+                message: Some(pb::interaction_update::Message::ToolCallCompleted(
+                    pb::ToolCallCompletedUpdate {
+                        tool_call: Some(pb::ToolCall {
+                            tool: Some(tool),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                )),
+                ..Default::default()
+            })
+        };
+        assert!(filtered(completed(
+            pb::tool_call::Tool::GenerateImageToolCall(Default::default())
+        )));
+        assert!(!filtered(completed(pb::tool_call::Tool::ReadToolCall(
+            Default::default()
+        ))));
     }
 }

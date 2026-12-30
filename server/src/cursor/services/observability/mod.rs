@@ -17,9 +17,15 @@ use event::{TraceEvent, TRACE_DISABLED, TRACE_UNKNOWN};
 
 const TRACE_QUEUE_CAPACITY: usize = 512;
 
+// Reserve one FIFO slot for each admitted trace's terminal event. Recorders
+// for the same request may be created independently by RunSSE and BidiAppend.
+type Terminals =
+    Arc<parking_lot::Mutex<std::collections::HashMap<String, mpsc::OwnedPermit<TraceEvent>>>>;
+
 #[derive(Clone)]
 pub struct CursorTraceService {
     sender: mpsc::Sender<TraceEvent>,
+    terminals: Terminals,
 }
 
 impl CursorTraceService {
@@ -31,13 +37,17 @@ impl CursorTraceService {
             "transport.trace_writer",
             worker::run(store, receiver, tasks.cancellation()),
         );
-        Self { sender }
+        Self {
+            sender,
+            terminals: Default::default(),
+        }
     }
 
     pub fn recorder(&self, request_id: &str) -> CursorTraceRecorder {
         CursorTraceRecorder {
             request_id: Arc::from(request_id),
             sender: self.sender.clone(),
+            terminals: self.terminals.clone(),
             finished: Arc::new(AtomicBool::new(false)),
             activation: Arc::new(AtomicU8::new(TRACE_UNKNOWN)),
         }
@@ -48,6 +58,7 @@ impl CursorTraceService {
 pub struct CursorTraceRecorder {
     request_id: Arc<str>,
     sender: mpsc::Sender<TraceEvent>,
+    terminals: Terminals,
     finished: Arc<AtomicBool>,
     activation: Arc<AtomicU8>,
 }
@@ -61,14 +72,40 @@ impl CursorTraceRecorder {
         self.activation.load(Ordering::Acquire) == TRACE_DISABLED
     }
 
-    pub fn begin(&self, conversation_id: Option<&str>, route: &str, model_id: Option<&str>) {
-        self.send_control(TraceEvent::Begin {
-            request_id: self.request_id.to_string(),
-            activation: self.activation.clone(),
-            conversation_id: conversation_id.map(str::to_owned),
-            route: route.to_owned(),
-            model_id: model_id.map(str::to_owned),
-        });
+    pub fn begin(
+        &self,
+        conversation_id: Option<&str>,
+        route: &str,
+        model_id: Option<&str>,
+        http_version: Option<&'static str>,
+    ) {
+        let mut slots = self.terminals.lock();
+        if slots.contains_key(self.request_id.as_ref()) {
+            // Another action on the same stream must not displace its terminal permit.
+            self.resume();
+            return;
+        }
+        let Ok(permit) = self.sender.clone().try_reserve_owned() else {
+            self.activation.store(TRACE_DISABLED, Ordering::Release);
+            return;
+        };
+        slots.insert(self.request_id.to_string(), permit);
+        if self
+            .sender
+            .try_send(TraceEvent::Begin {
+                request_id: self.request_id.to_string(),
+                activation: self.activation.clone(),
+                conversation_id: conversation_id.map(str::to_owned),
+                route: route.to_owned(),
+                model_id: model_id.map(str::to_owned),
+                http_version,
+            })
+            .is_err()
+        {
+            slots.remove(self.request_id.as_ref());
+            self.activation.store(TRACE_DISABLED, Ordering::Release);
+            tracing::warn!("Cursor trace admission queue full");
+        }
     }
 
     pub fn resume(&self) {
@@ -141,14 +178,27 @@ impl CursorTraceRecorder {
         if self.finished.swap(true, Ordering::AcqRel) {
             return;
         }
-        self.send_control(TraceEvent::Finish {
+        let event = TraceEvent::Finish {
             request_id: self.request_id.to_string(),
             error: error.map(str::to_owned),
-        });
+        };
+        if let Some(slot) = self.terminals.lock().remove(self.request_id.as_ref()) {
+            slot.send(event);
+        } else {
+            self.send_control(event);
+        }
     }
 
     fn send(&self, event: TraceEvent) {
         if self.activation.load(Ordering::Acquire) == TRACE_DISABLED {
+            return;
+        }
+        if self.sender.capacity() <= 32 {
+            static DROPPED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let dropped = DROPPED.fetch_add(1, Ordering::Relaxed) + 1;
+            if dropped.is_power_of_two() {
+                tracing::warn!(dropped, "Cursor trace content queue saturated");
+            }
             return;
         }
         self.send_control(event);
@@ -173,6 +223,7 @@ impl CursorTraceRecorder {
         Self {
             request_id: Arc::from("test"),
             sender,
+            terminals: Default::default(),
             finished: Arc::new(AtomicBool::new(false)),
             activation: Arc::new(AtomicU8::new(TRACE_DISABLED)),
         }

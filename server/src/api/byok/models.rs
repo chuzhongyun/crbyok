@@ -24,6 +24,85 @@ impl ListedModel {
     }
 }
 
+pub(crate) async fn list_for(
+    store: &Store,
+    plugins: &PluginRegistry,
+    entry: control_api::RouteEntry,
+) -> Result<Vec<ListedModel>> {
+    collect_for(store, plugins, entry, true).await
+}
+pub(super) async fn collect_for(
+    store: &Store,
+    plugins: &PluginRegistry,
+    entry: control_api::RouteEntry,
+    listing: bool,
+) -> Result<Vec<ListedModel>> {
+    use crate::provider::routing::{group_window, Catalog};
+    let mut models = list(store, plugins).await?;
+    let client = match entry {
+        control_api::RouteEntry::Cursor | control_api::RouteEntry::GrokCli => {
+            Some(HarnessClient::Cursor)
+        }
+        control_api::RouteEntry::Codex => Some(HarnessClient::Codex),
+        control_api::RouteEntry::ClaudeCode => Some(HarnessClient::ClaudeCode),
+        control_api::RouteEntry::ClaudeDesktop => Some(HarnessClient::ClaudeDesktop),
+        control_api::RouteEntry::ExternalApi => None,
+    };
+    let mut shown = HashSet::new();
+    if let Some(client) = client {
+        models.retain(|model| model.visible_for(client));
+        if listing {
+            let mut hidden = HashSet::new();
+            for r in store
+                .model_display()
+                .await?
+                .items
+                .into_iter()
+                .filter(|r| r.client == client)
+            {
+                if r.shown {
+                    shown.insert(r.model_id);
+                } else {
+                    hidden.insert(r.model_id);
+                }
+            }
+            models.retain(|m| !hidden.contains(&m.internal_id));
+        }
+    }
+    let groups = store.routing_groups().await?;
+    if !groups.is_empty() {
+        let catalog = Catalog::load(store, Some(plugins), &groups).await?;
+        for g in groups {
+            let ms = catalog.published(&g, &entry);
+            let public_id = format!("group/{}", g.slug);
+            if ms.is_empty()
+                || models
+                    .iter()
+                    .any(|m| m.public_id.eq_ignore_ascii_case(&public_id))
+            {
+                continue;
+            }
+            if listing && g.policy.hide_members {
+                models.retain(|m| {
+                    shown.contains(&m.internal_id)
+                        || !ms.iter().any(|target| target.id == m.internal_id)
+                });
+            }
+            models.push(ListedModel {
+                internal_id: g.id.clone(),
+                public_id: public_id.clone(),
+                raw_model_id: public_id,
+                display_name: g.name.clone(),
+                group_label: "Routing groups".into(),
+                visible_clients: HarnessClient::ALL.to_vec(),
+                context_window_tokens: group_window(&g, &ms, false),
+                reasoning_levels: catalog.levels(&g, &ms),
+                images: ms.iter().all(|m| m.images),
+            });
+        }
+    }
+    Ok(models)
+}
 pub(crate) async fn list(store: &Store, plugins: &PluginRegistry) -> Result<Vec<ListedModel>> {
     let mut models = Vec::new();
     let mut ids = HashSet::new();

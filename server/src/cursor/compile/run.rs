@@ -36,6 +36,7 @@ struct ActionProjection {
 }
 
 pub struct CursorRunContext {
+    pub agent_session_id: Option<String>,
     pub request_id: String,
     pub mode: i32,
     pub turn_user: Option<pb::UserMessage>,
@@ -49,10 +50,12 @@ pub struct CursorRunContext {
 pub(crate) struct PrepareDependencies<'a> {
     pub compiler: &'a PromptCompiler,
     pub store: &'a Store,
+    pub plugins: Option<&'a crate::plugin::PluginRegistry>,
     pub checkpoint: &'a CheckpointBuilder,
     pub blob_sync: &'a BlobSynchronizer,
     pub context_sync: &'a RequestContextSynchronizer,
     pub local_rules_dir: Option<&'a std::path::Path>,
+    pub parent_model: Option<&'a crate::model::ModelSpec>,
 }
 
 pub(crate) async fn prepare(
@@ -62,11 +65,13 @@ pub(crate) async fn prepare(
 ) -> Result<(PreparedRun, CursorRunContext)> {
     let PrepareDependencies {
         compiler,
+        plugins,
         store,
         checkpoint,
         blob_sync,
         context_sync,
         local_rules_dir,
+        parent_model,
     } = dependencies;
     checkpoint
         .import_prefetched(&request.pre_fetched_blobs)
@@ -141,9 +146,60 @@ pub(crate) async fn prepare(
         mode_from_proto(mode_number)?
     };
     let mut model = model::requested_model(request)?;
-    if let Some(configured_model) = store.model(&model.model_id).await? {
+    if let Some(parent_model) = parent_model {
+        model::inherit_parent_params(&mut model, request, parent_model);
+    }
+    if model.model_id.starts_with(crate::provider::routing::PREFIX) {
+        let (groups, capabilities, _) =
+            crate::provider::routing::cursor_groups(store, plugins).await?;
+        let group = groups
+            .into_iter()
+            .find(|m| m.id == model.model_id)
+            .ok_or_else(|| crate::Error::Config("Cursor routing group unavailable".into()))?;
+        model.display_name = Some(group.display_name.clone());
+        model.compact_at = capabilities.get(&model.model_id).and_then(|c| c.compact_at);
+        model.context_window_tokens = group
+            .context_window_tokens
+            .map(|n| model.context_window_tokens.map_or(n, |v| v.min(n)));
+        model.max_output_tokens = model.max_output_tokens.or(group.max_output_tokens());
+    } else if let Some(configured_model) = store.model(&model.model_id).await? {
         configured_model.configure(&mut model);
     }
+    let images = if matches!(checkpoint_mode, Mode::Agent | Mode::Multitask)
+        && !compacting
+        && request.exclude_workspace_context != Some(true)
+        && request.client_supports_inline_images != Some(false)
+    {
+        // Cursor can omit the entire environment on a user turn. Use the
+        // live workspace only for file validation, never as new prompt history.
+        let image_env = async {
+            if request_context.env.is_some()
+                || !matches!(
+                    request
+                        .action
+                        .as_ref()
+                        .and_then(|action| action.action.as_ref()),
+                    Some(pb::conversation_action::Action::UserMessageAction(_))
+                )
+            {
+                return request_context.env.clone();
+            }
+            match context_sync
+                .load_with_timeout(conversation_id.as_str(), std::time::Duration::from_secs(5))
+                .await
+            {
+                Ok(current) => current.env,
+                Err(error) => {
+                    tracing::warn!(request_id, kind = %error.kind(), "Cursor workspace unavailable for image generation");
+                    None
+                }
+            }
+        };
+        crate::cursor::tools::image::prepare(store, plugins, image_env, run_id.to_string()).await?
+    } else {
+        None
+    };
+    model.supports_image_generation = images.is_some();
     let dynamic = context::dynamic_mcp(request, &request_context)?;
     let subagent_model_overrides = model::overrides(request)?;
     let subagents_disabled = subagent_model_overrides
@@ -162,6 +218,27 @@ pub(crate) async fn prepare(
     )?;
     if subagents_disabled {
         checkpoint_prompt.tools.retain(|tool| tool.name != "Task");
+    }
+    if context::mcp_catalog_is_compact(&request_context)
+        && !checkpoint_prompt
+            .tools
+            .iter()
+            .any(|tool| tool.name == "GetMcpTools")
+    {
+        if let Some(get_mcp_tools) = compiler.builtin_tool("GetMcpTools") {
+            checkpoint_prompt.tools.push(get_mcp_tools);
+        }
+    }
+    if request.subagent_type_name.is_none()
+        && (crate::cursor::goal::active(request).is_some()
+            || turn_user
+                .as_ref()
+                .and_then(crate::cursor::goal::objective)
+                .is_some())
+    {
+        checkpoint_prompt
+            .tools
+            .push(crate::cursor::goal::update_tool());
     }
     let prompt = if compacting {
         compiler.prompt_spec(Mode::Compaction, &model, &[], false)?
@@ -186,12 +263,28 @@ pub(crate) async fn prepare(
         }
         None => proposed_base_checkpoint_id,
     };
-    let mut projected_user_context = if input_id.is_some() && !compacting && !background_completion
+    // Recompute the event identity against its original context. Looking it up
+    // against the post-turn roots can wrongly suppress the context just added.
+    let anchor = if input_id.is_some()
+        && proposed_base_checkpoint_id != base_checkpoint_id
+        && base_messages.as_ref().is_some_and(|m| !m.is_empty())
+    {
+        Some(store.load_checkpoint_messages(base_checkpoint_id).await?)
+    } else {
+        None
+    };
+    let mut projected_user_context = if input_id.is_some()
+        && !compacting
+        && !background_completion
+        && !crate::cursor::goal::is_continuation(request)
     {
         break_messages::compile_request_context(
             "identity",
             &request_context,
-            base_messages.as_deref().unwrap_or_default(),
+            anchor
+                .as_deref()
+                .or(base_messages.as_deref())
+                .unwrap_or_default(),
         )?
     } else {
         None
@@ -295,6 +388,42 @@ pub(crate) async fn prepare(
             }
         }
     };
+    // An input anchor is the state *before* the user message. Cursor can
+    // resend that action together with roots committed later in the same turn.
+    let base_checkpoint_id =
+        if let (Some(imported), Some(anchor)) = (base_messages.as_deref(), anchor) {
+            let tail = imported.strip_prefix(anchor.as_slice()).ok_or_else(|| {
+                Error::Protocol("Cursor input history conflicts with its original branch".into())
+            })?;
+            if initial_messages.is_empty()
+                || !tail.starts_with(&initial_messages)
+                || tail[initial_messages.len()..]
+                    .iter()
+                    .any(|m| m.role == Role::User && m.origin == Origin::Runtime)
+            {
+                return Err(Error::Protocol(
+                    "Cursor input does not match the committed turn".into(),
+                ));
+            }
+            if request
+                .conversation_state
+                .as_ref()
+                .is_some_and(|s| !s.pending_tool_calls.is_empty())
+            {
+                return Err(Error::Protocol(
+                    "Cursor user action cannot replay unresolved tools".into(),
+                ));
+            }
+            tracing::info!(
+                anchor_messages = anchor.len(),
+                imported_messages = imported.len(),
+                "resuming verified Cursor input"
+            );
+            initial_messages.clear();
+            proposed_base_checkpoint_id
+        } else {
+            base_checkpoint_id
+        };
     let (base_checkpoint_id, reused) = store
         .match_checkpoint_prefix(&conversation_id, base_checkpoint_id, &initial_messages)
         .await?;
@@ -311,7 +440,15 @@ pub(crate) async fn prepare(
             .unwrap_or_default()
         {
             [] => None,
-            [pending] => Some(messages::decode_pending(pending)?),
+            [pending] => {
+                let mut round = messages::decode_pending(pending)?;
+                for call in &mut round.calls {
+                    if call.name.eq_ignore_ascii_case("GenerateImage") {
+                        call.argument_error=Some("Prior image generation or save status unknown. Do not retry automatically.".into());
+                    }
+                }
+                Some(round)
+            }
             pending => {
                 return Err(Error::Protocol(format!(
                     "Cursor resume contains {} pending assistant messages",
@@ -321,7 +458,7 @@ pub(crate) async fn prepare(
         };
         RunAction::Resume { pending_tool_round }
     };
-    let exec = exec_context(
+    let mut exec = exec_context(
         request,
         &request_context,
         &conversation_id,
@@ -329,10 +466,12 @@ pub(crate) async fn prepare(
         subagents_disabled,
         &subagent_model_overrides,
     );
+    exec.images = images;
     Ok((
         PreparedRun {
             run_id,
             cursor_request_id: Some(request_id.into()),
+            cursor_http_version: None,
             conversation_id,
             kind: RunKind::Root,
             model,
@@ -342,6 +481,7 @@ pub(crate) async fn prepare(
             base_checkpoint_id,
         },
         CursorRunContext {
+            agent_session_id: request.agent_session_id.clone(),
             request_id: request_id.into(),
             mode: mode_number,
             turn_user,
@@ -416,7 +556,15 @@ fn action(request: &pb::AgentRunRequest) -> Result<ActionProjection> {
     let conversation_mode = request
         .conversation_state
         .as_ref()
-        .and_then(|state| state.mode);
+        .and_then(|state| state.mode)
+        .filter(|&mode| mode != pb::AgentMode::Unspecified as i32)
+        .or_else(|| {
+            request
+                .conversation_id
+                .as_deref()
+                .and_then(crate::cursor::remote_host::session_mode_override)
+                .filter(|&mode| mode != pb::AgentMode::Unspecified as i32)
+        });
     let mode = conversation_mode.unwrap_or(pb::AgentMode::Agent as i32);
     let Some(action) = request
         .action
@@ -440,11 +588,24 @@ fn action(request: &pb::AgentRunRequest) -> Result<ActionProjection> {
                 Error::Protocol("Cursor user message action has no UserMessage".into())
             })?;
             let mode = if user.mode == pb::AgentMode::Unspecified as i32 {
-                conversation_mode.unwrap_or(user.mode)
+                mode
             } else {
                 user.mode
             };
             let mut user = user.clone();
+            if user
+                .selected_context
+                .as_ref()
+                .is_none_or(|ctx| ctx.selected_images.is_empty())
+            {
+                if let Some(images) =
+                    crate::cursor::remote_host::remote_user_images(&user.message_id)
+                {
+                    user.selected_context
+                        .get_or_insert_with(pb::SelectedContext::default)
+                        .selected_images = images;
+                }
+            }
             synthesize_message_id(&mut user);
             if user.text.trim() == "/summarize" {
                 return Ok(ActionProjection {
@@ -495,6 +656,19 @@ fn action(request: &pb::AgentRunRequest) -> Result<ActionProjection> {
                 starts_turn: true,
                 compacting: false,
                 background_completion: true,
+            })
+        }
+        pb::conversation_action::Action::GoalContinuationAction(_) => {
+            let user = crate::cursor::goal::continuation(request, mode)?;
+            Ok(ActionProjection {
+                mode,
+                input_id: Some(format!("cursor:{}", user.message_id)),
+                turn_user: Some(user),
+                action_context: String::new(),
+                event_id: None,
+                starts_turn: true,
+                compacting: false,
+                background_completion: false,
             })
         }
         pb::conversation_action::Action::ExecutePlanAction(action) => execute_plan(action),
@@ -604,6 +778,7 @@ fn exec_context(
         crate::model::SubagentModelOverride::Disabled => SubagentModel::Disabled,
     });
     ExecContext {
+        images: None,
         conversation_id: conversation_id.to_string(),
         root_conversation_id: request
             .conversation_group_id
@@ -690,5 +865,84 @@ mod synthesized_id_tests {
         };
         synthesize_message_id(&mut user);
         assert_eq!(user.message_id, "client-provided");
+    }
+
+    #[test]
+    fn goal_continuation_is_a_distinct_replayable_turn() {
+        let mut req = pb::AgentRunRequest {
+            conversation_id: Some("thread".into()),
+            conversation_state: Some(pb::ConversationStateStructure {
+                goal_state: Some(pb::GoalState {
+                    goal_id: Uuid::new_v4().to_string(),
+                    conversation_id: "thread".into(),
+                    objective: "verify the fix".into(),
+                    status: pb::GoalStatus::Active as i32,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            action: Some(pb::ConversationAction {
+                action: Some(pb::conversation_action::Action::GoalContinuationAction(
+                    Default::default(),
+                )),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let first = action(&req).unwrap();
+        assert!(first.starts_turn);
+        assert!(first.turn_user.unwrap().text.contains("verify the fix"));
+        assert_eq!(first.input_id, action(&req).unwrap().input_id);
+        req.conversation_state
+            .as_mut()
+            .unwrap()
+            .goal_state
+            .as_mut()
+            .unwrap()
+            .continuation_count += 1;
+        assert_ne!(first.input_id, action(&req).unwrap().input_id);
+    }
+
+    #[test]
+    fn remote_sideband_images_attach_deterministically_by_message_id() {
+        let msg_id = "remote-img-test-msg-1";
+        crate::cursor::remote_host::register_remote_user_images(
+            msg_id,
+            vec![pb::SelectedImage {
+                uuid: "u-1".into(),
+                mime_type: "image/jpeg".into(),
+                data_or_blob_id: Some(pb::selected_image::DataOrBlobId::Data(vec![
+                    0xff, 0xd8, 0xff, 0xe0,
+                ])),
+                ..Default::default()
+            }],
+        );
+        let req = pb::AgentRunRequest {
+            action: Some(pb::ConversationAction {
+                action: Some(pb::conversation_action::Action::UserMessageAction(
+                    pb::UserMessageAction {
+                        user_message: Some(pb::UserMessage {
+                            text: "what is this".into(),
+                            message_id: msg_id.into(),
+                            mode: pb::AgentMode::Agent as i32,
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                )),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let proj = action(&req).unwrap();
+        let imgs = proj
+            .turn_user
+            .as_ref()
+            .and_then(|u| u.selected_context.as_ref())
+            .map(|c| c.selected_images.as_slice())
+            .unwrap_or(&[]);
+        assert_eq!(imgs.len(), 1);
+        assert_eq!(imgs[0].mime_type, "image/jpeg");
+        crate::cursor::remote_host::remove_remote_user_images(msg_id);
     }
 }

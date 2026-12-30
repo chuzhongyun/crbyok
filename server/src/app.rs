@@ -25,19 +25,29 @@ use crate::{
 pub struct App {
     config: Config,
     router: axum::Router,
+    startup: control::Startup,
     control_auth: control::ControlAuth,
     registry: TransportRegistry,
     harness: CursorHarness,
     client_harnesses: ClientHarnessManager,
+    remote: crate::remote::RemoteService,
     store: Store,
     tasks: TaskGroup,
     _process_lock: ServerProcessLock,
 }
 
 impl App {
+    pub async fn new(config: Config) -> Result<Self> {
+        Self::build(config, false).await
+    }
+
+    /// Desktop windows can read configuration while the history store recovers.
+    pub async fn prepare_desktop(config: Config) -> Result<Self> {
+        Self::build(config, true).await
+    }
+
     /// Startup milestone span. `cold_ready_ms` ends once the router is built
-    /// and the control token is published, which is when the frontend can make
-    /// its first request; binding happens later in `bind`.
+    /// and the control token is published. Binding and HTTP readiness follow.
     #[tracing::instrument(
         name = "app.startup",
         skip_all,
@@ -47,47 +57,27 @@ impl App {
             cold_ready_ms = tracing::field::Empty,
         )
     )]
-    pub async fn new(mut config: Config) -> Result<Self> {
+    async fn build(mut config: Config, progressive: bool) -> Result<Self> {
         let started = std::time::Instant::now();
         let tasks = TaskGroup::new("app");
         let process_lock = ServerProcessLock::acquire(&crate::config::managed_data_dir()?)?;
-        let store = Store::connect_databases_for_run_mode(
-            &config.config_database_url,
-            &config.runtime_database_url,
-            config.run_mode,
-        )
-        .await?;
+        let store = Store::open_locked(&config, &process_lock).await?;
+        tracing::debug!(
+            phase = "database",
+            elapsed_ms = started.elapsed().as_millis() as u64,
+            "startup"
+        );
         if config.use_persisted_ports {
             config
                 .listen_addr
                 .set_port(store.port_settings().await?.service_port);
         }
-        // No Run survives a restart, so converge anything the previous process
-        // left `running` before serving its first request.
-        match store.recover_interrupted_runs().await {
-            Ok(report) if !report.is_empty() => tracing::info!(
-                interrupted_runs = report.interrupted_runs,
-                interrupted_llm_calls = report.interrupted_llm_calls,
-                interrupted_tool_rounds = report.interrupted_tool_rounds,
-                cleared_leases = report.cleared_leases,
-                "recovered stale Run state"
-            ),
-            Ok(_) => {}
-            Err(error) => tracing::warn!(%error, "failed to converge stale Run state"),
-        }
-        // Staging leftovers from a crash and interruptions between moving an
-        // object to trash and deleting it are finished here, before GC trusts
-        // the object tree.
-        match store.recover_objects().await {
-            Ok(report) if !report.is_empty() => tracing::info!(
-                removed_objects = report.removed_objects,
-                cleaned_entries = report.cleaned_entries,
-                missing_objects = report.missing_objects,
-                failed_deletes = report.failed_deletes,
-                "recovered object storage"
-            ),
-            Ok(_) => {}
-            Err(error) => tracing::warn!(%error, "object storage recovery failed"),
+        let startup = control::Startup {
+            history: progressive.then(CancellationToken::new),
+            ..Default::default()
+        };
+        if !progressive {
+            Self::recover_history(&store).await?;
         }
         let assets = PromptAssets::embedded()?;
         let compiler = PromptCompiler::new(assets);
@@ -128,7 +118,8 @@ impl App {
             plugins.clone(),
             crate::config::managed_data_dir()?.join("rules"),
         );
-        let control = control::ControlService::new(
+        let remote_host_rpc = crate::cursor::remote_host::RemoteHostRpc::default();
+        let mut control = control::ControlService::new(
             store.clone(),
             provider,
             plugin_runtime,
@@ -136,9 +127,12 @@ impl App {
             clients.clone(),
             config.app_version.clone(),
         )?
-        .with_redaction(redaction);
+        .with_redaction(redaction)
+        .with_remote_host_rpc(remote_host_rpc.clone());
+        control.startup = Some(startup.clone());
         let harness = control.cursor_harness().clone();
         let client_harnesses = control.client_harnesses().clone();
+        let remote = control.remote().clone();
         let mut auth = control::ControlAuth::new(config.control_token.clone(), config.listen_addr)?;
         if config.accept_desktop_webview_origins {
             auth = auth.with_desktop_webview_origins();
@@ -146,7 +140,22 @@ impl App {
         if let Some(ConsoleSource::Proxy(target)) = &config.console {
             auth = auth.with_development_origin(target)?;
         }
-        let mut router = api::router(registry.clone(), clients)?.merge(byok);
+        let mut router = api::router(registry.clone(), clients, remote_host_rpc)?.merge(byok);
+        // The model and external API routes must not reach history before
+        // recovery. Control routes below have a narrower read-only allowlist.
+        if let Some(ready) = startup.history.clone() {
+            router = router.layer(axum::middleware::from_fn(
+                move |request: axum::extract::Request, next: axum::middleware::Next| {
+                    let ready = ready.clone();
+                    async move {
+                        if !ready.is_cancelled() {
+                            return Err(axum::http::StatusCode::SERVICE_UNAVAILABLE);
+                        }
+                        Ok(next.run(request).await)
+                    }
+                },
+            ));
+        }
         router = match &config.console {
             Some(ConsoleSource::Directory(directory)) => router.merge(control::web_router(
                 control.clone(),
@@ -161,18 +170,73 @@ impl App {
             None => router.merge(control::api_router(control.clone(), auth.clone())),
         };
         crate::config::publish_launch_control_token(&config.control_token)?;
+        tracing::debug!(
+            phase = "constructed",
+            elapsed_ms = started.elapsed().as_millis() as u64,
+            "startup"
+        );
         tracing::Span::current().record("cold_ready_ms", started.elapsed().as_millis() as u64);
         Ok(Self {
             router,
+            startup,
             control_auth: auth,
             registry,
             harness,
             client_harnesses,
+            remote,
             store,
             tasks,
             config,
             _process_lock: process_lock,
         })
+    }
+
+    async fn recover_history(store: &Store) -> Result<()> {
+        let started = std::time::Instant::now();
+        store.open_history().await?;
+        // No Run survives a restart, so converge anything the previous process
+        // left `running` before serving its first request.
+        match store.recover_interrupted_runs().await {
+            Ok(report) if !report.is_empty() => tracing::info!(
+                interrupted_runs = report.interrupted_runs,
+                interrupted_llm_calls = report.interrupted_llm_calls,
+                interrupted_tool_rounds = report.interrupted_tool_rounds,
+                cleared_leases = report.cleared_leases,
+                "recovered stale Run state"
+            ),
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        tracing::debug!(
+            phase = "runs",
+            elapsed_ms = started.elapsed().as_millis() as u64,
+            "startup"
+        );
+        // Staging leftovers from a crash and interruptions between moving an
+        // object to trash and deleting it are finished here, before GC trusts
+        // the object tree.
+        match store.recover_object_writes().await {
+            Ok(report) if report.failed_deletes > 0 => {
+                return Err(crate::Error::Store(format!(
+                    "object recovery failed for {} pending deletions",
+                    report.failed_deletes
+                )))
+            }
+            Ok(report) if !report.is_empty() => tracing::info!(
+                removed_objects = report.removed_objects,
+                cleaned_entries = report.cleaned_entries,
+                failed_deletes = report.failed_deletes,
+                "recovered object storage"
+            ),
+            Ok(_) => {}
+            Err(error) => return Err(error),
+        }
+        tracing::debug!(
+            phase = "objects",
+            elapsed_ms = started.elapsed().as_millis() as u64,
+            "startup"
+        );
+        Ok(())
     }
 
     pub fn merge_router(mut self, router: axum::Router) -> Self {
@@ -187,7 +251,7 @@ impl App {
         let requested = self.config.listen_addr;
         let listener = bind_service_listener(requested, self.config.use_persisted_ports).await?;
         self.control_auth.set_address(listener.local_addr()?);
-        if self.config.use_persisted_ports {
+        if self.config.use_persisted_ports && requested.port() != listener.local_addr()?.port() {
             self.store
                 .set_service_port(listener.local_addr()?.port())
                 .await?;
@@ -238,22 +302,18 @@ impl App {
     }
 
     pub async fn serve_on(self, listener: TcpListener, shutdown: CancellationToken) -> Result<()> {
+        let started = std::time::Instant::now();
         let address = listener.local_addr()?;
         self.control_auth.set_address(address);
         self.registry.web_cache().set_service_addr(address);
         self.harness.cleanup_stale_settings().await?;
-        self.harness.set_backend_addr(address);
-        self.client_harnesses.reconcile_on_startup(address).await;
-        if let Err(error) = self.harness.resume_enabled().await {
-            tracing::warn!(%error, "Cursor takeover could not resume; management remains available");
-        }
-        tracing::info!(%address, "cursor server listening");
-        let _process_lock = self._process_lock;
-        let registry = self.registry;
-        let tasks = self.tasks;
-        let harness = self.harness;
-        spawn_retention_task(&tasks, self.store.clone(), shutdown.clone());
-        let graceful = shutdown.clone();
+        tracing::debug!(
+            phase = "cleanup",
+            elapsed_ms = started.elapsed().as_millis() as u64,
+            "startup"
+        );
+        let graceful = shutdown.child_token();
+        let stop_http = graceful.clone();
         let server = axum::serve(listener, self.router)
             .with_graceful_shutdown(async move {
                 graceful.cancelled().await;
@@ -261,20 +321,127 @@ impl App {
             .into_future();
         tokio::pin!(server);
 
-        tokio::select! {
-            result = &mut server => {
-                let _ = tasks.shutdown(Duration::from_secs(2)).await;
-                harness.shutdown().await;
-                result?
-            },
-            () = shutdown.cancelled() => {
-                harness.shutdown().await;
-                registry.shutdown().await;
-                let _ = tasks.shutdown(Duration::from_secs(2)).await;
-                match tokio::time::timeout(Duration::from_secs(10), &mut server).await {
-                    Ok(result) => result?,
-                    Err(_) => tracing::warn!("graceful shutdown timed out; forcing server close"),
+        if let Some(ready) = &self.startup.history {
+            let recovery = tokio::select! {
+                result = &mut server => return result.map_err(Into::into),
+                () = shutdown.cancelled() => return Ok(()),
+                result = Self::recover_history(&self.store) => result,
+            };
+            if let Err(error) = recovery {
+                tracing::error!(%error, "history unavailable; configuration remains read-only");
+                self.startup.history_failed.cancel();
+                self.store.pool().close().await;
+                tokio::select! {
+                    result = &mut server => return result.map_err(Into::into),
+                    () = shutdown.cancelled() => return Ok(()),
                 }
+            }
+            ready.cancel();
+        }
+        self.harness.set_backend(address, self.registry.clone());
+        let clients = self.client_harnesses;
+        let remote_recovery = self.remote.clone();
+        let cursor = self.harness.clone();
+        let startup = self.startup;
+        let stopping = startup.stopping.clone();
+        // Each owner serializes its own writes. Independent reads can now
+        // run while e.g. the OS credential store is still responding.
+        self.tasks.spawn("app.clients", async move {
+            clients.reconcile_on_startup(address).await;
+            startup.clients.cancel();
+            tracing::debug!(
+                phase = "clients",
+                elapsed_ms = started.elapsed().as_millis() as u64,
+                "startup"
+            );
+        });
+        let cancel = self.tasks.cancellation();
+        self.tasks.spawn("app.remote-and-cursor", async move {
+            remote_recovery.reconcile_on_startup().await;
+            startup.remote.cancel();
+            tracing::debug!(
+                phase = "remote",
+                elapsed_ms = started.elapsed().as_millis() as u64,
+                "startup"
+            );
+            // The proxy must see the restored remote routing policy from
+            // its first request. Never start it on the way out.
+            if cancel.is_cancelled() {
+                return;
+            }
+            if let Err(error) = cursor.resume_enabled().await {
+                tracing::warn!(%error, "Cursor takeover could not resume; management remains available");
+            }
+            startup.cursor.cancel();
+            tracing::debug!(phase="cursor", elapsed_ms=started.elapsed().as_millis() as u64, "startup");
+        });
+        tracing::debug!(
+            phase = "http",
+            elapsed_ms = started.elapsed().as_millis() as u64,
+            "startup"
+        );
+        tracing::info!(%address, "cursor server listening");
+        let _process_lock = self._process_lock;
+        let registry = self.registry;
+        let tasks = self.tasks;
+        let harness = self.harness;
+        let remote = self.remote;
+        spawn_retention_task(&tasks, self.store.clone(), tasks.cancellation());
+        let fatal = self.store.integrity_failure();
+        if !self.store.is_memory() {
+            let backfill = self.store.clone();
+            let stop = tasks.cancellation();
+            tasks.spawn("app.overview", async move {
+                backfill.backfill_overview(stop).await;
+            });
+            let store = self.store.clone();
+            let cancel = tasks.cancellation();
+            tasks.spawn("app.integrity", async move {
+                store.supervise_integrity(cancel).await;
+            });
+            let cancel = tasks.cancellation();
+            let store = self.store.clone();
+            tasks.spawn("app.object-audit", async move {
+                tokio::select! {
+                    _ = cancel.cancelled() => (),
+                    _ = async {
+                        tokio::time::sleep(Duration::from_secs(2)).await;
+                        match store.audit_live_objects().await {
+                            Ok(0) => (),
+                            Ok(missing_objects) => tracing::warn!(missing_objects, "missing live objects"),
+                            Err(error) => tracing::warn!(%error, "object storage audit failed"),
+                        }
+                    } => (),
+                }
+            });
+        }
+        let result = tokio::select! {
+            result = &mut server => Some(result),
+            () = shutdown.cancelled() => None,
+            () = fatal.cancelled() => None,
+        };
+        stop_http.cancel();
+        stopping.cancel();
+        // Finish the startup owners before stopping what they may have started.
+        let report = tasks.shutdown(Duration::from_secs(2)).await;
+        remote.shutdown().await;
+        harness.shutdown().await;
+        let transports_closed = registry.shutdown().await;
+        if let Some(result) = result {
+            result?;
+        } else {
+            match tokio::time::timeout(Duration::from_secs(10), &mut server).await {
+                Ok(result) => result?,
+                Err(_) => return Err(crate::Error::Store("graceful shutdown timed out".into())),
+            }
+        }
+        if fatal.is_cancelled() {
+            return Err(crate::Error::Store("runtime integrity failure".into()));
+        }
+        if transports_closed && report.aborted == 0 && report.failed == 0 && shutdown.is_cancelled()
+        {
+            if let Err(error) = self.store.finish_generation().await {
+                tracing::warn!(%error,"full check required on next launch");
             }
         }
         Ok(())
@@ -297,10 +464,24 @@ fn spawn_retention_task(tasks: &TaskGroup, store: Store, shutdown: CancellationT
             RETENTION_INTERVAL,
         );
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut pressure = tokio::time::interval_at(
+            tokio::time::Instant::now() + RETENTION_STARTUP_DELAY + Duration::from_secs(60),
+            Duration::from_secs(60),
+        );
+        pressure.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             tokio::select! {
                 _ = shutdown.cancelled() => return,
-                _ = ticker.tick() => prune_expired_history(&store).await,
+                _ = ticker.tick() => {
+                    prune_expired_history(&store).await;
+                    pressure.reset();
+                    continue;
+                },
+                _ = pressure.tick() => (),
+                _ = store.quota_signals.changed.notified() => (),
+            }
+            if let Err(error) = store.check_storage_pressure(crate::storage::now_ms()).await {
+                tracing::warn!(%error, "storage quota check failed");
             }
         }
     });
@@ -451,6 +632,38 @@ mod auth_tests {
         assert!(App::new(duplicate_config).await.is_err());
         assert_eq!(std::fs::read_to_string(token_path).unwrap(), published);
         let host = listener.local_addr().unwrap().to_string();
+        // Reconciliation has not run yet. Auth must precede the guard, and
+        // the real nested router must still serve independent resources.
+        for (method, path, authorized, expected) in [
+            (
+                "PUT",
+                "harness/cursor/enabled",
+                false,
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                "PUT",
+                "harness/cursor/enabled",
+                true,
+                StatusCode::SERVICE_UNAVAILABLE,
+            ),
+            ("GET", "meta", true, StatusCode::OK),
+        ] {
+            let mut builder = Request::builder()
+                .method(method)
+                .uri(format!("/__byok-api__/api/v2/{path}"))
+                .header(header::HOST, &host);
+            if authorized {
+                builder = builder.header("x-byok-token", "merged-route-test-token");
+            }
+            let response = app
+                .router
+                .clone()
+                .oneshot(builder.body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), expected);
+        }
         let request = || {
             Request::builder()
                 .method("POST")

@@ -2,8 +2,8 @@
 use schemars::schema::RootSchema;
 
 use crate::{
-    about, calls, harness, meta, models, overview, plugins, promotions, providers, settings,
-    storage, topics::ChangeTopic,
+    about, calls, harness, meta, models, overview, plugins, promotions, providers, remote,
+    settings, storage, topics::ChangeTopic,
 };
 
 /// One generated DTO.
@@ -73,6 +73,70 @@ pub fn schemas() -> Vec<Dto> {
             name: "ModelConnectivityResult",
             schema: dto::<models::ModelConnectivityResult>,
         },
+        Dto {
+            name: "RouteEntry",
+            schema: dto::<crate::RouteEntry>,
+        },
+        Dto {
+            name: "RouteAffinity",
+            schema: dto::<crate::RouteAffinity>,
+        },
+        Dto {
+            name: "RouteRule",
+            schema: dto::<crate::RouteRule>,
+        },
+        Dto {
+            name: "RoutePolicy",
+            schema: dto::<crate::RoutePolicy>,
+        },
+        Dto {
+            name: "RouteMemberOptions",
+            schema: dto::<crate::RouteMemberOptions>,
+        },
+        Dto {
+            name: "RouteFeatures",
+            schema: dto::<crate::RouteFeatures>,
+        },
+        Dto {
+            name: "RouteStrategy",
+            schema: dto::<crate::RouteStrategy>,
+        },
+        Dto {
+            name: "RoutingMember",
+            schema: dto::<crate::RoutingMember>,
+        },
+        Dto {
+            name: "RoutingGroup",
+            schema: dto::<crate::RoutingGroup>,
+        },
+        Dto {
+            name: "RoutingGroups",
+            schema: dto::<crate::RoutingGroups>,
+        },
+        Dto {
+            name: "RoutePreviewInput",
+            schema: dto::<crate::RoutePreviewInput>,
+        },
+        Dto {
+            name: "RoutingRow",
+            schema: dto::<crate::RoutingRow>,
+        },
+        Dto {
+            name: "RoutePreview",
+            schema: dto::<crate::RoutePreview>,
+        },
+        Dto {
+            name: "RouteStep",
+            schema: dto::<crate::RouteStep>,
+        },
+        Dto {
+            name: "RouteTrace",
+            schema: dto::<crate::RouteTrace>,
+        },
+        Dto {
+            name: "RouteHealth",
+            schema: dto::<crate::RouteHealth>,
+        },
         // Providers
         Dto {
             name: "Provider",
@@ -114,6 +178,14 @@ pub fn schemas() -> Vec<Dto> {
         Dto {
             name: "CallListQuery",
             schema: dto::<calls::CallListQuery>,
+        },
+        Dto {
+            name: "CallFailover",
+            schema: dto::<calls::CallFailover>,
+        },
+        Dto {
+            name: "ProviderReachability",
+            schema: dto::<providers::ProviderReachability>,
         },
         Dto {
             name: "CallSummary",
@@ -176,6 +248,30 @@ pub fn schemas() -> Vec<Dto> {
             name: "Overview",
             schema: dto::<overview::Overview>,
         },
+        Dto {
+            name: "DiagnosticsPreviewInput",
+            schema: dto::<crate::DiagnosticsPreviewInput>,
+        },
+        Dto {
+            name: "DiagnosticsPreview",
+            schema: dto::<crate::DiagnosticsPreview>,
+        },
+        Dto {
+            name: "DiagnosticsUploadInput",
+            schema: dto::<crate::DiagnosticsUploadInput>,
+        },
+        Dto {
+            name: "DiagnosticsUploadResult",
+            schema: dto::<crate::DiagnosticsUploadResult>,
+        },
+        Dto {
+            name: "DiagnosticsCancelInput",
+            schema: dto::<crate::DiagnosticsCancelInput>,
+        },
+        Dto {
+            name: "DiagnosticsCancelResult",
+            schema: dto::<crate::DiagnosticsCancelResult>,
+        },
         // Harness & Self-test
         Dto {
             name: "CaState",
@@ -190,8 +286,36 @@ pub fn schemas() -> Vec<Dto> {
             schema: dto::<harness::CursorCompatibility>,
         },
         Dto {
+            name: "MoltenRelayState",
+            schema: dto::<harness::MoltenRelayState>,
+        },
+        Dto {
+            name: "CursorAccountMode",
+            schema: dto::<harness::CursorAccountMode>,
+        },
+        Dto {
+            name: "SwitchCursorAccountTarget",
+            schema: dto::<harness::SwitchCursorAccountTarget>,
+        },
+        Dto {
+            name: "SwitchCursorAccountRequest",
+            schema: dto::<harness::SwitchCursorAccountRequest>,
+        },
+        Dto {
+            name: "CursorOfficialModels",
+            schema: dto::<harness::CursorOfficialModels>,
+        },
+        Dto {
+            name: "SetCursorOfficialModelsRequest",
+            schema: dto::<harness::SetCursorOfficialModelsRequest>,
+        },
+        Dto {
             name: "CursorHarnessStatus",
             schema: dto::<harness::CursorHarnessStatus>,
+        },
+        Dto {
+            name: "RestartCursorRequest",
+            schema: dto::<harness::RestartCursorRequest>,
         },
         Dto {
             name: "SetCursorEnabledRequest",
@@ -252,6 +376,54 @@ pub fn schemas() -> Vec<Dto> {
         Dto {
             name: "ClaudeCodeHarnessStatus",
             schema: dto::<harness::ClaudeCodeHarnessStatus>,
+        },
+        Dto {
+            name: "ClaudeDesktopHarnessConfig",
+            schema: dto::<harness::ClaudeDesktopHarnessConfig>,
+        },
+        Dto {
+            name: "ClaudeDesktopHarnessStatus",
+            schema: dto::<harness::ClaudeDesktopHarnessStatus>,
+        },
+        Dto {
+            name: "ClaudeDesktopLocalizationLanguage",
+            schema: dto::<harness::ClaudeDesktopLocalizationLanguage>,
+        },
+        Dto {
+            name: "ClaudeDesktopLocalizationState",
+            schema: dto::<harness::ClaudeDesktopLocalizationState>,
+        },
+        Dto {
+            name: "ClaudeDesktopLocalizationAction",
+            schema: dto::<harness::ClaudeDesktopLocalizationAction>,
+        },
+        Dto {
+            name: "ClaudeDesktopLocalizationPhase",
+            schema: dto::<harness::ClaudeDesktopLocalizationPhase>,
+        },
+        Dto {
+            name: "ClaudeDesktopLocalizationJob",
+            schema: dto::<harness::ClaudeDesktopLocalizationJob>,
+        },
+        Dto {
+            name: "ClaudeDesktopLocalizationStatus",
+            schema: dto::<harness::ClaudeDesktopLocalizationStatus>,
+        },
+        Dto {
+            name: "ClaudeDesktopLocalizationUpdate",
+            schema: dto::<harness::ClaudeDesktopLocalizationUpdate>,
+        },
+        Dto {
+            name: "InstallClaudeDesktopLocalizationRequest",
+            schema: dto::<harness::InstallClaudeDesktopLocalizationRequest>,
+        },
+        Dto {
+            name: "CursorCliHarnessStatus",
+            schema: dto::<harness::CursorCliHarnessStatus>,
+        },
+        Dto {
+            name: "GrokCliHarnessStatus",
+            schema: dto::<harness::GrokCliHarnessStatus>,
         },
         Dto {
             name: "HarnessConnectivityResult",
@@ -448,6 +620,26 @@ pub fn schemas() -> Vec<Dto> {
             schema: dto::<settings::TabMode>,
         },
         Dto {
+            name: "ModelDisplayItem",
+            schema: dto::<settings::ModelDisplayItem>,
+        },
+        Dto {
+            name: "ModelDisplaySettings",
+            schema: dto::<settings::ModelDisplaySettings>,
+        },
+        Dto {
+            name: "SidebarClientItem",
+            schema: dto::<settings::SidebarClientItem>,
+        },
+        Dto {
+            name: "SidebarClientsSettings",
+            schema: dto::<settings::SidebarClientsSettings>,
+        },
+        Dto {
+            name: "UpdateSidebarClientsInput",
+            schema: dto::<settings::UpdateSidebarClientsInput>,
+        },
+        Dto {
             name: "TabSettings",
             schema: dto::<settings::TabSettings>,
         },
@@ -480,6 +672,26 @@ pub fn schemas() -> Vec<Dto> {
             schema: dto::<settings::CommitPromptLocale>,
         },
         Dto {
+            name: "ImageGenerationMode",
+            schema: dto::<settings::ImageGenerationMode>,
+        },
+        Dto {
+            name: "ImageGenerationSettings",
+            schema: dto::<settings::ImageGenerationSettings>,
+        },
+        Dto {
+            name: "ImageGenerationView",
+            schema: dto::<settings::ImageGenerationView>,
+        },
+        Dto {
+            name: "ImageGenerationTest",
+            schema: dto::<settings::ImageGenerationTest>,
+        },
+        Dto {
+            name: "ImageGenerationPreview",
+            schema: dto::<settings::ImageGenerationPreview>,
+        },
+        Dto {
             name: "CommitSettings",
             schema: dto::<settings::CommitSettings>,
         },
@@ -488,8 +700,24 @@ pub fn schemas() -> Vec<Dto> {
             schema: dto::<settings::CommitSettingsView>,
         },
         Dto {
-            name: "TokenPricingSettings",
-            schema: dto::<settings::TokenPricingSettings>,
+            name: "AgentReviewMode",
+            schema: dto::<settings::AgentReviewMode>,
+        },
+        Dto {
+            name: "AgentReviewBudget",
+            schema: dto::<settings::AgentReviewBudget>,
+        },
+        Dto {
+            name: "AutoReviewMode",
+            schema: dto::<settings::AutoReviewMode>,
+        },
+        Dto {
+            name: "ReviewSettings",
+            schema: dto::<settings::ReviewSettings>,
+        },
+        Dto {
+            name: "ReviewSettingsView",
+            schema: dto::<settings::ReviewSettingsView>,
         },
         Dto {
             name: "PluginUpdateCheckInterval",
@@ -581,12 +809,36 @@ pub fn schemas() -> Vec<Dto> {
             schema: dto::<storage::StorageTableUsage>,
         },
         Dto {
+            name: "StorageConversationSort",
+            schema: dto::<storage::StorageConversationSort>,
+        },
+        Dto {
+            name: "StorageConversationFilter",
+            schema: dto::<storage::StorageConversationFilter>,
+        },
+        Dto {
+            name: "StorageConversationsQuery",
+            schema: dto::<storage::StorageConversationsQuery>,
+        },
+        Dto {
             name: "StorageConversation",
             schema: dto::<storage::StorageConversation>,
         },
         Dto {
             name: "StorageConversationList",
             schema: dto::<storage::StorageConversationList>,
+        },
+        Dto {
+            name: "StorageConversationPreviewMessage",
+            schema: dto::<storage::StorageConversationPreviewMessage>,
+        },
+        Dto {
+            name: "StorageConversationPreview",
+            schema: dto::<storage::StorageConversationPreview>,
+        },
+        Dto {
+            name: "ClearLogsResult",
+            schema: dto::<storage::ClearLogsResult>,
         },
         Dto {
             name: "PinConversationInput",
@@ -706,6 +958,91 @@ pub fn schemas() -> Vec<Dto> {
             name: "AboutConfigResponse",
             schema: dto::<about::AboutConfigResponse>,
         },
+        // Remote
+        Dto {
+            name: "WebGrant",
+            schema: dto::<remote::WebGrant>,
+        },
+        Dto {
+            name: "WebBrowserRequest",
+            schema: dto::<remote::WebBrowserRequest>,
+        },
+        Dto {
+            name: "WebBrowserDecision",
+            schema: dto::<remote::WebBrowserDecision>,
+        },
+        Dto {
+            name: "WebAccountStatus",
+            schema: dto::<remote::WebAccountStatus>,
+        },
+        Dto {
+            name: "WebBindingView",
+            schema: dto::<remote::WebBindingView>,
+        },
+        Dto {
+            name: "WebConnectionView",
+            schema: dto::<remote::WebConnectionView>,
+        },
+        Dto {
+            name: "WebSettingsInput",
+            schema: dto::<remote::WebSettingsInput>,
+        },
+        Dto {
+            name: "WebLoginStart",
+            schema: dto::<remote::WebLoginStart>,
+        },
+        Dto {
+            name: "WebBindInput",
+            schema: dto::<remote::WebBindInput>,
+        },
+        Dto {
+            name: "WebPolicyInput",
+            schema: dto::<remote::WebPolicyInput>,
+        },
+        Dto {
+            name: "WebConnectionInput",
+            schema: dto::<remote::WebConnectionInput>,
+        },
+        Dto {
+            name: "RemoteRelayMode",
+            schema: dto::<remote::RemoteRelayMode>,
+        },
+        Dto {
+            name: "RemoteControlSettings",
+            schema: dto::<remote::RemoteControlSettings>,
+        },
+        Dto {
+            name: "RemoteNotifyProvider",
+            schema: dto::<remote::RemoteNotifyProvider>,
+        },
+        Dto {
+            name: "RemoteNotifySettings",
+            schema: dto::<remote::RemoteNotifySettings>,
+        },
+        Dto {
+            name: "RemoteNotifySettingsInput",
+            schema: dto::<remote::RemoteNotifySettingsInput>,
+        },
+        Dto {
+            name: "RemotePathKind",
+            schema: dto::<remote::RemotePathKind>,
+        },
+        Dto {
+            name: "RemoteDeviceStatus",
+            schema: dto::<remote::RemoteDeviceStatus>,
+        },
+        Dto {
+            name: "RemotePairingQr",
+            schema: dto::<remote::RemotePairingQr>,
+        },
+        Dto {
+            name: "RemotePendingPairing",
+            schema: dto::<remote::RemotePendingPairing>,
+        },
+        Dto {
+            name: "RemoteStatus",
+            schema: dto::<remote::RemoteStatus>,
+        },
     ]
 }
 
@@ -766,10 +1103,38 @@ const PLUGIN_PROVIDER_PARAM: &[&str] = &["plugin_id", "provider_id"];
 const CONVERSATION_PARAM: &[&str] = &["conversation_id"];
 const JOB_PARAM: &[&str] = &["job_id"];
 const AD_PARAM: &[&str] = &["ad_id"];
+const REMOTE_DEVICE_PARAM: &[&str] = &["device_id"];
 
 /// Every v2 JSON operation in route order.
 pub fn operations() -> &'static [Operation] {
     &[
+Operation {
+ name: "routingGroupsList", method:Method::Get, path:"/routing-groups",summary:"List routing group.",topic:ChangeTopic::Models,path_params:&[],query:None,body:None,response:Some("RoutingGroups"),nullable_response:false,if_match:false,
+ },
+Operation {
+ name: "routingGroupsGet", method:Method::Get, path:"/routing-groups/{id}",summary:"Get routing group.",topic:ChangeTopic::Models,path_params:&["id"],query:None,body:None,response:Some("RoutingGroup"),nullable_response:false,if_match:false,
+ },
+Operation {
+ name: "routingGroupsCreate", method:Method::Post, path:"/routing-groups",summary:"Create routing group.",topic:ChangeTopic::Models,path_params:&[],query:None,body:Some("RoutingGroup"),response:Some("RoutingGroup"),nullable_response:false,if_match:false,
+ },
+Operation {
+ name: "routingGroupsUpdate", method:Method::Put, path:"/routing-groups/{id}",summary:"Update routing group.",topic:ChangeTopic::Models,path_params:&["id"],query:None,body:Some("RoutingGroup"),response:Some("RoutingGroup"),nullable_response:false,if_match:true,
+ },
+Operation {
+ name: "routingGroupsDelete", method:Method::Delete, path:"/routing-groups/{id}",summary:"Delete routing group.",topic:ChangeTopic::Models,path_params:&["id"],query:None,body:None,response:None,nullable_response:false,if_match:true,
+ },
+Operation {
+ name: "routingGroupsPreview", method:Method::Post, path:"/routing-groups/preview",summary:"Preview routing group.",topic:ChangeTopic::Models,path_params:&[],query:None,body:Some("RoutePreviewInput"),response:Some("RoutePreview"),nullable_response:false,if_match:false,
+ },
+Operation {
+ name: "routingGroupsHealth", method:Method::Get, path:"/routing-groups/{id}/health",summary:"Health routing group.",topic:ChangeTopic::Models,path_params:&["id"],query:None,body:None,response:Some("RouteHealth"),nullable_response:false,if_match:false,
+ },
+Operation {
+ name: "routingGroupsTest", method:Method::Post, path:"/routing-groups/{id}/test",summary:"Test routing group.",topic:ChangeTopic::Models,path_params:&["id"],query:None,body:Some("RoutePreviewInput"),response:Some("RouteTrace"),nullable_response:false,if_match:false,
+ },
+Operation {
+ name: "routingGroupsReset", method:Method::Post, path:"/routing-groups/{id}/reset",summary:"Reset routing group.",topic:ChangeTopic::Models,path_params:&["id"],query:None,body:None,response:None,nullable_response:false,if_match:false,
+ },
         // Meta
         Operation {
             name: "meta",
@@ -864,6 +1229,12 @@ pub fn operations() -> &'static [Operation] {
             response: None,
             nullable_response: false,
             if_match: true,
+        },
+        Operation {
+            name:"providersReachability",method:Method::Post,path:"/providers/{provider_id}/reachability",
+            summary:"Check the saved endpoint without credentials or inference.",
+            topic:ChangeTopic::Models,path_params:PROVIDER_PARAM,query:None,body:None,
+            response:Some("ProviderReachability"),nullable_response:false,if_match:false,
         },
         Operation {
             name: "providersDiscover",
@@ -1155,6 +1526,45 @@ pub fn operations() -> &'static [Operation] {
             if_match: false,
         },
         Operation {
+            name: "harnessCursorSetOfficialModels",
+            method: Method::Put,
+            path: "/harness/cursor/official-models",
+            summary: "Choose which official Cursor models to show, independently of BYOK and plugins.",
+            topic: ChangeTopic::Harness,
+            path_params: &[],
+            query: None,
+            body: Some("SetCursorOfficialModelsRequest"),
+            response: Some("CursorHarnessStatus"),
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+            name: "harnessCursorSetHttp2",
+            method: Method::Put,
+            path: "/harness/cursor/http2",
+            summary: "Prefer HTTP/2 for Cursor Agent requests or request HTTP/1.1.",
+            topic: ChangeTopic::Harness,
+            path_params: &[],
+            query: None,
+            body: Some("SetCursorEnabledRequest"),
+            response: Some("CursorHarnessStatus"),
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+            name: "harnessCursorSetMoltenRelay",
+            method: Method::Put,
+            path: "/harness/cursor/molten-relay",
+            summary: "Enable or disable the local Beta Agents Window (Molten) SSH/WSL network relay patch.",
+            topic: ChangeTopic::Harness,
+            path_params: &[],
+            query: None,
+            body: Some("SetCursorEnabledRequest"),
+            response: Some("CursorHarnessStatus"),
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
             name: "harnessCursorRestart",
             method: Method::Post,
             path: "/harness/cursor/restart",
@@ -1162,12 +1572,40 @@ pub fn operations() -> &'static [Operation] {
             topic: ChangeTopic::Harness,
             path_params: &[],
             query: None,
-            body: None,
+            body: Some("RestartCursorRequest"),
             response: Some("CursorHarnessStatus"),
             nullable_response: false,
             if_match: false,
         },
         Operation {
+            name: "harnessCursorSwitchAccount",
+            method: Method::Post,
+            path: "/harness/cursor/account/switch",
+            summary: "Switch Cursor between a real account and the local virtual BYOK account with automatic credential backup and restart.",
+            topic: ChangeTopic::Harness,
+            path_params: &[],
+            query: None,
+            body: Some("SwitchCursorAccountRequest"),
+            response: Some("CursorHarnessStatus"),
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+ name: "diagnosticsPreview",method: Method::Post,path:"/diagnostics/preview",
+ summary:"Prepare a local diagnostic snapshot.",topic:ChangeTopic::Settings,path_params:&[],query:None,
+ body:Some("DiagnosticsPreviewInput"), response:Some("DiagnosticsPreview"),nullable_response:false,if_match:false,
+ },
+ Operation {
+ name: "diagnosticsUpload",method: Method::Post,path:"/diagnostics/upload",
+ summary:"Send the confirmed diagnostic snapshot.",topic:ChangeTopic::Settings,path_params:&[],query:None,
+ body:Some("DiagnosticsUploadInput"), response:Some("DiagnosticsUploadResult"),nullable_response:false,if_match:false,
+ },
+ Operation {
+ name: "diagnosticsCancel",method: Method::Post,path:"/diagnostics/cancel",
+ summary:"Stop or discard a local diagnostic snapshot.",topic:ChangeTopic::Settings,path_params:&[],query:None,
+ body:Some("DiagnosticsCancelInput"), response:Some("DiagnosticsCancelResult"),nullable_response:false,if_match:false,
+ },
+ Operation {
             name: "harnessCursorSelfTest",
             method: Method::Post,
             path: "/harness/cursor/selftest",
@@ -1322,6 +1760,114 @@ pub fn operations() -> &'static [Operation] {
             response: Some("HarnessConnectivityResult"),
             nullable_response: false,
             if_match: false,
+        },
+        Operation {
+            name: "harnessClaudeDesktopStatus",
+            method: Method::Get,
+            path: "/harness/claude-desktop/status",
+            summary: "Read Claude Desktop 3P profile takeover status.",
+            topic: ChangeTopic::Harness,
+            path_params: &[], query: None, body: None,
+            response: Some("ClaudeDesktopHarnessStatus"), nullable_response: false, if_match: false,
+        },
+        Operation {
+            name: "harnessClaudeDesktopUpdateConfig",
+            method: Method::Put,
+            path: "/harness/claude-desktop/config",
+            summary: "Update Claude Desktop model role bindings.",
+            topic: ChangeTopic::Harness,
+            path_params: &[], query: None, body: Some("ClaudeDesktopHarnessConfig"),
+            response: Some("ClaudeDesktopHarnessStatus"), nullable_response: false, if_match: false,
+        },
+        Operation {
+            name: "harnessClaudeDesktopSetEnabled",
+            method: Method::Put,
+            path: "/harness/claude-desktop/enabled",
+            summary: "Enable or disable reversible Claude Desktop profile takeover.",
+            topic: ChangeTopic::Harness,
+            path_params: &[], query: None, body: Some("SetHarnessEnabledRequest"),
+            response: Some("ClaudeDesktopHarnessStatus"), nullable_response: false, if_match: false,
+        },
+        Operation {
+            name: "harnessClaudeDesktopTest",
+            method: Method::Post,
+            path: "/harness/claude-desktop/test",
+            summary: "Run a live connectivity check against the local Claude Desktop harness gateway.",
+            topic: ChangeTopic::Harness,
+            path_params: &[], query: None, body: None,
+            response: Some("HarnessConnectivityResult"), nullable_response: false, if_match: false,
+        },
+        Operation {
+            name: "harnessClaudeDesktopLocalizationStatus",
+            method: Method::Get,
+            path: "/harness/claude-desktop/localization/status",
+            summary: "Read Claude Desktop Chinese localization patch status and active job.",
+            topic: ChangeTopic::Harness,
+            path_params: &[], query: None, body: None,
+            response: Some("ClaudeDesktopLocalizationStatus"), nullable_response: false, if_match: false,
+        },
+        Operation {
+            name: "harnessClaudeDesktopLocalizationCheckUpdate",
+            method: Method::Get,
+            path: "/harness/claude-desktop/localization/check-update",
+            summary: "Compare the applied localization patch with the latest release without installing it.",
+            topic: ChangeTopic::Harness,
+            path_params: &[], query: None, body: None,
+            response: Some("ClaudeDesktopLocalizationUpdate"), nullable_response: false, if_match: false,
+        },
+        Operation {
+            name: "harnessClaudeDesktopLocalizationInstall",
+            method: Method::Post,
+            path: "/harness/claude-desktop/localization/install",
+            summary: "Start installing or updating the Claude Desktop Chinese localization patch.",
+            topic: ChangeTopic::Harness,
+            path_params: &[], query: None, body: Some("InstallClaudeDesktopLocalizationRequest"),
+            response: Some("ClaudeDesktopLocalizationStatus"), nullable_response: false, if_match: false,
+        },
+        Operation {
+            name: "harnessClaudeDesktopLocalizationRestore",
+            method: Method::Post,
+            path: "/harness/claude-desktop/localization/restore",
+            summary: "Start restoring Claude Desktop from backup and removing the Chinese patch.",
+            topic: ChangeTopic::Harness,
+            path_params: &[], query: None, body: None,
+            response: Some("ClaudeDesktopLocalizationStatus"), nullable_response: false, if_match: false,
+        },
+        Operation {
+            name: "harnessCursorCliStatus",
+            method: Method::Get,
+            path: "/harness/cursor-cli/status",
+            summary: "Read Cursor CLI (cursor-agent) wrapper takeover status.",
+            topic: ChangeTopic::Harness,
+            path_params: &[], query: None, body: None,
+            response: Some("CursorCliHarnessStatus"), nullable_response: false, if_match: false,
+        },
+        Operation {
+            name: "harnessCursorCliSetEnabled",
+            method: Method::Put,
+            path: "/harness/cursor-cli/enabled",
+            summary: "Enable or disable the reversible Cursor CLI (cursor-agent) shell wrapper.",
+            topic: ChangeTopic::Harness,
+            path_params: &[], query: None, body: Some("SetHarnessEnabledRequest"),
+            response: Some("CursorCliHarnessStatus"), nullable_response: false, if_match: false,
+        },
+        Operation {
+            name: "harnessGrokCliStatus",
+            method: Method::Get,
+            path: "/harness/grok-cli/status",
+            summary: "Read Grok CLI (grok) ~/.grok/config.toml takeover status.",
+            topic: ChangeTopic::Harness,
+            path_params: &[], query: None, body: None,
+            response: Some("GrokCliHarnessStatus"), nullable_response: false, if_match: false,
+        },
+        Operation {
+            name: "harnessGrokCliSetEnabled",
+            method: Method::Put,
+            path: "/harness/grok-cli/enabled",
+            summary: "Enable or disable reversible Grok CLI (~/.grok/config.toml) model sync.",
+            topic: ChangeTopic::Harness,
+            path_params: &[], query: None, body: Some("SetHarnessEnabledRequest"),
+            response: Some("GrokCliHarnessStatus"), nullable_response: false, if_match: false,
         },
         // Plugins
         Operation {
@@ -1755,6 +2301,34 @@ pub fn operations() -> &'static [Operation] {
             nullable_response: false,
             if_match: false,
         },
+        Operation {name:"modelDisplayGet",method:Method::Get,path:"/settings/model-display",summary:"Read model list overrides.",topic:ChangeTopic::Models,path_params:&[],query:None,body:None,response:Some("ModelDisplaySettings"),nullable_response:false,if_match:false},
+        Operation {name:"modelDisplayUpdate",method:Method::Put,path:"/settings/model-display",summary:"Set model list overrides without changing invocation access.",topic:ChangeTopic::Models,path_params:&[],query:None,body:Some("ModelDisplaySettings"),response:Some("ModelDisplaySettings"),nullable_response:false,if_match:false},
+        Operation {
+            name: "settingsSidebarClientsGet",
+            method: Method::Get,
+            path: "/settings/sidebar-clients",
+            summary: "Read desktop sidebar clients.",
+            topic: ChangeTopic::Settings,
+            path_params: &[],
+            query: None,
+            body: None,
+            response: Some("SidebarClientsSettings"),
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+            name: "settingsSidebarClientsUpdate",
+            method: Method::Put,
+            path: "/settings/sidebar-clients",
+            summary: "Update desktop sidebar clients.",
+            topic: ChangeTopic::Settings,
+            path_params: &[],
+            query: None,
+            body: Some("UpdateSidebarClientsInput"),
+            response: Some("SidebarClientsSettings"),
+            nullable_response: false,
+            if_match: false,
+        },
         Operation {
             name: "settingsTabGet",
             method: Method::Get,
@@ -1977,6 +2551,45 @@ pub fn operations() -> &'static [Operation] {
             if_match: false,
         },
         Operation {
+            name: "settingsImageGenerationGet",
+            method: Method::Get,
+            path: "/settings/image-generation",
+            summary: "Get Cursor image generation.",
+            topic: ChangeTopic::Settings,
+            path_params: &[],
+            query: None,
+            body: None,
+            response: Some("ImageGenerationView"),
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+            name: "settingsImageGenerationUpdate",
+            method: Method::Put,
+            path: "/settings/image-generation",
+            summary: "Update Cursor image generation.",
+            topic: ChangeTopic::Settings,
+            path_params: &[],
+            query: None,
+            body: Some("ImageGenerationSettings"),
+            response: Some("ImageGenerationView"),
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+            name: "settingsImageGenerationTest",
+            method: Method::Post,
+            path: "/settings/image-generation/test",
+            summary: "Test Cursor image generation.",
+            topic: ChangeTopic::Settings,
+            path_params: &[],
+            query: None,
+            body: Some("ImageGenerationTest"),
+            response: Some("ImageGenerationPreview"),
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
             name: "settingsCommitGet",
             method: Method::Get,
             path: "/settings/commit",
@@ -2003,28 +2616,28 @@ pub fn operations() -> &'static [Operation] {
             if_match: false,
         },
         Operation {
-            name: "settingsPricingGet",
+            name: "settingsReviewGet",
             method: Method::Get,
-            path: "/settings/pricing",
-            summary: "Read token pricing estimates.",
+            path: "/settings/review",
+            summary: "Read Cursor Agent Review and Auto-Review settings.",
             topic: ChangeTopic::Settings,
             path_params: &[],
             query: None,
             body: None,
-            response: Some("TokenPricingSettings"),
+            response: Some("ReviewSettingsView"),
             nullable_response: false,
             if_match: false,
         },
         Operation {
-            name: "settingsPricingUpdate",
+            name: "settingsReviewUpdate",
             method: Method::Put,
-            path: "/settings/pricing",
-            summary: "Update token pricing estimates.",
+            path: "/settings/review",
+            summary: "Update Cursor Agent Review and Auto-Review settings.",
             topic: ChangeTopic::Settings,
             path_params: &[],
             query: None,
-            body: Some("TokenPricingSettings"),
-            response: Some("TokenPricingSettings"),
+            body: Some("ReviewSettings"),
+            response: Some("ReviewSettingsView"),
             nullable_response: false,
             if_match: false,
         },
@@ -2137,12 +2750,25 @@ pub fn operations() -> &'static [Operation] {
             name: "storageConversations",
             method: Method::Get,
             path: "/storage/conversations",
-            summary: "List conversations with pinned state, message counts, and bytes.",
+            summary: "List conversations with pinned state, message counts, previews, and bytes.",
             topic: ChangeTopic::Storage,
             path_params: &[],
-            query: None,
+            query: Some("StorageConversationsQuery"),
             body: None,
             response: Some("StorageConversationList"),
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+            name: "storageConversationPreview",
+            method: Method::Get,
+            path: "/storage/conversations/{conversation_id}/preview",
+            summary: "Read cleaned message preview and workspace metadata for one conversation.",
+            topic: ChangeTopic::Storage,
+            path_params: CONVERSATION_PARAM,
+            query: None,
+            body: None,
+            response: Some("StorageConversationPreview"),
             nullable_response: false,
             if_match: false,
         },
@@ -2290,6 +2916,19 @@ pub fn operations() -> &'static [Operation] {
             nullable_response: false,
             if_match: false,
         },
+        Operation {
+            name: "storageLogsClear",
+            method: Method::Post,
+            path: "/storage/logs/clear",
+            summary: "Remove historical log files while preserving today's active log file.",
+            topic: ChangeTopic::Storage,
+            path_params: &[],
+            query: None,
+            body: None,
+            response: Some("ClearLogsResult"),
+            nullable_response: false,
+            if_match: false,
+        },
         // Promotions
         Operation {
             name: "promotionsList",
@@ -2329,6 +2968,162 @@ pub fn operations() -> &'static [Operation] {
             body: None,
             response: Some("AboutConfigResponse"),
             nullable_response: true,
+            if_match: false,
+        },
+        // Remote control
+        Operation {name:"remoteWebStatus",method:Method::Get,path:"/remote/web/status",summary:"Web account status",topic:ChangeTopic::Remote,path_params:&[],query:None,body:None,response:Some("WebAccountStatus"),nullable_response:false,if_match:false},
+        Operation {name:"remoteWebSettings",method:Method::Put,path:"/remote/web/settings",summary:"Web account settings",topic:ChangeTopic::Remote,path_params:&[],query:None,body:Some("WebSettingsInput"),response:None,nullable_response:false,if_match:false},
+        Operation {name:"remoteWebLogin",method:Method::Post,path:"/remote/web/login/start",summary:"Web account login/start",topic:ChangeTopic::Remote,path_params:&[],query:None,body:None,response:Some("WebLoginStart"),nullable_response:false,if_match:false},
+        Operation {name:"remoteWebReset",method:Method::Post,path:"/remote/web/trust/reset",summary:"Web account trust/reset",topic:ChangeTopic::Remote,path_params:&[],query:None,body:None,response:Some("WebLoginStart"),nullable_response:false,if_match:false},
+        Operation {name:"remoteWebCancel",method:Method::Post,path:"/remote/web/login/cancel",summary:"Web account login/cancel",topic:ChangeTopic::Remote,path_params:&[],query:None,body:None,response:None,nullable_response:false,if_match:false},
+        Operation {name:"remoteWebBind",method:Method::Post,path:"/remote/web/bind",summary:"Web account bind",topic:ChangeTopic::Remote,path_params:&[],query:None,body:Some("WebBindInput"),response:None,nullable_response:false,if_match:false},
+        Operation {name:"remoteWebPolicy",method:Method::Put,path:"/remote/web/policy",summary:"Web account policy",topic:ChangeTopic::Remote,path_params:&[],query:None,body:Some("WebPolicyInput"),response:None,nullable_response:false,if_match:false},
+        Operation {name:"remoteWebUnbind",method:Method::Delete,path:"/remote/web/binding",summary:"Web account binding",topic:ChangeTopic::Remote,path_params:&[],query:None,body:None,response:None,nullable_response:false,if_match:false},
+        Operation {name:"remoteWebDisconnect",method:Method::Post,path:"/remote/web/disconnect",summary:"Web account disconnect",topic:ChangeTopic::Remote,path_params:&[],query:None,body:Some("WebConnectionInput"),response:None,nullable_response:false,if_match:false},
+        Operation {name:"remoteWebDecide",method:Method::Post,path:"/remote/web/browser-requests",summary:"Web browser decision",topic:ChangeTopic::Remote,path_params:&[],query:None,body:Some("WebBrowserDecision"),response:None,nullable_response:false,if_match:false},
+        Operation {name:"remoteWebRevokeGrant",method:Method::Post,path:"/remote/web/browser-grants",summary:"Web revoke browser grant",topic:ChangeTopic::Remote,path_params:&[],query:None,body:Some("WebConnectionInput"),response:None,nullable_response:false,if_match:false},
+        Operation {name:"remoteWebDisconnectAll",method:Method::Post,path:"/remote/web/disconnect-all",summary:"Web account disconnect-all",topic:ChangeTopic::Remote,path_params:&[],query:None,body:None,response:None,nullable_response:false,if_match:false},
+        Operation {
+            name: "remoteStatus",
+            method: Method::Get,
+            path: "/remote/status",
+            summary: "Read native mobile remote-control runtime status, pairing state, and devices.",
+            topic: ChangeTopic::Remote,
+            path_params: &[],
+            query: None,
+            body: None,
+            response: Some("RemoteStatus"),
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+            name: "remoteSettingsGet",
+            method: Method::Get,
+            path: "/remote/settings",
+            summary: "Read mobile remote-control settings.",
+            topic: ChangeTopic::Remote,
+            path_params: &[],
+            query: None,
+            body: None,
+            response: Some("RemoteControlSettings"),
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+            name: "remoteSettingsUpdate",
+            method: Method::Put,
+            path: "/remote/settings",
+            summary: "Update mobile remote-control settings and reconcile the iroh host.",
+            topic: ChangeTopic::Remote,
+            path_params: &[],
+            query: None,
+            body: Some("RemoteControlSettings"),
+            response: Some("RemoteControlSettings"),
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+            name: "remoteNotifyGet",
+            method: Method::Get,
+            path: "/remote/notify",
+            summary: "Read zero-certificate mobile background notification settings.",
+            topic: ChangeTopic::Remote,
+            path_params: &[],
+            query: None,
+            body: None,
+            response: Some("RemoteNotifySettings"),
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+            name: "remoteNotifyUpdate",
+            method: Method::Put,
+            path: "/remote/notify",
+            summary: "Update zero-certificate mobile background notification settings.",
+            topic: ChangeTopic::Remote,
+            path_params: &[],
+            query: None,
+            body: Some("RemoteNotifySettingsInput"),
+            response: Some("RemoteNotifySettings"),
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+            name: "remoteNotifyTest",
+            method: Method::Post,
+            path: "/remote/notify/test",
+            summary: "Send a test notification through the configured Bark/ntfy/Webhook channel.",
+            topic: ChangeTopic::Remote,
+            path_params: &[],
+            query: None,
+            body: None,
+            response: None,
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+            name: "remotePairingStart",
+            method: Method::Post,
+            path: "/remote/pairing/start",
+            summary: "Enable remote control if needed and generate a 10-minute pairing QR code.",
+            topic: ChangeTopic::Remote,
+            path_params: &[],
+            query: None,
+            body: None,
+            response: Some("RemotePairingQr"),
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+            name: "remotePairingCancel",
+            method: Method::Post,
+            path: "/remote/pairing/cancel",
+            summary: "Cancel active pairing window and any pending device verification.",
+            topic: ChangeTopic::Remote,
+            path_params: &[],
+            query: None,
+            body: None,
+            response: None,
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+            name: "remotePairingApprove",
+            method: Method::Post,
+            path: "/remote/pairing/approve",
+            summary: "Approve a pending nearby-discovery mobile pairing request.",
+            topic: ChangeTopic::Remote,
+            path_params: &[],
+            query: None,
+            body: None,
+            response: None,
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+            name: "remotePairingReject",
+            method: Method::Post,
+            path: "/remote/pairing/reject",
+            summary: "Reject a pending nearby-discovery mobile pairing request.",
+            topic: ChangeTopic::Remote,
+            path_params: &[],
+            query: None,
+            body: None,
+            response: None,
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+            name: "remoteDeviceRemove",
+            method: Method::Delete,
+            path: "/remote/devices/{device_id}",
+            summary: "Unpair and disconnect a mobile device.",
+            topic: ChangeTopic::Remote,
+            path_params: REMOTE_DEVICE_PARAM,
+            query: None,
+            body: None,
+            response: None,
+            nullable_response: false,
             if_match: false,
         },
     ]

@@ -25,7 +25,7 @@ export function resolveTheme(themeId: ThemeId): ResolvedThemeId {
 export function applyTheme(themeId: ThemeId): ResolvedThemeId {
   const resolved = resolveTheme(themeId);
   const light = resolved === "default-light";
-  const background = light ? "#fcfcfc" : "#141414";
+  const background = light ? "#ffffff" : "#16191e";
   document.documentElement.dataset.theme = resolved;
   document.documentElement.style.setProperty("--startup-background", background);
   document.documentElement.style.colorScheme = light ? "light" : "dark";

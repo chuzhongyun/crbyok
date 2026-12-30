@@ -27,9 +27,11 @@ pub(crate) use search::complete as semble;
 
 #[derive(Clone, Debug)]
 pub struct ToolCompletion {
+    pub(crate) image_preview: Option<std::sync::Arc<str>>,
     result: ToolResult,
     tool_call: pb::ToolCall,
     read_image: Option<ReadImage>,
+    pub(crate) file_edit: Option<(String, super::edit::EditWrite)>,
 }
 
 #[derive(Clone, Debug)]
@@ -46,6 +48,20 @@ impl ToolCompletion {
 
     pub fn tool_call(&self) -> &pb::ToolCall {
         &self.tool_call
+    }
+
+    pub(crate) fn live_tool_call(&self) -> pb::ToolCall {
+        let mut call = self.tool_call.clone();
+        if let (Some(preview), Some(pb::tool_call::Tool::GenerateImageToolCall(image))) =
+            (&self.image_preview, &mut call.tool)
+        {
+            if let Some(pb::generate_image_result::Result::Success(success)) =
+                image.result.as_mut().and_then(|r| r.result.as_mut())
+            {
+                success.image_data = preview.to_string();
+            }
+        }
+        call
     }
 
     pub(super) fn with_read_image(mut self, image: Option<ReadImage>) -> Self {
@@ -103,7 +119,9 @@ impl ToolCompletion {
                 tool: Some(tool),
                 hook_additional_contexts: Vec::new(),
             },
+            image_preview: None,
             read_image: None,
+            file_edit: None,
         }
     }
 

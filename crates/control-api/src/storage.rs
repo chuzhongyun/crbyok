@@ -7,6 +7,12 @@ use serde_json::Value;
 pub struct StatisticsStorage {
     pub call_count: i64,
     pub trace_count: i64,
+    #[serde(default)]
+    pub detailed_call_count: i64,
+    #[serde(default)]
+    pub detail_bytes: i64,
+    #[serde(default)]
+    pub trace_artifact_bytes: i64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -49,6 +55,38 @@ pub enum StorageTableUsage {
     Unsupported,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StorageConversationSort {
+    #[default]
+    UpdatedDesc,
+    SizeDesc,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StorageConversationFilter {
+    #[default]
+    All,
+    Unpinned,
+    Pinned,
+    Stale30d,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StorageConversationsQuery {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort: Option<StorageConversationSort>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filter: Option<StorageConversationFilter>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub q: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<i64>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StorageConversation {
     pub conversation_id: String,
@@ -56,13 +94,57 @@ pub struct StorageConversation {
     pub pinned: bool,
     pub message_count: i64,
     pub payload_bytes: i64,
+    #[serde(default)]
+    pub attachment_bytes: i64,
     pub run_count: i64,
     pub last_active_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace_name: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StorageConversationList {
     pub items: Vec<StorageConversation>,
+    #[serde(default)]
+    pub total_count: i64,
+    #[serde(default)]
+    pub filtered_count: i64,
+    #[serde(default)]
+    pub total_bytes: i64,
+    #[serde(default)]
+    pub total_attachment_bytes: i64,
+    #[serde(default)]
+    pub has_more: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StorageConversationPreviewMessage {
+    pub role: String,
+    pub text: String,
+    pub tool_call_count: usize,
+    pub image_count: usize,
+    pub image_bytes: usize,
+    pub truncated_text: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct StorageConversationPreview {
+    pub conversation_id: String,
+    pub active_run_id: Option<String>,
+    pub pinned: bool,
+    pub message_count: i64,
+    pub payload_bytes: i64,
+    pub attachment_bytes: i64,
+    pub run_count: i64,
+    pub last_active_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace_path: Option<String>,
+    pub total_checkpoint_messages: usize,
+    pub messages: Vec<StorageConversationPreviewMessage>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -184,9 +266,25 @@ pub struct QuotaStatus {
     pub object_bytes: i64,
     pub cache_bytes: i64,
     pub database_bytes: i64,
+    #[serde(default)]
+    pub local_models_bytes: i64,
+    #[serde(default)]
+    pub plugins_bytes: i64,
+    #[serde(default)]
+    pub logs_bytes: i64,
+    #[serde(default)]
+    pub config_bytes: i64,
+    #[serde(default)]
+    pub reclaimable_bytes: i64,
     pub free_bytes: Option<i64>,
     pub suggested_limit_bytes: i64,
     pub level: QuotaLevel,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ClearLogsResult {
+    pub removed_files: i64,
+    pub removed_bytes: i64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

@@ -1,16 +1,16 @@
 {
   "baseline": {
-    "entryStaticJsBytes": 395024,
-    "allJsBytes": 6133983,
-    "allCssBytes": 267863,
+    "entryStaticJsBytes": 418147,
+    "allJsBytes": 6341257,
+    "allCssBytes": 268715,
     "allFontBytes": 140956,
-    "totalRawBytes": 6573368
+    "totalRawBytes": 6790026
   },
   "limits": {
-    "entryStaticJsBytes": 434527,
-    "allJsBytes": 6195323,
-    "allCssBytes": 270542,
-    "allFontBytes": 142365,
-    "totalRawBytes": 6639102
+    "entryStaticJsBytes": 459962,
+    "allJsBytes": 6404670,
+    "allCssBytes": 271403,
+    "allFontBytes": 142366,
+    "totalRawBytes": 6857927
   }
 }

@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiScopeProvider } from "../../src/app/ApiScope";
+import { verifyTestInstance } from "./verifiedScope";
 import { DefaultHeadersSettingsCard } from "../../src/features/settings/DefaultHeadersSettingsCard";
+
+const VerifiedScope = verifyTestInstance("test-default-headers");
 
 vi.mock("../../src/ui/JsonEditor", () => ({
   JsonEditor: ({ value, onChange, ariaLabel, className }: {
@@ -26,9 +28,9 @@ function renderCard() {
   });
   return render(
     <QueryClientProvider client={client}>
-      <ApiScopeProvider instanceId="test-default-headers">
+      <VerifiedScope>
         <DefaultHeadersSettingsCard />
-      </ApiScopeProvider>
+      </VerifiedScope>
     </QueryClientProvider>,
   );
 }

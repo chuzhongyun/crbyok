@@ -95,8 +95,11 @@ impl Provider for OpenAiChatProvider {
             }
             let attempt = send_once(
                 "OpenAI Chat",
-                move || json_request(client.post(&config.request_url)
-                    .bearer_auth(&config.api_key).headers(config.custom_headers.clone()), body),
+                move || {
+                    let request=client.post(&config.request_url);
+                    let request=if config.api_key.is_empty(){request}else{request.bearer_auth(&config.api_key)};
+                    json_request(request.headers(config.custom_headers.clone()),body)
+                },
                 &cancellation,
                 recorder.as_ref(),
             ).await?;
@@ -160,6 +163,7 @@ impl Provider for OpenAiChatProvider {
                 let Some(choice) = value.get("choices").and_then(Value::as_array).and_then(|values| values.first()) else { continue; };
                 let delta = choice.get("delta").unwrap_or(&Value::Null);
                 if let Some(reasoning_delta) = delta.get("reasoning_content").or_else(|| delta.get("reasoning")).and_then(Value::as_str).filter(|text| !text.is_empty()) {
+                    if text_open { text_open=false; yield ModelEvent::TextEnd; }
                     if !thinking_open { thinking_open = true; yield ModelEvent::ThinkingStart; }
                     reasoning.push_str(reasoning_delta);
                     yield ModelEvent::ThinkingDelta(reasoning_delta.into());

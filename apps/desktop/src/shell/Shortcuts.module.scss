@@ -1,0 +1,80 @@
+@use "../styles/typography" as type;
+
+.group {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  background: var(--oa-divider);
+  border: 1px solid var(--vscode-sideBar-border);
+  border-radius: 10px;
+  overflow: hidden;
+  min-width: 0;
+}
+
+a.link {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  align-self: center;
+  gap: 6px;
+  padding: 4px 7px;
+  min-height: var(--oa-control-height-sm);
+  min-width: 0;
+  font-size: type.$font-size-xs;
+  font-weight: 500;
+  color: var(--vscode-foreground);
+  text-decoration: none;
+  border-radius: var(--oa-radius-control);
+  overflow-wrap: anywhere;
+
+  .arrow {
+    color: var(--vscode-descriptionForeground);
+  }
+
+  &:hover {
+    color: var(--vscode-list-activeSelectionForeground);
+    background: var(--vscode-list-hoverBackground);
+    text-decoration: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--vscode-focusBorder);
+    outline-offset: -2px;
+  }
+}
+
+.group a.link {
+  flex: 1 0 134px;
+  max-width: 100%;
+  align-self: stretch;
+  min-height: 44px;
+  padding: 8px 12px;
+  gap: 8px;
+  background: var(--vscode-editor-background);
+  border-radius: 0;
+
+  .arrow {
+    margin-left: auto;
+  }
+
+  &:hover {
+    background: var(--vscode-list-hoverBackground);
+  }
+}
+
+@container (max-width: 790px) {
+  .group:has(> :nth-child(5)) a.link {
+    flex-basis: auto;
+    gap: 5px;
+    padding-inline: 7px;
+  }
+}
+
+@container (max-width: 680px) {
+  .group a.link {
+    flex-basis: auto;
+    gap: 5px;
+    padding-inline: 7px;
+  }
+}

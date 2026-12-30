@@ -6,11 +6,20 @@ export const CONTROL_PROTOCOL_VERSION = 2 as const;
 export const DEFAULT_PAGE_SIZE = 50 as const;
 export const MAX_PAGE_SIZE = 200 as const;
 
-export const CONTROL_SCHEMA_HASH = "c975ba048baa589664d823e9076882a9c149e33cce601a6edae6930307335c5a" as const;
+export const CONTROL_SCHEMA_HASH = "27eadff0d43d1877e2697ca6e0501e1ffb69a793b784e7ede351d6283f65a64d" as const;
 
-export type ChangeTopic = "meta" | "models" | "calls" | "settings" | "storage" | "plugins" | "harness";
+export type ChangeTopic = "meta" | "models" | "calls" | "settings" | "storage" | "plugins" | "harness" | "remote";
 
 export const CONTROL_OPERATION_TOPICS = {
+  routingGroupsList: "models",
+  routingGroupsGet: "models",
+  routingGroupsCreate: "models",
+  routingGroupsUpdate: "models",
+  routingGroupsDelete: "models",
+  routingGroupsPreview: "models",
+  routingGroupsHealth: "models",
+  routingGroupsTest: "models",
+  routingGroupsReset: "models",
   meta: "meta",
   overview: "calls",
   providersList: "models",
@@ -18,6 +27,7 @@ export const CONTROL_OPERATION_TOPICS = {
   providersImportMagpie: "models",
   providersUpdate: "models",
   providersDelete: "models",
+  providersReachability: "models",
   providersDiscover: "models",
   providersFetchFavicon: "models",
   providersSyncModels: "models",
@@ -40,7 +50,14 @@ export const CONTROL_OPERATION_TOPICS = {
   harnessCursorReinstallCa: "harness",
   harnessCursorSetEnabled: "harness",
   harnessCursorSetAutoUpdate: "harness",
+  harnessCursorSetOfficialModels: "harness",
+  harnessCursorSetHttp2: "harness",
+  harnessCursorSetMoltenRelay: "harness",
   harnessCursorRestart: "harness",
+  harnessCursorSwitchAccount: "harness",
+  diagnosticsPreview: "settings",
+  diagnosticsUpload: "settings",
+  diagnosticsCancel: "settings",
   harnessCursorSelfTest: "harness",
   harnessLinuxCaStatus: "harness",
   harnessLinuxCaInstall: "harness",
@@ -53,6 +70,18 @@ export const CONTROL_OPERATION_TOPICS = {
   harnessClaudeCodeUpdateConfig: "harness",
   harnessClaudeCodeSetEnabled: "harness",
   harnessClaudeCodeTest: "harness",
+  harnessClaudeDesktopStatus: "harness",
+  harnessClaudeDesktopUpdateConfig: "harness",
+  harnessClaudeDesktopSetEnabled: "harness",
+  harnessClaudeDesktopTest: "harness",
+  harnessClaudeDesktopLocalizationStatus: "harness",
+  harnessClaudeDesktopLocalizationCheckUpdate: "harness",
+  harnessClaudeDesktopLocalizationInstall: "harness",
+  harnessClaudeDesktopLocalizationRestore: "harness",
+  harnessCursorCliStatus: "harness",
+  harnessCursorCliSetEnabled: "harness",
+  harnessGrokCliStatus: "harness",
+  harnessGrokCliSetEnabled: "harness",
   pluginsList: "plugins",
   pluginsGet: "plugins",
   pluginsRemove: "plugins",
@@ -86,6 +115,10 @@ export const CONTROL_OPERATION_TOPICS = {
   settingsExternalApiUpdate: "settings",
   settingsProxyGet: "settings",
   settingsProxyUpdate: "settings",
+  modelDisplayGet: "models",
+  modelDisplayUpdate: "models",
+  settingsSidebarClientsGet: "settings",
+  settingsSidebarClientsUpdate: "settings",
   settingsTabGet: "settings",
   settingsTabUpdate: "settings",
   settingsPluginRegistriesGet: "settings",
@@ -103,10 +136,13 @@ export const CONTROL_OPERATION_TOPICS = {
   settingsDesktopUpdate: "settings",
   settingsCursorErrorsGet: "settings",
   settingsCursorErrorsUpdate: "settings",
+  settingsImageGenerationGet: "settings",
+  settingsImageGenerationUpdate: "settings",
+  settingsImageGenerationTest: "settings",
   settingsCommitGet: "settings",
   settingsCommitUpdate: "settings",
-  settingsPricingGet: "settings",
-  settingsPricingUpdate: "settings",
+  settingsReviewGet: "settings",
+  settingsReviewUpdate: "settings",
   storageQuotaGet: "storage",
   storageQuotaUpdate: "storage",
   storageReport: "storage",
@@ -116,6 +152,7 @@ export const CONTROL_OPERATION_TOPICS = {
   storageRetentionGet: "storage",
   storageRetentionUpdate: "storage",
   storageConversations: "storage",
+  storageConversationPreview: "storage",
   storageConversationPin: "storage",
   storageConversationSizes: "storage",
   storageConversationBytes: "storage",
@@ -127,9 +164,33 @@ export const CONTROL_OPERATION_TOPICS = {
   storageJobsCancel: "storage",
   storageEventsList: "storage",
   storageResetRuntime: "storage",
+  storageLogsClear: "storage",
   promotionsList: "meta",
   promotionsDismiss: "meta",
   aboutGet: "meta",
+  remoteWebStatus: "remote",
+  remoteWebSettings: "remote",
+  remoteWebLogin: "remote",
+  remoteWebReset: "remote",
+  remoteWebCancel: "remote",
+  remoteWebBind: "remote",
+  remoteWebPolicy: "remote",
+  remoteWebUnbind: "remote",
+  remoteWebDisconnect: "remote",
+  remoteWebDecide: "remote",
+  remoteWebRevokeGrant: "remote",
+  remoteWebDisconnectAll: "remote",
+  remoteStatus: "remote",
+  remoteSettingsGet: "remote",
+  remoteSettingsUpdate: "remote",
+  remoteNotifyGet: "remote",
+  remoteNotifyUpdate: "remote",
+  remoteNotifyTest: "remote",
+  remotePairingStart: "remote",
+  remotePairingCancel: "remote",
+  remotePairingApprove: "remote",
+  remotePairingReject: "remote",
+  remoteDeviceRemove: "remote",
 } as const satisfies Record<string, ChangeTopic>;
 
 export type ControlOperation = keyof typeof CONTROL_OPERATION_TOPICS;
@@ -227,6 +288,10 @@ export interface AdTarget {
   title?: string;
 }
 
+export type AgentReviewBudget = "compact" | "standard" | "deep";
+
+export type AgentReviewMode = "official" | "byok";
+
 export type AnnouncementDisplay = "card" | "modal";
 
 export interface AnnouncementSlot {
@@ -253,11 +318,23 @@ export interface ArchiveImportResult {
   warnings: string[];
 }
 
+export type AutoReviewMode = "official" | "byok" | "manual";
+
 export type CaState = "missing" | "untrusted" | "ready" | "invalid";
 
+export interface CallFailover {
+  actual_provider: string;
+  primary_call_id?: string | null;
+  reason: string;
+  requested_model_id: string;
+  requested_provider: string;
+}
+
 export interface CallListQuery {
+  client?: string | null;
   cursor?: string | null;
   from_ms?: number | null;
+  group_by?: string | null;
   limit?: number | null;
   model_hash?: string | null;
   status?: string | null;
@@ -300,11 +377,13 @@ export interface CallSummary {
   call_kind: string;
   conversation_id: string;
   created_at_ms: number;
+  cursor_http_version?: string | null;
   detailed: boolean;
   display_name: string;
   duration_ms?: number | null;
   error_kind?: string | null;
   error_message?: string | null;
+  failover?: CallFailover | null;
   fast?: boolean | null;
   finish_reason?: string | null;
   finished_at_ms?: number | null;
@@ -331,6 +410,7 @@ export interface CallSummary {
   response_bytes: number;
   response_headers_at_ms?: number | null;
   route: string;
+  routing?: RouteTrace | null;
   run_id: string;
   status: string;
   stream_event_count: number;
@@ -360,6 +440,75 @@ export interface ClaudeCodeHarnessStatus {
   onboarding_path: string;
   resolved_default_model_public_id?: string | null;
   runtimes: ClientRuntimePresence[];
+}
+
+export interface ClaudeDesktopHarnessConfig {
+  default_model_id?: string | null;
+  haiku_model_id?: string | null;
+  opus_model_id?: string | null;
+  sonnet_model_id?: string | null;
+}
+
+export interface ClaudeDesktopHarnessStatus {
+  active_profile_id?: string | null;
+  active_profile_name?: string | null;
+  base_url: string;
+  config: ClaudeDesktopHarnessConfig;
+  config_path: string;
+  config_state: HarnessConfigState;
+  conflict_detail?: string | null;
+  enabled: boolean;
+  has_token: boolean;
+  installed: boolean;
+  profile_path: string;
+  resolved_default_model_public_id?: string | null;
+  restart_required: boolean;
+  runtimes?: ClientRuntimePresence[];
+}
+
+export type ClaudeDesktopLocalizationAction = "install" | "restore";
+
+export interface ClaudeDesktopLocalizationJob {
+  action: ClaudeDesktopLocalizationAction;
+  error?: string | null;
+  finished_at_ms?: number | null;
+  language?: ClaudeDesktopLocalizationLanguage | null;
+  logs?: string[];
+  phase: ClaudeDesktopLocalizationPhase;
+  running: boolean;
+  started_at_ms: number;
+}
+
+export type ClaudeDesktopLocalizationLanguage = "zh-CN" | "zh-TW" | "zh-HK";
+
+export type ClaudeDesktopLocalizationPhase = "downloading" | "extracting" | "patching" | "restoring" | "verifying" | "completed" | "failed";
+
+export type ClaudeDesktopLocalizationState = "unsupported" | "not_installed" | "not_applied" | "applied" | "outdated" | "running";
+
+export interface ClaudeDesktopLocalizationStatus {
+  app_path?: string | null;
+  app_version?: string | null;
+  applied_app_version?: string | null;
+  applied_language?: ClaudeDesktopLocalizationLanguage | null;
+  applied_patch_version?: string | null;
+  cached_patch_version?: string | null;
+  has_backup: boolean;
+  installed: boolean;
+  job?: ClaudeDesktopLocalizationJob | null;
+  source_repo: string;
+  state: ClaudeDesktopLocalizationState;
+  supported: boolean;
+}
+
+export interface ClaudeDesktopLocalizationUpdate {
+  current_version: string;
+  latest_version: string;
+  update_available: boolean;
+}
+
+export interface ClearLogsResult {
+  removed_bytes: number;
+  removed_files: number;
 }
 
 export interface ClearStatisticsStorageInput {
@@ -435,6 +584,18 @@ export type CredentialMutation = {
   action: "clear";
 };
 
+export type CursorAccountMode = "real" | "virtual" | "signed_out";
+
+export interface CursorCliHarnessStatus {
+  binary_path?: string | null;
+  config_state: HarnessConfigState;
+  enabled: boolean;
+  env_file_path: string;
+  installed: boolean;
+  profile_paths?: string[];
+  proxy_ready: boolean;
+}
+
 export type CursorCompatibility = "in_range" | "older" | "newer" | "unknown";
 
 export interface CursorErrorSettings {
@@ -448,6 +609,9 @@ export interface CursorErrorSettingsInput {
 }
 
 export interface CursorHarnessStatus {
+  account_email?: string | null;
+  account_mode?: CursorAccountMode;
+  agent_busy: boolean;
   auto_update_enabled: boolean;
   ca: CaState;
   ca_install_command?: string | null;
@@ -458,12 +622,22 @@ export interface CursorHarnessStatus {
   cursor_running?: boolean | null;
   cursor_version?: string | null;
   enabled_models: number;
+  has_real_account_backup?: boolean;
+  http2_preferred: boolean;
   integration: IntegrationState;
+  last_agent_http_version?: string | null;
+  molten_relay_configured?: boolean;
+  molten_relay_enabled?: boolean;
+  molten_relay_state?: MoltenRelayState;
+  official_models: CursorOfficialModels;
   platform: string;
+  proxy_restart_required?: boolean;
   proxy_url?: string | null;
   public_tab_outage_count?: number;
   settings_applied: boolean;
 }
+
+export type CursorOfficialModels = "show_all" | "hide_auto" | "auto_only" | "hide_all";
 
 export interface CursorSelfTestCheck {
   code: string;
@@ -550,6 +724,55 @@ export interface DesktopSettingsInput {
   silent_start: boolean;
 }
 
+export interface DiagnosticFile {
+  bytes: number;
+  name: string;
+}
+
+export type DiagnosticsCancelAction = "stop" | "discard";
+
+export type DiagnosticsCancelInput = {
+  action: DiagnosticsCancelAction;
+  preview_id: string;
+};
+
+export interface DiagnosticsCancelResult {
+  report_id?: string | null;
+  state: DiagnosticsCancelState;
+}
+
+export type DiagnosticsCancelState = "discarded" | "stopping" | "unknown" | "accepted";
+
+export interface DiagnosticsPreview {
+  destination_host: string;
+  event_count: number;
+  expires_in_seconds: number;
+  files: DiagnosticFile[];
+  included_count: number;
+  omitted_count: number;
+  preview_id: string;
+  sanitized_note: string;
+  source_log_count: number;
+  warnings: string[];
+  zip_bytes: number;
+}
+
+export type DiagnosticsPreviewInput = {
+  include_crash_summaries?: boolean;
+  locale?: string | null;
+  note?: string;
+};
+
+export type DiagnosticsUploadInput = {
+  preview_id: string;
+};
+
+export interface DiagnosticsUploadResult {
+  file_count: number;
+  report_id: string;
+  zip_bytes: number;
+}
+
 export interface DiscoveredModels {
   models: string[];
 }
@@ -559,11 +782,13 @@ export type DockIconMode = "always" | "hide_when_closed" | "never";
 export interface ExternalApiSettings {
   enabled: boolean;
   has_secret: boolean;
+  max_body_size_mib: number;
 }
 
 export interface ExternalApiSettingsInput {
   credential?: CredentialMutation;
   enabled: boolean;
+  max_body_size_mib: number;
 }
 
 export interface FetchFaviconRequest {
@@ -574,9 +799,20 @@ export interface FetchFaviconResponse {
   icon: string;
 }
 
-export type HarnessClient = "cursor" | "codex" | "claude_code";
+export interface GrokCliHarnessStatus {
+  base_url: string;
+  binary_path?: string | null;
+  config_path: string;
+  config_state: HarnessConfigState;
+  enabled: boolean;
+  has_token: boolean;
+  installed: boolean;
+  synced_models: number;
+}
 
-export type HarnessConfigState = "not_taken_over" | "applied" | "conflict" | "port_mismatch";
+export type HarnessClient = "cursor" | "codex" | "claude_code" | "claude_desktop";
+
+export type HarnessConfigState = "not_taken_over" | "applied" | "conflict" | "port_mismatch" | "model_missing" | "catalog_missing" | "sync_failed";
 
 export interface HarnessConnectivityResult {
   duration_ms: number;
@@ -585,6 +821,35 @@ export interface HarnessConnectivityResult {
   model_id?: string | null;
   passed: boolean;
 }
+
+export type ImageGenerationMode = "off" | "fixed" | "ask";
+
+export interface ImageGenerationPreview {
+  elapsed_ms: number;
+  preview: string;
+}
+
+export type ImageGenerationSettings = {
+  mode: ImageGenerationMode;
+  model_hash?: string | null;
+};
+
+export interface ImageGenerationTest {
+  confirm_paid: boolean;
+  model_hash: string;
+}
+
+export interface ImageGenerationView {
+  models: Model[];
+  plugin_models: PluginModelDescriptor[];
+  settings: ImageGenerationSettings;
+}
+
+export type InstallClaudeDesktopLocalizationRequest = {
+  allow_take_ownership?: boolean;
+  language?: ClaudeDesktopLocalizationLanguage;
+  update_version?: string | null;
+};
 
 export interface InstallRemotePluginRequest {
   downloadUrl?: string | null;
@@ -623,6 +888,7 @@ export interface LinuxCaTrustStatus {
 export interface Meta {
   backend_instance_id: string;
   control_protocol_version: number;
+  history_state: string;
   product_version: string;
   schema_hash: string;
   storage_layout: number;
@@ -647,6 +913,9 @@ export interface Model {
   openai_endpoint: string;
   openai_extra_params: Record<string, unknown>;
   openai_extra_params_enabled: boolean;
+  preset_context?: string | null;
+  preset_effort?: string | null;
+  preset_fast?: boolean | null;
   provider_icon?: string;
   reasoning_effort?: string | null;
   sort_order: number;
@@ -675,6 +944,17 @@ export interface ModelDiscoveryInput {
   type: ModelType;
 }
 
+export type ModelDisplayItem = {
+  client: HarnessClient;
+  model_id: string;
+  shown: boolean;
+};
+
+export type ModelDisplaySettings = {
+  items: ModelDisplayItem[];
+  revision: string;
+};
+
 export interface ModelInput {
   anthropic_extra_params?: Record<string, unknown>;
   anthropic_extra_params_enabled?: boolean;
@@ -692,6 +972,9 @@ export interface ModelInput {
   openai_endpoint?: string;
   openai_extra_params?: Record<string, unknown>;
   openai_extra_params_enabled?: boolean;
+  preset_context?: string | null;
+  preset_effort?: string | null;
+  preset_fast?: boolean | null;
   reasoning_effort?: string | null;
   sort_order?: number;
   supported_reasoning_levels?: string[] | null;
@@ -709,11 +992,15 @@ export interface ModelList {
 
 export type ModelType = "openai" | "anthropic" | "gemini";
 
+export type MoltenRelayState = "disabled" | "pending_takeover" | "applied" | "outdated" | "native_supported" | "not_installed" | "permission_denied" | "unsupported_bundle";
+
 export interface ObservabilitySettings {
   detailed: boolean;
 }
 
 export interface Overview {
+  cursor_messages?: number | null;
+  latest_calls?: CallSummary[] | null;
   metrics: OverviewMetrics;
   observed_models?: OverviewObservedModel[];
   token_usage_granularity: TokenUsageGranularity;
@@ -743,6 +1030,8 @@ export interface OverviewObservedModel {
 
 export interface OverviewQuery {
   bucket_ms?: number | null;
+  calendar_only?: boolean | null;
+  client_activity?: boolean | null;
   end_ms?: number | null;
   model_hashes?: string | null;
   start_ms?: number | null;
@@ -874,23 +1163,31 @@ export interface PluginList {
 export type PluginLocalizedText = string | Record<string, string>;
 
 export interface PluginModelDescriptor {
+  configuredClients?: HarnessClient[] | null;
   description?: string | null;
   displayName: string;
   enabled: boolean;
   icon: string;
   id: string;
+  imageGeneration?: boolean;
   images: boolean;
   maxOutputTokens?: number | null;
   modelId: string;
+  pending?: boolean | null;
   pluginId: string;
   pluginName: string;
   providerId: string;
   providerType: string;
+  supportsImageGeneration?: boolean;
+  visibleClients?: HarnessClient[] | null;
 }
 
 export interface PluginModelEnabledRequest {
+  displayName?: string | null;
   enabled: boolean;
+  imageGeneration?: boolean | null;
   modelId: string;
+  visibleClients?: HarnessClient[] | null;
 }
 
 export interface PluginModelSyncResult {
@@ -1128,8 +1425,12 @@ export interface ProviderModel {
   created_at_ms: number;
   display_name: string;
   id: string;
+  image_generation?: boolean;
   max_completion_tokens?: number | null;
   model_id: string;
+  preset_context?: string | null;
+  preset_effort?: string | null;
+  preset_fast?: boolean | null;
   provider_id: string;
   reasoning_effort?: string | null;
   sort_order: number;
@@ -1145,8 +1446,12 @@ export interface ProviderModelInput {
   anthropic_thinking_effort?: string | null;
   context_window_tokens?: number | null;
   display_name?: string | null;
+  image_generation?: boolean;
   max_completion_tokens?: number | null;
   model_id: string;
+  preset_context?: string | null;
+  preset_effort?: string | null;
+  preset_fast?: boolean | null;
   reasoning_effort?: string | null;
   supported_reasoning_levels?: string[];
   thinking_budget_tokens?: number | null;
@@ -1159,12 +1464,22 @@ export interface ProviderModelUpdateInput {
   anthropic_thinking_effort?: string | null;
   context_window_tokens?: number | null;
   display_name: string;
+  image_generation?: boolean;
   max_completion_tokens?: number | null;
+  preset_context?: string | null;
+  preset_effort?: string | null;
+  preset_fast?: boolean | null;
   reasoning_effort?: string | null;
   supported_reasoning_levels?: string[];
   thinking_budget_tokens?: number | null;
   tooltip_data?: string;
   visible_clients?: HarnessClient[] | null;
+}
+
+export interface ProviderReachability {
+  duration_ms: number;
+  http_status?: number | null;
+  timed_out: boolean;
 }
 
 export type ProxyMode = "default" | "custom";
@@ -1189,13 +1504,18 @@ export type QuotaLevel = "normal" | "elevated" | "high" | "critical";
 
 export interface QuotaStatus {
   cache_bytes: number;
+  config_bytes?: number;
   configured_limit_bytes?: number | null;
   database_bytes: number;
   enabled: boolean;
   free_bytes?: number | null;
   level: QuotaLevel;
   limit_bytes: number;
+  local_models_bytes?: number;
+  logs_bytes?: number;
   object_bytes: number;
+  plugins_bytes?: number;
+  reclaimable_bytes?: number;
   suggested_limit_bytes: number;
   used_bytes: number;
 }
@@ -1221,6 +1541,7 @@ export interface RedactionAuditItem {
   kind: string;
   len: number;
   placeholder: string;
+  restored: number;
 }
 
 export type RedactionLocalModelState = "not_downloaded" | "downloading" | "ready" | "error";
@@ -1277,6 +1598,84 @@ export interface ReinstallCursorCaRequest {
   regenerate?: boolean;
 }
 
+export interface RemoteAuditEntry {
+  action: string;
+  device_name: string;
+  summary: string;
+  timestamp_ms: number;
+}
+
+export interface RemoteClientStatus {
+  connected: boolean;
+  enabled: boolean;
+  id: HarnessClient;
+  supported: boolean;
+}
+
+export interface RemoteControlSettings {
+  custom_relay_url: string;
+  device_name: string;
+  direct_udp_port: number;
+  enabled: boolean;
+  exposed_clients?: HarnessClient[];
+  lan_discovery: boolean;
+  public_address: string;
+  relay_mode: RemoteRelayMode;
+}
+
+export interface RemoteDeviceStatus {
+  away: boolean;
+  device_id: string;
+  last_seen_ms?: number | null;
+  name: string;
+  online: boolean;
+  paired_at_ms: number;
+  path_kind?: RemotePathKind | null;
+  platform: string;
+  rtt_ms?: number | null;
+}
+
+export type RemoteNotifyProvider = "none" | "bark" | "ntfy" | "webhook";
+
+export interface RemoteNotifySettings {
+  device_endpoints?: Record<string, string>;
+  enabled: boolean;
+  endpoint_url: string;
+  has_secret: boolean;
+  notify_needs_input: boolean;
+  notify_turn_done: boolean;
+  provider: RemoteNotifyProvider;
+  show_title?: boolean;
+}
+
+export interface RemoteNotifySettingsInput {
+  clear_secret?: boolean;
+  device_endpoints?: Record<string, string>;
+  enabled: boolean;
+  endpoint_url: string;
+  notify_needs_input: boolean;
+  notify_turn_done: boolean;
+  provider: RemoteNotifyProvider;
+  secret?: string | null;
+  show_title?: boolean;
+}
+
+export interface RemotePairingQr {
+  expires_at_secs: number;
+  svg: string;
+  uri: string;
+}
+
+export type RemotePathKind = "lan_direct" | "p2p_direct" | "relay" | "unknown";
+
+export interface RemotePendingPairing {
+  approval_required: boolean;
+  device_id: string;
+  name: string;
+  platform: string;
+  safety_code: string;
+}
+
 export interface RemotePluginCatalog {
   errors: string[];
   items: RemotePluginItem[];
@@ -1304,9 +1703,202 @@ export interface RemotePluginItem {
   version?: string | null;
 }
 
+export type RemoteRelayMode = "auto" | "custom" | "direct_only";
+
+export interface RemoteStatus {
+  active_qr?: RemotePairingQr | null;
+  audit_log?: RemoteAuditEntry[];
+  clients: RemoteClientStatus[];
+  device_id: string;
+  devices: RemoteDeviceStatus[];
+  direct_addrs: string[];
+  enabled: boolean;
+  error?: string | null;
+  fingerprint: string;
+  pending_pairing?: RemotePendingPairing | null;
+  relays: string[];
+  running: boolean;
+}
+
 export interface ReorderModelsRequest {
   model_ids: string[];
   revision: string;
+}
+
+export type RestartCursorRequest = {
+  use_local_proxy: boolean;
+};
+
+export interface ReviewSettings {
+  agent_review_budget: AgentReviewBudget;
+  agent_review_mode: AgentReviewMode;
+  agent_review_model_id: string;
+  agent_review_prompt: string;
+  auto_review_fallback_enabled: boolean;
+  auto_review_fallback_model_id: string;
+  auto_review_mode: AutoReviewMode;
+  auto_review_model_id: string;
+  auto_review_retry_once: boolean;
+  auto_review_timeout_secs: number;
+}
+
+export interface ReviewSettingsView {
+  agent_review_budget: AgentReviewBudget;
+  agent_review_mode: AgentReviewMode;
+  agent_review_model_id: string;
+  agent_review_prompt: string;
+  auto_review_fallback_enabled: boolean;
+  auto_review_fallback_model_id: string;
+  auto_review_mode: AutoReviewMode;
+  auto_review_model_id: string;
+  auto_review_retry_once: boolean;
+  auto_review_timeout_secs: number;
+  default_agent_review_prompt: string;
+}
+
+export type RouteAffinity = "auto" | "session" | "turn" | "off" | "strict";
+
+export type RouteEntry = "cursor" | "codex" | "claude_code" | "claude_desktop" | "grok_cli" | "external_api";
+
+export interface RouteFeatures {
+  effort?: string;
+  images?: boolean;
+  input_tokens?: number;
+  output_tokens?: number;
+  tools?: boolean;
+}
+
+export interface RouteHealth {
+  recent: RouteTrace[];
+  rows: RoutingRow[];
+  versions?: RoutingGroup[];
+}
+
+export interface RouteMemberOptions {
+  accounts?: string[];
+  effort?: string;
+  effort_map?: Record<string, string>;
+  price_micros?: number | null;
+  source_group?: string;
+  source_revision?: string;
+}
+
+export interface RoutePolicy {
+  affinity?: RouteAffinity;
+  always_mask?: boolean;
+  classifier?: string;
+  compact_at?: number;
+  concurrency?: number;
+  context?: number;
+  effort_levels?: string[];
+  first_token_ms?: number;
+  hide_members?: boolean;
+  largest_context?: boolean;
+  note?: string;
+  output?: number;
+  pattern?: string;
+  pinned?: boolean;
+  position?: number;
+  rate_limited_last?: boolean;
+  review_sensitive?: boolean;
+  rules?: RouteRule[];
+  wait_ms?: number;
+}
+
+export interface RoutePreview {
+  rows: RoutingRow[];
+}
+
+export interface RoutePreviewInput {
+  effort: string;
+  entry: RouteEntry;
+  group: RoutingGroup;
+  images?: boolean;
+  input_tokens: number;
+  output_tokens: number;
+  test_member?: string | null;
+  tools: boolean;
+}
+
+export interface RouteRule {
+  effort?: string;
+  entry?: RouteEntry | null;
+  exclusive?: boolean;
+  images?: boolean;
+  max_input?: number;
+  min_input?: number;
+  targets?: string[];
+}
+
+export interface RouteStep {
+  account_attempt?: number | null;
+  call_id?: string | null;
+  duration_ms: number;
+  label: string;
+  model_id: string;
+  reason: string;
+}
+
+export type RouteStrategy = "ordered" | "manual" | "rotate" | "weighted" | "quota" | "usage" | "drain" | "pace_drain" | "pace" | "free" | "fast" | "cheap" | "expiring" | "free_cheap" | "fit";
+
+export interface RouteTrace {
+  duration_ms: number;
+  entry: RouteEntry;
+  features?: RouteFeatures | null;
+  group_id: string;
+  group_name: string;
+  request_id: string;
+  revision: string;
+  slug: string;
+  started_at_ms: number;
+  status: string;
+  steps: RouteStep[];
+  test: boolean;
+}
+
+export interface RoutingGroup {
+  enabled: boolean;
+  entries: RouteEntry[];
+  id?: string;
+  manual_target?: string | null;
+  members: RoutingMember[];
+  name: string;
+  policy?: RoutePolicy;
+  revision?: string;
+  slug: string;
+  strategy?: RouteStrategy;
+}
+
+export interface RoutingGroups {
+  items: RoutingGroup[];
+  reserved_slugs: string[];
+}
+
+export interface RoutingMember {
+  destination: string;
+  enabled: boolean;
+  model_id: string;
+  options?: RouteMemberOptions;
+  weight?: number;
+}
+
+export interface RoutingRow {
+  accounts?: string[];
+  accounts_ready?: number | null;
+  accounts_total?: number | null;
+  context: number;
+  cooldown_seconds: number;
+  destination: string;
+  host: string;
+  label: string;
+  matched_rule?: number | null;
+  missing_metric?: boolean;
+  model_id: string;
+  protocol: string;
+  quota_percent?: number | null;
+  quota_reset_ms?: number | null;
+  rank?: number | null;
+  reason: string;
 }
 
 export type RunMode = "standard" | "lite";
@@ -1331,8 +1923,22 @@ export interface SetCursorEnabledRequest {
   enabled: boolean;
 }
 
+export type SetCursorOfficialModelsRequest = {
+  mode: CursorOfficialModels;
+};
+
 export interface SetHarnessEnabledRequest {
   enabled: boolean;
+}
+
+export type SidebarClientItem = {
+  client: HarnessClient;
+  visible: boolean;
+};
+
+export interface SidebarClientsSettings {
+  items: SidebarClientItem[];
+  pending: boolean;
 }
 
 export interface StartStorageJobInput {
@@ -1341,6 +1947,9 @@ export interface StartStorageJobInput {
 
 export interface StatisticsStorage {
   call_count: number;
+  detail_bytes?: number;
+  detailed_call_count?: number;
+  trace_artifact_bytes?: number;
   trace_count: number;
 }
 
@@ -1362,24 +1971,58 @@ export interface StorageAuditEventList {
 
 export interface StorageConversation {
   active_run_id?: string | null;
+  attachment_bytes?: number;
   conversation_id: string;
   last_active_ms: number;
   message_count: number;
   payload_bytes: number;
   pinned: boolean;
+  preview?: string | null;
   run_count: number;
+  workspace_name?: string | null;
 }
 
 export interface StorageConversationBytes {
   bytes: number;
 }
 
+export type StorageConversationFilter = "all" | "unpinned" | "pinned" | "stale30d";
+
 export interface StorageConversationIdsInput {
   conversation_ids: string[];
 }
 
 export interface StorageConversationList {
+  filtered_count?: number;
+  has_more?: boolean;
   items: StorageConversation[];
+  total_attachment_bytes?: number;
+  total_bytes?: number;
+  total_count?: number;
+}
+
+export interface StorageConversationPreview {
+  active_run_id?: string | null;
+  attachment_bytes: number;
+  conversation_id: string;
+  last_active_ms: number;
+  message_count: number;
+  messages: StorageConversationPreviewMessage[];
+  payload_bytes: number;
+  pinned: boolean;
+  run_count: number;
+  total_checkpoint_messages: number;
+  workspace_name?: string | null;
+  workspace_path?: string | null;
+}
+
+export interface StorageConversationPreviewMessage {
+  image_bytes: number;
+  image_count: number;
+  role: string;
+  text: string;
+  tool_call_count: number;
+  truncated_text: boolean;
 }
 
 export interface StorageConversationSize {
@@ -1389,6 +2032,16 @@ export interface StorageConversationSize {
 
 export interface StorageConversationSizeList {
   items: StorageConversationSize[];
+}
+
+export type StorageConversationSort = "updated_desc" | "size_desc";
+
+export interface StorageConversationsQuery {
+  filter?: StorageConversationFilter | null;
+  limit?: number | null;
+  offset?: number | null;
+  q?: string | null;
+  sort?: StorageConversationSort | null;
 }
 
 export interface StorageJob {
@@ -1493,6 +2146,12 @@ export type StorageVacuumSkip = {
   reason: "not_requested";
 };
 
+export type SwitchCursorAccountRequest = {
+  mode: SwitchCursorAccountTarget;
+};
+
+export type SwitchCursorAccountTarget = "real" | "virtual";
+
 export interface SyncProviderModelsRequest {
   models: ProviderModelInput[];
 }
@@ -1504,15 +2163,89 @@ export interface TabSettings {
   mode: TabMode;
 }
 
-export interface TokenPricingSettings {
-  cache_read_per_million: number;
-  cache_write_per_million: number;
-  enabled: boolean;
-  input_per_million: number;
-  output_per_million: number;
-}
-
 export type TokenUsageGranularity = "minute" | "hour" | "day";
+
+export type UpdateSidebarClientsInput = {
+  items: SidebarClientItem[];
+};
+
+export type WebAccountStatus = {
+  account?: string | null;
+  binding?: WebBindingView | null;
+  browser_grants: WebConnectionView[];
+  browser_requests: WebBrowserRequest[];
+  connections: WebConnectionView[];
+  cursor_connected: boolean;
+  enabled: boolean;
+  first_computer: boolean;
+  gateway_online: boolean;
+  login: string;
+  origin?: string | null;
+  ready: boolean;
+  revocation_pending: boolean;
+  workspaces: string[];
+};
+
+export type WebBindInput = {
+  consent: boolean;
+  grant: WebGrant;
+  label: string;
+};
+
+export type WebBindingView = {
+  grant: WebGrant;
+  id: string;
+  label: string;
+  policy_version: number;
+  state: string;
+};
+
+export type WebBrowserDecision = {
+  approve: boolean;
+  code: string;
+  generation: number;
+  id: string;
+};
+
+export type WebBrowserRequest = {
+  code: string;
+  expires_ms: number;
+  generation: number;
+  id: string;
+  name: string;
+};
+
+export type WebConnectionInput = {
+  id: string;
+};
+
+export type WebConnectionView = {
+  id: string;
+  name: string;
+};
+
+export type WebGrant = {
+  approvals: boolean;
+  direct?: boolean;
+  messages: boolean;
+  review: boolean;
+  roots: string[];
+};
+
+export type WebLoginStart = {
+  url: string;
+};
+
+export type WebPolicyInput = {
+  binding_id: string;
+  expected_version: number;
+  grant: WebGrant;
+};
+
+export type WebSettingsInput = {
+  consent: boolean;
+  enabled: boolean;
+};
 
 export interface ControlRequestOptions {
   signal?: AbortSignal;
@@ -1546,6 +2279,15 @@ function pathParam(value: string): string {
 
 export function createControlApi(transport: ControlTransport) {
   return {
+    routingGroupsList: (options?: ControlRequestOptions) => transport.request<RoutingGroups>("GET", `/routing-groups`, options),
+    routingGroupsGet: (id: string, options?: ControlRequestOptions) => transport.request<RoutingGroup>("GET", `/routing-groups/${pathParam(id)}`, options),
+    routingGroupsCreate: (body: RoutingGroup, options?: ControlRequestOptions) => transport.request<RoutingGroup>("POST", `/routing-groups`, { ...options, body }),
+    routingGroupsUpdate: (id: string, revision: string, body: RoutingGroup, options?: ControlRequestOptions) => transport.request<RoutingGroup>("PUT", `/routing-groups/${pathParam(id)}`, { ...options, revision, body }),
+    routingGroupsDelete: (id: string, revision: string, options?: ControlRequestOptions) => transport.request<void>("DELETE", `/routing-groups/${pathParam(id)}`, { ...options, revision }),
+    routingGroupsPreview: (body: RoutePreviewInput, options?: ControlRequestOptions) => transport.request<RoutePreview>("POST", `/routing-groups/preview`, { ...options, body }),
+    routingGroupsHealth: (id: string, options?: ControlRequestOptions) => transport.request<RouteHealth>("GET", `/routing-groups/${pathParam(id)}/health`, options),
+    routingGroupsTest: (id: string, body: RoutePreviewInput, options?: ControlRequestOptions) => transport.request<RouteTrace>("POST", `/routing-groups/${pathParam(id)}/test`, { ...options, body }),
+    routingGroupsReset: (id: string, options?: ControlRequestOptions) => transport.request<void>("POST", `/routing-groups/${pathParam(id)}/reset`, options),
     meta: (options?: ControlRequestOptions) => transport.request<Meta>("GET", `/meta`, options),
     overview: (query: OverviewQuery, options?: ControlRequestOptions) => transport.request<Overview>("GET", withQuery(`/overview`, query), options),
     providersList: (options?: ControlRequestOptions) => transport.request<ProviderList>("GET", `/providers`, options),
@@ -1553,6 +2295,7 @@ export function createControlApi(transport: ControlTransport) {
     providersImportMagpie: (options?: ControlRequestOptions) => transport.request<Provider>("POST", `/providers/import-magpie`, options),
     providersUpdate: (providerId: string, revision: string, body: ProviderInput, options?: ControlRequestOptions) => transport.request<Provider>("PUT", `/providers/${pathParam(providerId)}`, { ...options, revision, body }),
     providersDelete: (providerId: string, revision: string, options?: ControlRequestOptions) => transport.request<void>("DELETE", `/providers/${pathParam(providerId)}`, { ...options, revision }),
+    providersReachability: (providerId: string, options?: ControlRequestOptions) => transport.request<ProviderReachability>("POST", `/providers/${pathParam(providerId)}/reachability`, options),
     providersDiscover: (providerId: string, options?: ControlRequestOptions) => transport.request<Provider>("POST", `/providers/${pathParam(providerId)}/discover`, options),
     providersFetchFavicon: (body: FetchFaviconRequest, options?: ControlRequestOptions) => transport.request<FetchFaviconResponse>("POST", `/providers/favicon`, { ...options, body }),
     providersSyncModels: (providerId: string, revision: string, body: SyncProviderModelsRequest, options?: ControlRequestOptions) => transport.request<Provider>("PUT", `/providers/${pathParam(providerId)}/models`, { ...options, revision, body }),
@@ -1575,7 +2318,14 @@ export function createControlApi(transport: ControlTransport) {
     harnessCursorReinstallCa: (body: ReinstallCursorCaRequest, options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("POST", `/harness/cursor/ca/reinstall`, { ...options, body }),
     harnessCursorSetEnabled: (body: SetCursorEnabledRequest, options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("PUT", `/harness/cursor/enabled`, { ...options, body }),
     harnessCursorSetAutoUpdate: (body: SetCursorEnabledRequest, options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("PUT", `/harness/cursor/auto-update`, { ...options, body }),
-    harnessCursorRestart: (options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("POST", `/harness/cursor/restart`, options),
+    harnessCursorSetOfficialModels: (body: SetCursorOfficialModelsRequest, options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("PUT", `/harness/cursor/official-models`, { ...options, body }),
+    harnessCursorSetHttp2: (body: SetCursorEnabledRequest, options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("PUT", `/harness/cursor/http2`, { ...options, body }),
+    harnessCursorSetMoltenRelay: (body: SetCursorEnabledRequest, options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("PUT", `/harness/cursor/molten-relay`, { ...options, body }),
+    harnessCursorRestart: (body: RestartCursorRequest, options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("POST", `/harness/cursor/restart`, { ...options, body }),
+    harnessCursorSwitchAccount: (body: SwitchCursorAccountRequest, options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("POST", `/harness/cursor/account/switch`, { ...options, body }),
+    diagnosticsPreview: (body: DiagnosticsPreviewInput, options?: ControlRequestOptions) => transport.request<DiagnosticsPreview>("POST", `/diagnostics/preview`, { ...options, body }),
+    diagnosticsUpload: (body: DiagnosticsUploadInput, options?: ControlRequestOptions) => transport.request<DiagnosticsUploadResult>("POST", `/diagnostics/upload`, { ...options, body }),
+    diagnosticsCancel: (body: DiagnosticsCancelInput, options?: ControlRequestOptions) => transport.request<DiagnosticsCancelResult>("POST", `/diagnostics/cancel`, { ...options, body }),
     harnessCursorSelfTest: (body: CursorSelfTestInput, options?: ControlRequestOptions) => transport.request<CursorSelfTestReport>("POST", `/harness/cursor/selftest`, { ...options, body }),
     harnessLinuxCaStatus: (options?: ControlRequestOptions) => transport.request<LinuxCaTrustStatus>("GET", `/harness/cursor/ca/user-trust`, options),
     harnessLinuxCaInstall: (options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("POST", `/harness/cursor/ca/user-trust`, options),
@@ -1588,6 +2338,18 @@ export function createControlApi(transport: ControlTransport) {
     harnessClaudeCodeUpdateConfig: (body: ClaudeCodeHarnessConfig, options?: ControlRequestOptions) => transport.request<ClaudeCodeHarnessStatus>("PUT", `/harness/claude-code/config`, { ...options, body }),
     harnessClaudeCodeSetEnabled: (body: SetHarnessEnabledRequest, options?: ControlRequestOptions) => transport.request<ClaudeCodeHarnessStatus>("PUT", `/harness/claude-code/enabled`, { ...options, body }),
     harnessClaudeCodeTest: (options?: ControlRequestOptions) => transport.request<HarnessConnectivityResult>("POST", `/harness/claude-code/test`, options),
+    harnessClaudeDesktopStatus: (options?: ControlRequestOptions) => transport.request<ClaudeDesktopHarnessStatus>("GET", `/harness/claude-desktop/status`, options),
+    harnessClaudeDesktopUpdateConfig: (body: ClaudeDesktopHarnessConfig, options?: ControlRequestOptions) => transport.request<ClaudeDesktopHarnessStatus>("PUT", `/harness/claude-desktop/config`, { ...options, body }),
+    harnessClaudeDesktopSetEnabled: (body: SetHarnessEnabledRequest, options?: ControlRequestOptions) => transport.request<ClaudeDesktopHarnessStatus>("PUT", `/harness/claude-desktop/enabled`, { ...options, body }),
+    harnessClaudeDesktopTest: (options?: ControlRequestOptions) => transport.request<HarnessConnectivityResult>("POST", `/harness/claude-desktop/test`, options),
+    harnessClaudeDesktopLocalizationStatus: (options?: ControlRequestOptions) => transport.request<ClaudeDesktopLocalizationStatus>("GET", `/harness/claude-desktop/localization/status`, options),
+    harnessClaudeDesktopLocalizationCheckUpdate: (options?: ControlRequestOptions) => transport.request<ClaudeDesktopLocalizationUpdate>("GET", `/harness/claude-desktop/localization/check-update`, options),
+    harnessClaudeDesktopLocalizationInstall: (body: InstallClaudeDesktopLocalizationRequest, options?: ControlRequestOptions) => transport.request<ClaudeDesktopLocalizationStatus>("POST", `/harness/claude-desktop/localization/install`, { ...options, body }),
+    harnessClaudeDesktopLocalizationRestore: (options?: ControlRequestOptions) => transport.request<ClaudeDesktopLocalizationStatus>("POST", `/harness/claude-desktop/localization/restore`, options),
+    harnessCursorCliStatus: (options?: ControlRequestOptions) => transport.request<CursorCliHarnessStatus>("GET", `/harness/cursor-cli/status`, options),
+    harnessCursorCliSetEnabled: (body: SetHarnessEnabledRequest, options?: ControlRequestOptions) => transport.request<CursorCliHarnessStatus>("PUT", `/harness/cursor-cli/enabled`, { ...options, body }),
+    harnessGrokCliStatus: (options?: ControlRequestOptions) => transport.request<GrokCliHarnessStatus>("GET", `/harness/grok-cli/status`, options),
+    harnessGrokCliSetEnabled: (body: SetHarnessEnabledRequest, options?: ControlRequestOptions) => transport.request<GrokCliHarnessStatus>("PUT", `/harness/grok-cli/enabled`, { ...options, body }),
     pluginsList: (options?: ControlRequestOptions) => transport.request<PluginList>("GET", `/plugins`, options),
     pluginsGet: (pluginId: string, options?: ControlRequestOptions) => transport.request<PluginDescriptor>("GET", `/plugins/${pathParam(pluginId)}`, options),
     pluginsRemove: (pluginId: string, options?: ControlRequestOptions) => transport.request<void>("DELETE", `/plugins/${pathParam(pluginId)}`, options),
@@ -1621,6 +2383,10 @@ export function createControlApi(transport: ControlTransport) {
     settingsExternalApiUpdate: (body: ExternalApiSettingsInput, options?: ControlRequestOptions) => transport.request<ExternalApiSettings>("PUT", `/settings/external-api`, { ...options, body }),
     settingsProxyGet: (options?: ControlRequestOptions) => transport.request<ProxySettings>("GET", `/settings/proxy`, options),
     settingsProxyUpdate: (body: ProxySettingsInput, options?: ControlRequestOptions) => transport.request<ProxySettings>("PUT", `/settings/proxy`, { ...options, body }),
+    modelDisplayGet: (options?: ControlRequestOptions) => transport.request<ModelDisplaySettings>("GET", `/settings/model-display`, options),
+    modelDisplayUpdate: (body: ModelDisplaySettings, options?: ControlRequestOptions) => transport.request<ModelDisplaySettings>("PUT", `/settings/model-display`, { ...options, body }),
+    settingsSidebarClientsGet: (options?: ControlRequestOptions) => transport.request<SidebarClientsSettings>("GET", `/settings/sidebar-clients`, options),
+    settingsSidebarClientsUpdate: (body: UpdateSidebarClientsInput, options?: ControlRequestOptions) => transport.request<SidebarClientsSettings>("PUT", `/settings/sidebar-clients`, { ...options, body }),
     settingsTabGet: (options?: ControlRequestOptions) => transport.request<TabSettings>("GET", `/settings/tab`, options),
     settingsTabUpdate: (body: TabSettings, options?: ControlRequestOptions) => transport.request<TabSettings>("PUT", `/settings/tab`, { ...options, body }),
     settingsPluginRegistriesGet: (options?: ControlRequestOptions) => transport.request<PluginRegistrySettings>("GET", `/settings/plugin-registries`, options),
@@ -1638,10 +2404,13 @@ export function createControlApi(transport: ControlTransport) {
     settingsDesktopUpdate: (body: DesktopSettingsInput, options?: ControlRequestOptions) => transport.request<DesktopSettings>("PUT", `/settings/desktop`, { ...options, body }),
     settingsCursorErrorsGet: (options?: ControlRequestOptions) => transport.request<CursorErrorSettings>("GET", `/settings/cursor-errors`, options),
     settingsCursorErrorsUpdate: (body: CursorErrorSettingsInput, options?: ControlRequestOptions) => transport.request<CursorErrorSettings>("PUT", `/settings/cursor-errors`, { ...options, body }),
+    settingsImageGenerationGet: (options?: ControlRequestOptions) => transport.request<ImageGenerationView>("GET", `/settings/image-generation`, options),
+    settingsImageGenerationUpdate: (body: ImageGenerationSettings, options?: ControlRequestOptions) => transport.request<ImageGenerationView>("PUT", `/settings/image-generation`, { ...options, body }),
+    settingsImageGenerationTest: (body: ImageGenerationTest, options?: ControlRequestOptions) => transport.request<ImageGenerationPreview>("POST", `/settings/image-generation/test`, { ...options, body }),
     settingsCommitGet: (options?: ControlRequestOptions) => transport.request<CommitSettingsView>("GET", `/settings/commit`, options),
     settingsCommitUpdate: (body: CommitSettings, options?: ControlRequestOptions) => transport.request<CommitSettingsView>("PUT", `/settings/commit`, { ...options, body }),
-    settingsPricingGet: (options?: ControlRequestOptions) => transport.request<TokenPricingSettings>("GET", `/settings/pricing`, options),
-    settingsPricingUpdate: (body: TokenPricingSettings, options?: ControlRequestOptions) => transport.request<TokenPricingSettings>("PUT", `/settings/pricing`, { ...options, body }),
+    settingsReviewGet: (options?: ControlRequestOptions) => transport.request<ReviewSettingsView>("GET", `/settings/review`, options),
+    settingsReviewUpdate: (body: ReviewSettings, options?: ControlRequestOptions) => transport.request<ReviewSettingsView>("PUT", `/settings/review`, { ...options, body }),
     storageQuotaGet: (options?: ControlRequestOptions) => transport.request<QuotaStatus>("GET", `/storage/quota`, options),
     storageQuotaUpdate: (body: StorageQuotaInput, options?: ControlRequestOptions) => transport.request<QuotaStatus>("PUT", `/storage/quota`, { ...options, body }),
     storageReport: (options?: ControlRequestOptions) => transport.request<StorageReport>("GET", `/storage/report`, options),
@@ -1650,7 +2419,8 @@ export function createControlApi(transport: ControlTransport) {
     storageStatisticsClear: (body: ClearStatisticsStorageInput, options?: ControlRequestOptions) => transport.request<StatisticsStorage>("DELETE", `/storage/statistics`, { ...options, body }),
     storageRetentionGet: (options?: ControlRequestOptions) => transport.request<StorageRetention>("GET", `/storage/retention`, options),
     storageRetentionUpdate: (body: StorageRetention, options?: ControlRequestOptions) => transport.request<StorageRetention>("PUT", `/storage/retention`, { ...options, body }),
-    storageConversations: (options?: ControlRequestOptions) => transport.request<StorageConversationList>("GET", `/storage/conversations`, options),
+    storageConversations: (query: StorageConversationsQuery, options?: ControlRequestOptions) => transport.request<StorageConversationList>("GET", withQuery(`/storage/conversations`, query), options),
+    storageConversationPreview: (conversationId: string, options?: ControlRequestOptions) => transport.request<StorageConversationPreview>("GET", `/storage/conversations/${pathParam(conversationId)}/preview`, options),
     storageConversationPin: (conversationId: string, body: PinConversationInput, options?: ControlRequestOptions) => transport.request<StorageConversation>("PUT", `/storage/conversations/${pathParam(conversationId)}/pin`, { ...options, body }),
     storageConversationSizes: (body: StorageConversationIdsInput, options?: ControlRequestOptions) => transport.request<StorageConversationSizeList>("POST", `/storage/conversation-sizes`, { ...options, body }),
     storageConversationBytes: (body: StorageConversationIdsInput, options?: ControlRequestOptions) => transport.request<StorageConversationBytes>("POST", `/storage/conversation-size`, { ...options, body }),
@@ -1662,9 +2432,33 @@ export function createControlApi(transport: ControlTransport) {
     storageJobsCancel: (jobId: string, options?: ControlRequestOptions) => transport.request<StorageJob>("DELETE", `/storage/jobs/${pathParam(jobId)}`, options),
     storageEventsList: (options?: ControlRequestOptions) => transport.request<StorageAuditEventList>("GET", `/storage/events`, options),
     storageResetRuntime: (options?: ControlRequestOptions) => transport.request<RuntimeResetResult>("POST", `/storage/reset-runtime`, options),
+    storageLogsClear: (options?: ControlRequestOptions) => transport.request<ClearLogsResult>("POST", `/storage/logs/clear`, options),
     promotionsList: (options?: ControlRequestOptions) => transport.request<AdRuntime>("GET", `/promotions`, options),
     promotionsDismiss: (adId: string, body: AdDismissalInput, options?: ControlRequestOptions) => transport.request<void>("POST", `/promotions/${pathParam(adId)}/dismissals`, { ...options, body }),
     aboutGet: (options?: ControlRequestOptions) => transport.request<AboutConfigResponse | null>("GET", `/about`, options),
+    remoteWebStatus: (options?: ControlRequestOptions) => transport.request<WebAccountStatus>("GET", `/remote/web/status`, options),
+    remoteWebSettings: (body: WebSettingsInput, options?: ControlRequestOptions) => transport.request<void>("PUT", `/remote/web/settings`, { ...options, body }),
+    remoteWebLogin: (options?: ControlRequestOptions) => transport.request<WebLoginStart>("POST", `/remote/web/login/start`, options),
+    remoteWebReset: (options?: ControlRequestOptions) => transport.request<WebLoginStart>("POST", `/remote/web/trust/reset`, options),
+    remoteWebCancel: (options?: ControlRequestOptions) => transport.request<void>("POST", `/remote/web/login/cancel`, options),
+    remoteWebBind: (body: WebBindInput, options?: ControlRequestOptions) => transport.request<void>("POST", `/remote/web/bind`, { ...options, body }),
+    remoteWebPolicy: (body: WebPolicyInput, options?: ControlRequestOptions) => transport.request<void>("PUT", `/remote/web/policy`, { ...options, body }),
+    remoteWebUnbind: (options?: ControlRequestOptions) => transport.request<void>("DELETE", `/remote/web/binding`, options),
+    remoteWebDisconnect: (body: WebConnectionInput, options?: ControlRequestOptions) => transport.request<void>("POST", `/remote/web/disconnect`, { ...options, body }),
+    remoteWebDecide: (body: WebBrowserDecision, options?: ControlRequestOptions) => transport.request<void>("POST", `/remote/web/browser-requests`, { ...options, body }),
+    remoteWebRevokeGrant: (body: WebConnectionInput, options?: ControlRequestOptions) => transport.request<void>("POST", `/remote/web/browser-grants`, { ...options, body }),
+    remoteWebDisconnectAll: (options?: ControlRequestOptions) => transport.request<void>("POST", `/remote/web/disconnect-all`, options),
+    remoteStatus: (options?: ControlRequestOptions) => transport.request<RemoteStatus>("GET", `/remote/status`, options),
+    remoteSettingsGet: (options?: ControlRequestOptions) => transport.request<RemoteControlSettings>("GET", `/remote/settings`, options),
+    remoteSettingsUpdate: (body: RemoteControlSettings, options?: ControlRequestOptions) => transport.request<RemoteControlSettings>("PUT", `/remote/settings`, { ...options, body }),
+    remoteNotifyGet: (options?: ControlRequestOptions) => transport.request<RemoteNotifySettings>("GET", `/remote/notify`, options),
+    remoteNotifyUpdate: (body: RemoteNotifySettingsInput, options?: ControlRequestOptions) => transport.request<RemoteNotifySettings>("PUT", `/remote/notify`, { ...options, body }),
+    remoteNotifyTest: (options?: ControlRequestOptions) => transport.request<void>("POST", `/remote/notify/test`, options),
+    remotePairingStart: (options?: ControlRequestOptions) => transport.request<RemotePairingQr>("POST", `/remote/pairing/start`, options),
+    remotePairingCancel: (options?: ControlRequestOptions) => transport.request<void>("POST", `/remote/pairing/cancel`, options),
+    remotePairingApprove: (options?: ControlRequestOptions) => transport.request<void>("POST", `/remote/pairing/approve`, options),
+    remotePairingReject: (options?: ControlRequestOptions) => transport.request<void>("POST", `/remote/pairing/reject`, options),
+    remoteDeviceRemove: (deviceId: string, options?: ControlRequestOptions) => transport.request<void>("DELETE", `/remote/devices/${pathParam(deviceId)}`, options),
   };
 }
 

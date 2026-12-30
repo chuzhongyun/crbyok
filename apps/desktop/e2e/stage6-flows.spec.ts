@@ -1,45 +1,44 @@
-import { expect, test, type Page } from "@playwright/test";
+import { confirmClientsIfNeeded } from "./client-selection";
+import { expect, test } from "@playwright/test";
 import { E2E_PORT, E2E_TOKEN, HARNESS_READY } from "./env";
 
 const EXTERNAL_SECRET = "sk-external-e2e-never-echo";
 
 test.beforeEach(async ({ page }) => {
+  const notice = page.getByRole("button", { name: "我知道了", exact: true });
+  await page.addLocatorHandler(notice, () => notice.click());
   await page.route("**/__byok-api__/api/v2/harness/cursor/status", (route) =>
     route.fulfill({ status: 200, json: HARNESS_READY }),
   );
 });
 
-async function dismissOnboardingIfOpen(page: Page) {
-  const onboarding = page.getByRole("dialog", { name: "欢迎使用 CR BYOK 2.0" });
-  const appeared = await onboarding.waitFor({ state: "visible", timeout: 2500 }).then(() => true).catch(() => false);
-  if (appeared) {
-    await onboarding.getByRole("button", { name: "确认并开始使用" }).click();
-    await expect(onboarding).toBeHidden();
-  }
-}
 
-test("first-launch onboarding confirms disk quota and overview chart toggles accessible table", async ({
-  page,
-}) => {
-  await page.goto(`./#/?token=${E2E_TOKEN}`);
-  const onboarding = page.getByRole("dialog", { name: "欢迎使用 CR BYOK 2.0" });
-  // When running after model-crud, quota may already be confirmed; verify either fresh flow or persisted confirmation.
-  const appeared = await onboarding.waitFor({ state: "visible", timeout: 2500 }).then(() => true).catch(() => false);
-  if (appeared) {
-    await expect(onboarding.getByText(/~\/\.cursor-byok-v3/)).toBeVisible();
-    const saveQuota = page.waitForResponse(
-      (res) => res.url().endsWith("/api/v2/storage/quota") && res.request().method() === "PUT",
-    );
-    await onboarding.getByRole("button", { name: "确认并开始使用" }).click();
-    expect((await saveQuota).status()).toBe(200);
-    await expect(onboarding).toBeHidden();
-  }
 
+test("setup previews disk quota without applying it and usage toggles accessible table", async ({page}) => {
+  const quotaWrites: string[] = [];
+  page.on("request", req => {
+    if(req.method() === "PUT" && req.url().endsWith("/storage/quota")) quotaWrites.push(req.url());
+  });
+  const response = page.waitForResponse(res=>res.url().endsWith("/storage/quota") && res.request().method()==="GET");
+  await page.goto(`./#/setup?token=${E2E_TOKEN}`);
+  const quota=await (await response).json();
+  const main=page.locator("main");
+  await main.getByRole("button",{name:/Cursor/}).first().click();
+  await main.getByRole("button",{name:/快速配置/}).click();
+  await main.getByRole("button",{name:"开始配置",exact:true}).click();
+  if(quota.enabled && quota.configured_limit_bytes == null) {
+    await expect(main.getByText(/建议存储上限/)).toBeVisible();
+    await main.getByRole("button",{name:"高级设置",exact:true}).click();
+    await expect(page.getByLabel("确认磁盘配额（GiB）")).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
+  expect(quotaWrites).toHaveLength(0);
+  await page.getByRole("link", { name: "用量统计",exact:true }).click();
   // Overview page loads 4 stat tiles (including cache hit rate tile) and chart data-table toggle.
   await expect(page.getByText("缓存命中率")).toBeVisible();
   await expect(page.getByText("Token 消耗")).toBeVisible();
-  await page.getByRole("button", { name: "查看数据表" }).click();
-  await expect(page.getByRole("table")).toBeVisible();
+  await page.getByRole("button", { name: "查看数据表" }).first().click();
+  await expect(page.getByRole("table").first()).toBeVisible();
   await page.getByRole("button", { name: "切换为图表" }).click();
 });
 
@@ -49,21 +48,22 @@ test("calls, runtime, plugins, settings, and storage flows run purely on Control
 }) => {
   // 1. Calls page with server filters.
   await page.goto(`./#/calls?token=${E2E_TOKEN}`);
-  await dismissOnboardingIfOpen(page);
+  await confirmClientsIfNeeded(page);
   await expect(page.getByText("暂无调用记录")).toBeVisible();
   await expect(page.getByLabel("按状态筛选")).toBeVisible();
 
-  // 2. Runtime and Plugins pages render cleanly on v2.
-  await page.goto(`./#/runtime?token=${E2E_TOKEN}`);
-  await expect(page.getByText("运行模式")).toBeVisible();
+  // 2. Runtime mode is in advanced settings.
+  await page.goto(`./#/settings?token=${E2E_TOKEN}`);
+  await page.getByRole("button", { name: "运行与诊断", exact: true }).click();
+  await expect(page.getByText("运行模式与诊断")).toBeVisible();
 
   await page.goto(`./#/plugins?token=${E2E_TOKEN}`);
   await expect(page.locator("main")).toBeVisible();
 
-  // 3. Settings page: external API secret mutation never echoes plaintext.
-  await page.goto(`./#/settings?token=${E2E_TOKEN}`);
+  // 3. The API service never echoes plaintext secrets.
+  await page.goto(`./#/api-service?token=${E2E_TOKEN}`);
   await page.getByRole("switch", { name: "开启外部 API" }).click();
-  await page.getByRole("textbox", { name: /API 密钥/ }).fill(EXTERNAL_SECRET);
+  await page.locator('input[type="password"]:visible').first().fill(EXTERNAL_SECRET);
   const extSave = page.waitForResponse(
     (res) => res.url().endsWith("/api/v2/settings/external-api") && res.request().method() === "PUT",
   );
@@ -76,12 +76,13 @@ test("calls, runtime, plugins, settings, and storage flows run purely on Control
   expect(await page.locator("body").innerText()).not.toContain(EXTERNAL_SECRET);
 
   // Switch to expert mode so expert storage sections become visible.
+  await page.getByRole("link", { name: "设置", exact: true }).click();
   await page.getByRole("button", { name: "界面模式" }).click();
   await page.getByRole("option", { name: "专家模式" }).click();
 
-  // 4. Storage top-level route: quota, safe cleanup job, expert internals, and portable archive download.
-  await page.getByRole("button", { name: "打开存储管理" }).click();
-  await expect(page.getByText("存储配额与占用")).toBeVisible();
+  // 4. Storage settings: quota, safe cleanup job, expert internals, and portable archive download.
+  await page.getByRole("button", { name: "存储与数据", exact: true }).click();
+  await expect(page.getByText("存储总览与配额")).toBeVisible();
 
   const startCleanup = page.waitForResponse(
     (res) => res.url().endsWith("/api/v2/storage/jobs") && res.request().method() === "POST",

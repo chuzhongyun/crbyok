@@ -10,6 +10,10 @@ pub struct OverviewQuery {
     /// JSON-encoded array of model IDs to filter by.
     pub model_hashes: Option<String>,
     pub bucket_ms: Option<i64>,
+    /// Daily totals for the last year, without model details.
+    pub calendar_only: Option<bool>,
+    /// Home only. Include distinct Cursor runs and the latest real call per client.
+    pub client_activity: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -54,8 +58,12 @@ pub struct OverviewObservedModel {
     pub test_only: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Overview {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor_messages: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest_calls: Option<Vec<crate::CallSummary>>,
     pub metrics: OverviewMetrics,
     pub token_usage_granularity: TokenUsageGranularity,
     pub token_usage_series: Vec<OverviewTokenUsageBucket>,

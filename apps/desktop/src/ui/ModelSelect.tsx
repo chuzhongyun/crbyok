@@ -5,6 +5,7 @@ import { Icon, type IconProps } from "./Icon";
 import { checkIcon, chevronDownIcon, windowCloseIcon } from "./icons";
 import { VirtualList } from "./VirtualList";
 import styles from "./ModelSelect.module.scss";
+import controls from "./FormControls.module.scss";
 
 const ITEM_HEIGHT = 32;
 const MAX_MENU_HEIGHT = 320;
@@ -25,9 +26,10 @@ type ModelSelectProps = {
   label: string;
   options: ModelSelectOption[];
   disabled?: boolean;
+  searchable?: boolean;
 } & (
   | { mode: "single"; value: string; onChange: (value: string) => void }
-  | { mode: "multiple"; value: string[]; onChange: (value: string[]) => void }
+  | { mode: "multiple"; emptyLabel?: string; value: string[]; onChange: (value: string[]) => void }
 );
 
 type MenuItem =
@@ -94,7 +96,12 @@ export function ModelSelect(props: ModelSelectProps) {
   const menuId = useId();
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ left: 0, top: 0, width: MIN_MENU_WIDTH, maxHeight: MAX_MENU_HEIGHT });
-  const items = useMemo(() => groupedItems(options), [options]);
+  const [query,setQuery] = useState("");
+  const search = useRef<HTMLInputElement>(null);
+  const items = useMemo(() => {
+    const key = query.trim().toLowerCase();
+    return groupedItems(key ? options.filter(o => (o.label+" "+o.group+" "+o.value).toLowerCase().includes(key)) : options);
+  }, [options,query]);
   const selected = useMemo(
     () => new Set(mode === "multiple" ? props.value : [props.value]),
     [mode, props.value],
@@ -149,18 +156,29 @@ export function ModelSelect(props: ModelSelectProps) {
 
   useEffect(() => {
     if (!open) return;
-    firstOption.current?.focus();
+    if (props.searchable) search.current?.focus(); else firstOption.current?.focus();
     const closeOutside = (event: PointerEvent) => {
       const target = event.target as Node;
       if (!root.current?.contains(target) && !menu.current?.contains(target)) close();
     };
+    // The virtual list may not have mounted its first option when the menu opens.
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    };
+    document.addEventListener("keydown", dismiss, true);
     document.addEventListener("pointerdown", closeOutside);
-    return () => document.removeEventListener("pointerdown", closeOutside);
+    return () => {
+      document.removeEventListener("keydown", dismiss, true);
+      document.removeEventListener("pointerdown", closeOutside);
+    };
   }, [open]);
 
   const summary = mode === "multiple"
-    ? props.value.length === 0 ? t("全部") : t("已选 {count} 项", { count: props.value.length })
-    : options.find((option) => option.value === props.value)?.label ?? props.value;
+    ? props.value.length === 0 ? (props.emptyLabel ?? t("全部")) : t("已选 {count} 项", { count: props.value.length })
+    : options.find((option) => option.value === props.value)?.label ?? (props.value || label);
 
   const choose = (option: ModelSelectOption) => {
     if (mode === "single") {
@@ -185,10 +203,11 @@ export function ModelSelect(props: ModelSelectProps) {
     if (disabled) return;
     const width = root.current?.getBoundingClientRect().width;
     if (width) setPosition((current) => ({ ...current, width: Math.max(width, MIN_MENU_WIDTH) }));
+    setQuery("");
     setOpen(true);
   };
 
-  const chromeHeight = MENU_CHROME_HEIGHT + (mode === "multiple" && options.length > 0 ? FOOTER_HEIGHT : 0);
+  const chromeHeight = MENU_CHROME_HEIGHT + (props.searchable ? 38 : 0) + (mode === "multiple" && options.length > 0 ? FOOTER_HEIGHT : 0);
   const listHeight = Math.min(
     Math.max(1, items.length) * ITEM_HEIGHT,
     Math.max(ITEM_HEIGHT, position.maxHeight - chromeHeight),
@@ -200,6 +219,8 @@ export function ModelSelect(props: ModelSelectProps) {
         ref={trigger}
         type="button"
         className={styles.trigger}
+        data-mode={mode}
+        title={summary || label}
         disabled={disabled}
         aria-label={t("筛选项：{label}，{summary}", { label, summary })}
         aria-haspopup="listbox"
@@ -208,9 +229,9 @@ export function ModelSelect(props: ModelSelectProps) {
         onClick={() => { if (open) close(); else openMenu(); }}
         onKeyDown={(event) => { if (event.key === "ArrowDown") { event.preventDefault(); openMenu(); } }}
       >
-        <span>{label}</span><span className={styles.summary} aria-hidden="true">{summary}</span><Icon icon={chevronDownIcon} size="1.1em" />
+        {mode === "multiple" && <span>{label}</span>}<span className={styles.summary} aria-hidden="true">{summary}</span><Icon icon={chevronDownIcon} size="1.1em" />
       </button>
-      {mode === "multiple" && props.value.length > 0 && <button
+      {mode === "multiple" && !props.searchable && props.value.length > 0 && <button
         type="button"
         className={styles.clear}
         aria-label={t("清除{label}筛选", { label })}
@@ -224,8 +245,11 @@ export function ModelSelect(props: ModelSelectProps) {
       aria-label={label}
       style={position}
       onPointerDown={(event) => event.stopPropagation()}
-      onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); close(); } }}
     >
+      {props.searchable && <div className={styles.search}>
+        <input className={controls.input} ref={search} type="search" value={query} placeholder={t("搜索模型或供应商")} aria-label={t("搜索模型或供应商")} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==="ArrowDown"){e.preventDefault(); firstOption.current?.focus();}}}/>
+      </div>}
+      {props.searchable && !items.length && <div className={styles.search}>{t("没有匹配的模型")}</div>}
       <div
         className={styles.listFrame}
         role="listbox"
@@ -274,10 +298,11 @@ export function ModelSelect(props: ModelSelectProps) {
               </span>
               <span className={styles.option}>
                 {(item.option.icon || item.option.iconSrc) && <Icon icon={item.option.icon} src={item.option.iconSrc} />}
-                <span>{item.option.label}</span>
+                <span title={item.option.label}>{item.option.label}</span>
               </span>
             </label>}</VirtualList></div>
-      {mode === "multiple" && options.length > 0 && <div className={styles.footer}>
+      {props.searchable && mode==="multiple" && <div className={styles.footer}><button type="button" onClick={close}>{t("完成")}</button></div>}
+      {!props.searchable && mode === "multiple" && options.length > 0 && <div className={styles.footer}>
         <button type="button" onClick={() => props.onChange(options.map((option) => option.value))}>{t("全选")}</button>
         <button type="button" onClick={() => props.onChange([])}>{t("全不选")}</button>
       </div>}

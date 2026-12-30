@@ -111,16 +111,14 @@ describe("preferences", () => {
   it("persists Cursor display name easter-egg choices and formats labels", () => {
     expect(module.formatCursorDisplayName("cursor")).toBe("Cursor");
     expect(module.formatCursorDisplayName("grok_build")).toBe("Grok Build");
-    expect(module.formatCursorDisplayName("both")).toBe("Cursor / Grok Build");
-    expect(module.formatCursorShortDisplayName("grok_build")).toBe("Grok Build");
 
     module.preferences.setCursorDisplayNameMode("grok_build");
     expect(module.preferences.getSnapshot().cursorDisplayNameMode).toBe("grok_build");
     expect(localStorage.getItem("crbyok.cursor-display-name")).toBe("grok_build");
 
-    module.preferences.setCursorDisplayNameMode("both");
-    expect(module.preferences.getSnapshot().cursorDisplayNameMode).toBe("both");
-    expect(localStorage.getItem("crbyok.cursor-display-name")).toBe("both");
+    module.preferences.setCursorDisplayNameMode("cursor");
+    expect(module.preferences.getSnapshot().cursorDisplayNameMode).toBe("cursor");
+    expect(localStorage.getItem("crbyok.cursor-display-name")).toBe("cursor");
   });
 
   it("persists developer mode choices", () => {
@@ -138,7 +136,7 @@ describe("preferences", () => {
     localStorage.setItem("crbyok.interface-mode", "expert");
     localStorage.setItem("crbyok.update-mode", "manual");
     localStorage.setItem("crbyok.account-display-mode", "blur");
-    localStorage.setItem("crbyok.cursor-display-name", "both");
+    localStorage.setItem("crbyok.cursor-display-name", "grok_build");
     localStorage.setItem("crbyok.developer-mode", "true");
     vi.resetModules();
 
@@ -149,9 +147,18 @@ describe("preferences", () => {
       mode: "expert",
       updateMode: "manual",
       accountDisplayMode: "blur",
-      cursorDisplayNameMode: "both",
+      cursorDisplayNameMode: "grok_build",
       developerMode: true,
     });
+  });
+
+  it("normalizes unknown saved cursor display name values back to cursor", async () => {
+    localStorage.setItem("crbyok.cursor-display-name", "both");
+    vi.resetModules();
+
+    const restored = await import("../../src/app/preferences");
+
+    expect(restored.preferences.getSnapshot().cursorDisplayNameMode).toBe("cursor");
   });
 });
 

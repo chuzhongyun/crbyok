@@ -8,6 +8,7 @@
 
 pub mod about;
 pub mod calls;
+pub mod diagnostics;
 pub mod error;
 pub mod harness;
 pub mod manifest;
@@ -19,6 +20,8 @@ pub mod page;
 pub mod plugins;
 pub mod promotions;
 pub mod providers;
+pub mod remote;
+pub mod routing_groups;
 pub mod settings;
 pub mod storage;
 pub mod topics;
@@ -26,6 +29,7 @@ pub mod typescript;
 
 pub use about::*;
 pub use calls::*;
+pub use diagnostics::*;
 pub use error::*;
 pub use harness::*;
 pub use manifest::*;
@@ -36,6 +40,8 @@ pub use page::*;
 pub use plugins::*;
 pub use promotions::*;
 pub use providers::*;
+pub use remote::*;
+pub use routing_groups::*;
 pub use settings::*;
 pub use storage::*;
 pub use topics::*;

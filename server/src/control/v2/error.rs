@@ -36,6 +36,10 @@ pub(super) struct ApiError {
 }
 
 impl ApiError {
+    pub(super) fn with_details(mut self, details: serde_json::Value) -> Self {
+        self.details = Some(details);
+        self
+    }
     pub(super) fn new(
         status: StatusCode,
         code: ControlErrorCode,

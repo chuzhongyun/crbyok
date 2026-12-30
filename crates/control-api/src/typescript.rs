@@ -51,7 +51,7 @@ pub fn generate() -> String {
 /// makes, so a model write does not refetch calls and vice versa.
 fn topics() -> String {
     let mut output = String::from(
-        "export type ChangeTopic = \"meta\" | \"models\" | \"calls\" | \"settings\" | \"storage\" | \"plugins\" | \"harness\";\n\n",
+        "export type ChangeTopic = \"meta\" | \"models\" | \"calls\" | \"settings\" | \"storage\" | \"plugins\" | \"harness\" | \"remote\";\n\n",
     );
     output.push_str("export const CONTROL_OPERATION_TOPICS = {\n");
     for operation in manifest::operations() {
@@ -370,8 +370,19 @@ mod tests {
             );
         }
         assert!(source.contains("export interface Model"));
-        assert!(source.contains("export type ModelType = \"openai\" | \"anthropic\";"));
+        assert!(source.contains("export type ModelType = \"openai\" | \"anthropic\" | \"gemini\";"));
         assert!(source.contains(crate::schema_hash()));
+    }
+
+    #[test]
+    fn diagnostic_submission_only_takes_the_confirmed_snapshot_id() {
+        let source = generate();
+        assert!(
+            source.contains("export type DiagnosticsUploadInput = {\n  preview_id: string;\n};")
+        );
+        assert!(source.contains(
+            "diagnosticsUpload: (body: DiagnosticsUploadInput, options?: ControlRequestOptions)"
+        ));
     }
 
     #[test]

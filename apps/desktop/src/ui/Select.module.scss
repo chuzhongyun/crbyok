@@ -10,7 +10,8 @@
   border-radius: var(--oa-radius-control);
   outline: none;
   font-size: type.$font-size-xs;
-  &:focus {
+  &:focus,
+  &[aria-expanded="true"] {
     border-color: var(--vscode-focusBorder);
   }
 }

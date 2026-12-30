@@ -1,11 +1,13 @@
 //! Exposes the local control API (v2 only).
 mod about;
 mod ads;
+mod connectivity;
 mod diagnostics;
 mod magpie;
 mod selftest;
 mod service;
 mod v2;
+pub(crate) use v2::startup::Startup;
 
 use axum::{
     body::{to_bytes, Body},
@@ -202,16 +204,25 @@ impl ControlAuth {
 }
 
 pub(crate) fn with_control_auth(router: Router, auth: ControlAuth) -> Router {
+    // Axum runs the last layer first. Reject invalid origins and preflights
+    // before CORS, but let the WebView read a 401 so it can renew its session.
     router
+        .layer(middleware::from_fn_with_state(
+            auth.clone(),
+            require_control_token,
+        ))
         .layer(desktop_cors(auth.clone()))
-        .layer(middleware::from_fn_with_state(auth, require_control_token))
+        .layer(middleware::from_fn_with_state(
+            auth,
+            validate_control_request,
+        ))
 }
 
 fn is_control_api(path: &str) -> bool {
     path == "/__byok-api__/api" || path.starts_with("/__byok-api__/api/")
 }
 
-async fn require_control_token(
+async fn validate_control_request(
     State(auth): State<ControlAuth>,
     request: AxumRequest,
     next: Next,
@@ -238,10 +249,19 @@ async fn require_control_token(
     }
     // CORS preflights carry no application token. Validate their origin and
     // requested method/headers before the inner CorsLayer answers them.
-    if request.method() == Method::OPTIONS {
-        if !valid_preflight(request.headers()) {
-            return unauthorized(path, StatusCode::FORBIDDEN, "invalid control API preflight");
-        }
+    if request.method() == Method::OPTIONS && !valid_preflight(request.headers()) {
+        return unauthorized(path, StatusCode::FORBIDDEN, "invalid control API preflight");
+    }
+    next.run(request).await
+}
+
+async fn require_control_token(
+    State(auth): State<ControlAuth>,
+    request: AxumRequest,
+    next: Next,
+) -> Response<Body> {
+    let path = request.uri().path();
+    if !is_control_api(path) {
         return next.run(request).await;
     }
     if !auth.token_matches(request.headers()) {
@@ -399,7 +419,10 @@ fn proxy_error(error: impl std::fmt::Display) -> Response<Body> {
 
 pub fn api_router(service: ControlService, auth: ControlAuth) -> Router {
     let router = Router::new()
-        .nest(control_api::CONTROL_API_V2_PREFIX, v2::router())
+        .nest(
+            control_api::CONTROL_API_V2_PREFIX,
+            v2::router(service.startup.clone()),
+        )
         .with_state(service);
     with_control_auth(router, auth)
 }
@@ -498,6 +521,58 @@ mod tests {
             .status(),
             StatusCode::UNAUTHORIZED
         );
+    }
+
+    #[tokio::test]
+    async fn desktop_can_read_expired_session_response_and_retry_with_fresh_token() {
+        async fn request(router: &Router, origin: &str, token: &str) -> Response<Body> {
+            send(
+                router.clone(),
+                Method::GET,
+                PROBE,
+                &[
+                    ("host", "127.0.0.1:8080"),
+                    ("origin", origin),
+                    (CONTROL_TOKEN_HEADER, token),
+                ],
+            )
+            .await
+        }
+
+        let auth = auth().with_desktop_webview_origins();
+        let router = guarded(auth.clone());
+        for origin in crate::config::DESKTOP_WEBVIEW_ORIGINS {
+            let token = auth.mint_session();
+            assert_eq!(
+                request(&router, origin, &token).await.status(),
+                StatusCode::OK
+            );
+
+            auth.sessions.write().insert(token.clone(), Instant::now());
+            let expired = request(&router, origin, &token).await;
+            assert_eq!(expired.status(), StatusCode::UNAUTHORIZED);
+            assert_eq!(
+                expired.headers().get(header::ACCESS_CONTROL_ALLOW_ORIGIN),
+                Some(&HeaderValue::from_static(origin))
+            );
+            assert_eq!(expired.headers()[header::CACHE_CONTROL], "no-store");
+
+            let renewed = auth.mint_session();
+            assert_eq!(
+                request(&router, origin, &renewed).await.status(),
+                StatusCode::OK
+            );
+            assert_eq!(
+                request(&router, origin, &token).await.status(),
+                StatusCode::UNAUTHORIZED
+            );
+        }
+
+        let denied = request(&router, "https://untrusted.example", "expired").await;
+        assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+        assert!(!denied
+            .headers()
+            .contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
     }
 
     #[tokio::test]

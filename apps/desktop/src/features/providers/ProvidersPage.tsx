@@ -1,8 +1,23 @@
+import { useDraftGuard, usePageTab, useDestination, useReturnState } from "../../routes/useDestination";
+import { Tabs } from "../../ui/Tabs";
+import { localChat } from "./presets";
+import { usePageData } from "../../shell/ConnectionProvider";
+import { RoutePlaceholder } from "../../shell/RoutePlaceholder";
+import { harnessRoutes, useHarnessClientList } from "../../shared/harnessClients";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { modelRows } from "../models/catalog";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { ProviderDraftReview, ordinaryFields, providerDrafts, persistProvider } from "./ProviderDraftReview";
+import { useApiScope } from "../../app/ApiScope";
+import { useConnection } from "../../shell/ConnectionProvider";
 import { controlApi } from "../../api/client";
-import type { HarnessClient, PluginDescriptor, ProviderModelInput, ProviderModelUpdateInput } from "../../api/generated";
-import { useCancelModelTest, useModelTest } from "../../api/models";
+import type {
+  HarnessClient,
+  PluginDescriptor,
+  ProviderModelInput,
+  ProviderModelUpdateInput,
+} from "../../api/generated";
+import { useModelTests } from "../models/useModelTests";
 import { pluginText, usePlugins, useRefreshPlugin } from "../../api/plugins";
 import {
   useCreateProvider,
@@ -16,41 +31,59 @@ import {
   type Provider,
 } from "../../api/providers";
 import { useI18n } from "../../i18n/store";
-import { useHidePageActions } from "../../shell/PageActions";
+import { PageActions, useHidePageActions } from "../../shell/PageActions";
 import { PageContent } from "../../shell/layout/PageContent";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
-import { ConfirmDialog } from "../../ui/ConfirmDialog";
+import { useRoutingGroups } from "../../api/routingGroups";
+import { groupPage } from "../../routes/destinations";
 import { TextInput } from "../../ui/FormControls";
 import { Icon } from "../../ui/Icon";
-import { ProviderIcon } from "../../ui/ProviderIcon";
 import { SegmentedGroup } from "../../ui/SegmentedGroup";
+import { Modal } from "../../ui/Modal";
+import { record, safeProvider, safeModel } from "../history/journal";
 import { Switch } from "../../ui/Switch";
-import { addIcon, chevronLeftIcon, chevronRightIcon } from "../../ui/icons";
+import { addIcon, chevronLeftIcon } from "../../ui/icons";
 import { useMessage } from "../../ui/message";
-import { ClientBadges, effectiveModelClients, normalizeHarnessClients, useHarnessClientList } from "./ClientTargetPicker";
-import type { ModelTestState } from "./ModelTestResult";
+
+import { ProviderList } from "./ProviderList";
+import { effectiveModelClients, normalizeHarnessClients } from "../../shared/utils/modelClients";
 import styles from "./ProvidersPage.module.scss";
 import {
   draftFromProvider,
   emptyProviderDraft,
   ProviderConnectionPanel,
+  ProviderAdvancedFields,
   type ProviderDraft,
 } from "./ProviderConnectionPanel";
 import { ProviderIconCard } from "./ProviderIconPicker";
-import { ProviderModelSettingsModal } from "./ProviderModelSettingsModal";
+import { ModelSettingsModal } from "../models/ModelSettingsModal";
 import { ProviderModelsPanel } from "./ProviderModelsPanel";
 import { PluginProviderDetailView } from "./PluginProviderDetailView";
 
+type ClientFilter = "all" | "cursor" | "codex" | "claude";
+type ClaudeSubFilter = "all" | "claude_code" | "claude_desktop";
+
+function matchesClientFilter(
+  clients: readonly HarnessClient[],
+  filter: ClientFilter,
+  claudeSub: ClaudeSubFilter,
+): boolean {
+  if (filter === "all") return true;
+  if (filter === "cursor" || filter === "codex") return clients.includes(filter);
+  if (claudeSub === "all") {
+    return clients.includes("claude_code") || clients.includes("claude_desktop");
+  }
+  return clients.includes(claudeSub);
+}
+
 type View =
-  | { kind: "list" }
-  | { kind: "provider"; id: string }
-  | { kind: "new" }
-  | { kind: "plugin"; pluginId: string };
+  { kind: "list" } | { kind: "provider"; id: string } | { kind: "new" } | { kind: "plugin"; pluginId: string };
 
 export function ProvidersPage() {
   const catalog = useProviderCatalog();
-  const { data: plugins = [] } = usePlugins();
+  usePageData("providers", !!catalog.data);
+  const { data: plugins = [], isPending: loadingPlugins } = usePlugins();
   const refreshPlugin = useRefreshPlugin();
   const createProviderRequest = useCreateProvider();
   const updateProviderRequest = useUpdateProvider();
@@ -59,111 +92,135 @@ export function ProvidersPage() {
   const discoverProviderRequest = useDiscoverProviderModels();
   const syncModelsRequest = useSyncProviderModels();
   const updateModelRequest = useUpdateProviderModel();
-  const modelTestRequest = useModelTest();
-  const cancelTestRequest = useCancelModelTest();
 
   const providers = catalog.providers;
   const clientList = useHarnessClientList();
   const cursorDisplayName = clientList.find((item) => item.id === "cursor")?.label ?? "Cursor";
   const revision = catalog.revision;
   const navigate = useNavigate();
+  const go = useDestination();
   const [searchParams, setSearchParams] = useSearchParams();
   const message = useMessage();
   const { locale } = useI18n();
 
-  const initialPluginParam = searchParams.get("plugin");
-  const [view, setView] = useState<View>(() =>
-    initialPluginParam ? { kind: "plugin", pluginId: initialPluginParam } : { kind: "list" },
+  const setup = clientList.find((client) => client.id === searchParams.get("setup"));
+  const { state } = useLocation();
+  const setupReady = !!setup && modelRows(providers, plugins, [], setup.id).some((m) => !m.image && !m.issue);
+  useEffect(() => {
+    if (!state?.onboarding || !setup || !catalog.data || loadingPlugins) return;
+    if (setupReady) navigate(harnessRoutes[setup.id], { replace: true });
+    else setSearchParams(searchParams, { replace: true, state: null });
+  }, [state, setup, catalog.data, loadingPlugins, setupReady, navigate, setSearchParams, searchParams]);
+  const [tab, setTab] = usePageTab();
+  const view = useMemo<View>(() => {
+    const pluginId = searchParams.get("plugin"),
+      id = searchParams.get("provider");
+    if (pluginId) return { kind: "plugin", pluginId };
+    if (id) return { kind: "provider", id };
+    return searchParams.has("new") ? { kind: "new" } : { kind: "list" };
+  }, [searchParams]);
+  const setView = (next: View, replace = false) => {
+    const params = new URLSearchParams();
+    if (setup) params.set("setup", setup.id);
+    if (next.kind === "plugin") params.set("plugin", next.pluginId);
+    if (next.kind === "provider") {
+      params.set("provider", next.id);
+      if (replace) params.set("tab", "models");
+    }
+    if (next.kind === "new") params.set("new", "1");
+    setSearchParams(params, { replace: replace || !!state?.from, state });
+  };
+  const [providerQuery, setProviderQuery] = useReturnState("query", "");
+  const [clientFilter, setClientFilter] = useReturnState<ClientFilter>("client", () => {
+    if (!setup) return "all";
+    if (setup.id === "claude_code" || setup.id === "claude_desktop") return "claude";
+    return setup.id;
+  });
+  const [claudeSubFilter, setClaudeSubFilter] = useReturnState<ClaudeSubFilter>("claude", () =>
+    setup?.id === "claude_code" || setup?.id === "claude_desktop" ? setup.id : "all",
   );
-  const [providerQuery, setProviderQuery] = useState("");
-  const [clientFilter, setClientFilter] = useState<"all" | HarnessClient>("all");
   const [draft, setDraft] = useState<ProviderDraft | null>(null);
   const [draftDirty, setDraftDirty] = useState(false);
   const [togglingProviderId, setTogglingProviderId] = useState<string | null>(null);
   const [togglingPluginId, setTogglingPluginId] = useState<string | null>(null);
   const [deletingProvider, setDeletingProvider] = useState<Provider | null>(null);
+  const references = useRoutingGroups();
+  const deletingModels = new Set(deletingProvider?.models.map((m) => m.id));
+  const related =
+    references.data?.items.filter((g) => g.members.some((m) => deletingModels.has(m.model_id))) ?? [];
+  const cannotDelete = !references.data || references.isError || related.length > 0;
   const [modelSettingsOpen, setModelSettingsOpen] = useState(false);
-  const [testingIds, setTestingIds] = useState<Set<string>>(() => new Set());
-  const [testResults, setTestResults] = useState<Map<string, ModelTestState>>(() => new Map());
-  const activeTests = useRef(
-    new Map<string, { testId: string; controller: AbortController; cancelling: boolean }>(),
-  );
-
-  // 支持从扩展管理页通过 ?plugin=<id> 直达指定插件供应商详情。
-  useEffect(() => {
-    const requested = searchParams.get("plugin");
-    if (requested) {
-      setView({ kind: "plugin", pluginId: requested });
-      setSearchParams({}, { replace: true });
-    }
-  }, [searchParams, setSearchParams]);
-
+  const { testingIds, testResults, testModel, testModelsBatch, cancelModelsBatch } = useModelTests();
+  const submitting =
+    createProviderRequest.isPending || updateProviderRequest.isPending || importMagpieRequest.isPending;
+  const switchView = (next: View) => setView(next);
   const isListView = view.kind === "list";
   useHidePageActions(!isListView);
 
-  useEffect(() => {
-    if (view.kind === "provider" && !providers.some((p) => p.id === view.id)) {
-      setView({ kind: "list" });
-    } else if (view.kind === "plugin" && plugins.length > 0 && !plugins.some((p) => p.id === view.pluginId)) {
-      setView({ kind: "list" });
-    }
-  }, [plugins, providers, view]);
-
-  const selectedProvider = view.kind === "provider"
-    ? providers.find((item) => item.id === view.id) ?? null
-    : null;
-  const selectedPlugin = view.kind === "plugin"
-    ? plugins.find((item) => item.id === view.pluginId) ?? null
-    : null;
+  const selectedProvider =
+    view.kind === "provider" ? (providers.find((item) => item.id === view.id) ?? null) : null;
+  const selectedPlugin =
+    view.kind === "plugin" ? (plugins.find((item) => item.id === view.pluginId) ?? null) : null;
 
   const filteredProviders = useMemo(() => {
     const needle = providerQuery.trim().toLocaleLowerCase();
     return providers.filter((provider) => {
       if (clientFilter !== "all") {
         const providerClients = normalizeHarnessClients(provider.enabled_clients);
-        if (!providerClients.includes(clientFilter)) return false;
+        if (!matchesClientFilter(providerClients, clientFilter, claudeSubFilter)) return false;
         if (
-          provider.models.length > 0
-          && !provider.models.some((model) =>
-            effectiveModelClients(providerClients, model.visible_clients).includes(clientFilter))
+          provider.models.length > 0 &&
+          !provider.models.some((model) =>
+            matchesClientFilter(
+              effectiveModelClients(providerClients, model.visible_clients),
+              clientFilter,
+              claudeSubFilter,
+            ),
+          )
         ) {
           return false;
         }
       }
       if (!needle) return true;
       return (
-        provider.name.toLocaleLowerCase().includes(needle)
-        || provider.base_url.toLocaleLowerCase().includes(needle)
-        || provider.models.some((model) => (
-          model.model_id.toLocaleLowerCase().includes(needle)
-          || model.display_name.toLocaleLowerCase().includes(needle)
-        ))
+        provider.name.toLocaleLowerCase().includes(needle) ||
+        provider.base_url.toLocaleLowerCase().includes(needle) ||
+        provider.models.some(
+          (model) =>
+            model.model_id.toLocaleLowerCase().includes(needle) ||
+            model.display_name.toLocaleLowerCase().includes(needle),
+        )
       );
     });
-  }, [clientFilter, providerQuery, providers]);
+  }, [claudeSubFilter, clientFilter, providerQuery, providers]);
 
   const filteredPlugins = useMemo(() => {
     const needle = providerQuery.trim().toLocaleLowerCase();
     return plugins.filter((plugin) => {
-      if (clientFilter !== "all" && !normalizeHarnessClients(plugin.enabledClients).includes(clientFilter)) {
+      if (
+        clientFilter !== "all" &&
+        !matchesClientFilter(normalizeHarnessClients(plugin.enabledClients), clientFilter, claudeSubFilter)
+      ) {
         return false;
       }
       if (!needle) return true;
       return (
-        plugin.name.toLocaleLowerCase().includes(needle)
-        || (plugin.defaultName ?? "").toLocaleLowerCase().includes(needle)
-        || plugin.id.toLocaleLowerCase().includes(needle)
-        || plugin.providers.some((provider) => (
-          pluginText(provider.displayName, locale).toLocaleLowerCase().includes(needle)
-          || provider.id.toLocaleLowerCase().includes(needle)
-          || provider.models.some((model) => (
-            model.modelId.toLocaleLowerCase().includes(needle)
-            || model.displayName.toLocaleLowerCase().includes(needle)
-          ))
-        ))
+        plugin.name.toLocaleLowerCase().includes(needle) ||
+        (plugin.defaultName ?? "").toLocaleLowerCase().includes(needle) ||
+        plugin.id.toLocaleLowerCase().includes(needle) ||
+        plugin.providers.some(
+          (provider) =>
+            pluginText(provider.displayName, locale).toLocaleLowerCase().includes(needle) ||
+            provider.id.toLocaleLowerCase().includes(needle) ||
+            provider.models.some(
+              (model) =>
+                model.modelId.toLocaleLowerCase().includes(needle) ||
+                model.displayName.toLocaleLowerCase().includes(needle),
+            ),
+        )
       );
     });
-  }, [clientFilter, locale, plugins, providerQuery]);
+  }, [claudeSubFilter, clientFilter, locale, plugins, providerQuery]);
 
   const loadedProviderRef = useRef<string | null>(null);
   useEffect(() => {
@@ -188,12 +245,6 @@ export function ProvidersPage() {
     }
   }, [draftDirty, selectedProvider, view]);
 
-  const openList = () => {
-    loadedProviderRef.current = null;
-    setDraftDirty(false);
-    setView({ kind: "list" });
-  };
-
   const openNewProvider = () => {
     loadedProviderRef.current = "__new__";
     setDraft(emptyProviderDraft());
@@ -207,13 +258,41 @@ export function ProvidersPage() {
     setView({ kind: "provider", id });
   };
 
+  const scope = useApiScope(),
+    connected = useConnection().kind === "ready";
+  const id = selectedProvider?.id ?? "new";
+  const [drafts, refreshDrafts] = useState(providerDrafts);
+  const release = useDraftGuard(
+    draftDirty || submitting,
+    submitting ? "busy" : "object",
+    drafts[id] ? () => discard(id) : undefined,
+  );
+  const discard = (target: string) => {
+    persistProvider(target);
+    refreshDrafts(providerDrafts());
+  };
+  const editRevision = useRef(revision);
+  const initial = useRef(ordinaryFields(emptyProviderDraft()));
   const updateDraft = (next: ProviderDraft) => {
+    if (!draftDirty) {
+      editRevision.current = revision;
+      initial.current = ordinaryFields(draft ?? emptyProviderDraft());
+    }
+    const edited = ordinaryFields(next);
+    if (JSON.stringify(edited) !== JSON.stringify(initial.current)) {
+      if (!persistProvider(id, { scope, original: initial.current, edited })) message(t("无法保存草稿"));
+    } else persistProvider(id);
+    refreshDrafts(providerDrafts());
     setDraft(next);
     setDraftDirty(true);
   };
 
   const saveProvider = async (quiet = false): Promise<Provider | null> => {
     if (!draft) return null;
+    if (!connected) {
+      message(t("草稿已保留，重新连接后请核对并保存"));
+      return null;
+    }
     try {
       const isNew = view.kind === "new";
       const parsed = buildProviderInput(draft, !isNew);
@@ -223,12 +302,16 @@ export function ProvidersPage() {
           if (autoIcon) parsed.icon = autoIcon;
         }
         const list = await createProviderRequest.mutateAsync(parsed);
-        const created = list.items.find((item) => !providers.some((old) => old.id === item.id))
-          ?? list.items[list.items.length - 1]
-          ?? null;
+        discard("new");
+        const created =
+          list.items.find((item) => !providers.some((old) => old.id === item.id)) ??
+          list.items[list.items.length - 1] ??
+          null;
         if (created) {
+          void record(created.name + " · " + t("供应商已创建"));
           loadedProviderRef.current = created.id;
-          setView({ kind: "provider", id: created.id });
+          release();
+          setView({ kind: "provider", id: created.id }, true);
           setDraft(draftFromProvider(created));
         }
         setDraftDirty(false);
@@ -238,9 +321,11 @@ export function ProvidersPage() {
       if (selectedProvider) {
         const updated = await updateProviderRequest.mutateAsync({
           id: selectedProvider.id,
-          revision,
+          revision: draftDirty ? editRevision.current : revision,
           provider: parsed,
         });
+        discard(selectedProvider.id);
+        void record(updated.name + " · " + t("供应商配置已保存"));
         setDraft(draftFromProvider(updated));
         setDraftDirty(false);
         if (!quiet) message(t("供应商配置已保存"));
@@ -259,10 +344,13 @@ export function ProvidersPage() {
       loadedProviderRef.current = imported.id;
       setDraft(draftFromProvider(imported));
       setDraftDirty(false);
-      setView({ kind: "provider", id: imported.id });
-      message(t("已从本机 Magpie 导入 {count} 个聊天模型", {
-        count: imported.models.length,
-      }));
+      release();
+      setView({ kind: "provider", id: imported.id }, true);
+      message(
+        t("已从本机 Magpie 导入 {count} 个聊天模型", {
+          count: imported.models.length,
+        }),
+      );
     } catch (cause) {
       message(t("本机 Magpie 导入失败：{error}", { error: errorText(cause) }), { duration: 5000 });
     }
@@ -295,8 +383,13 @@ export function ProvidersPage() {
           models: [],
         },
       });
+      void record(updated.name + " · " + (updated.enabled ? t("已启用") : t("已停用")));
       if (selectedProvider?.id === updated.id && draft) {
-        setDraft({ ...draft, form: { ...draft.form, enabled: updated.enabled } });
+        setDraft((current) =>
+          current && loadedProviderRef.current === updated.id
+            ? { ...current, form: { ...current.form, enabled: updated.enabled } }
+            : current,
+        );
       }
     } catch (cause) {
       message(errorText(cause), { duration: 5000 });
@@ -319,14 +412,24 @@ export function ProvidersPage() {
   };
 
   const confirmDeleteProvider = async () => {
-    if (!deletingProvider) return;
+    if (!deletingProvider || cannotDelete) return;
     const target = deletingProvider;
-    setDeletingProvider(null);
     try {
+      const snapshot = safeProvider(target);
       await deleteProviderRequest.mutateAsync({ id: target.id, revision });
-      setDraftDirty(false);
-      loadedProviderRef.current = null;
-      setView({ kind: "list" });
+      discard(target.id);
+      void record(target.name + " · " + t("删除供应商"), {
+        kind: "deleted-provider",
+        id: target.id,
+        value: snapshot,
+      });
+      setDeletingProvider(null);
+      if (!isListView) {
+        release();
+        setDraftDirty(false);
+        loadedProviderRef.current = null;
+        setView({ kind: "list" }, true);
+      }
       message(t("供应商已删除"));
     } catch (cause) {
       message(errorText(cause));
@@ -350,11 +453,24 @@ export function ProvidersPage() {
   const syncModels = async (models: ProviderModelInput[]) => {
     if (!selectedProvider) return;
     try {
+      const removed = selectedProvider.models
+        .filter((m) => !models.some((next) => next.model_id === m.model_id))
+        .map(safeModel);
       await syncModelsRequest.mutateAsync({
         id: selectedProvider.id,
         revision,
         models,
       });
+      const added = models.filter((m) => !selectedProvider.models.some((old) => old.model_id === m.model_id));
+      const summary = (action: string, items: ProviderModelInput[]) =>
+        [selectedProvider.name, action, items.length === 1 ? items[0].model_id : items.length].join(" · ");
+      if (added.length) void record(summary(t("添加模型"), added));
+      if (removed.length)
+        void record(summary(t("删除模型"), removed), {
+          kind: "deleted-models",
+          provider: selectedProvider.id,
+          models: removed,
+        });
     } catch (cause) {
       message(errorText(cause), { duration: 5000 });
     }
@@ -378,89 +494,13 @@ export function ProvidersPage() {
     }
   };
 
-  const cancelModelTest = async (modelId: string) => {
-    const active = activeTests.current.get(modelId);
-    if (!active || active.cancelling) return;
-    active.cancelling = true;
-    active.controller.abort();
-    try {
-      await cancelTestRequest.mutateAsync({ modelId, testId: active.testId });
-    } catch (cause) {
-      message(t("取消测试失败：{error}", { error: errorText(cause) }), { duration: 5000 });
-    }
-  };
-
-  const testModel = async (
-    model: { id: string; display_name: string },
-    notify = true,
-  ): Promise<"success" | "failure" | "cancelled"> => {
-    if (activeTests.current.has(model.id)) {
-      await cancelModelTest(model.id);
-      return "cancelled";
-    }
-    const active = { testId: crypto.randomUUID(), controller: new AbortController(), cancelling: false };
-    activeTests.current.set(model.id, active);
-    setTestingIds((current) => new Set(current).add(model.id));
-    try {
-      const result = await modelTestRequest.mutateAsync({
-        id: model.id,
-        testId: active.testId,
-        signal: active.controller.signal,
-      });
-      setTestResults((current) => new Map(current).set(model.id, { status: "success", result }));
-      if (notify) {
-        message(t("模型 {model} 连通性测试成功（{duration} ms）", {
-          model: model.display_name,
-          duration: result.duration_ms,
-        }));
-      }
-      return "success";
-    } catch (cause) {
-      if (active.cancelling || active.controller.signal.aborted) {
-        setTestResults((current) => new Map(current).set(model.id, { status: "cancelled" }));
-        return "cancelled";
-      }
-      const error = errorText(cause);
-      setTestResults((current) => new Map(current).set(model.id, { status: "error", error }));
-      if (notify) message(t("连通性测试失败：{error}", { error }), { duration: 5000 });
-      return "failure";
-    } finally {
-      if (activeTests.current.get(model.id) === active) activeTests.current.delete(model.id);
-      setTestingIds((current) => {
-        const next = new Set(current);
-        next.delete(model.id);
-        return next;
-      });
-    }
-  };
-
-  const testModelsBatch = async (targets: Array<{ id: string; display_name: string }>) => {
-    if (targets.length === 0) return;
-    const results = await Promise.all(targets.map((model) => testModel(model, false)));
-    const successful = results.filter((r) => r === "success").length;
-    const failed = results.filter((r) => r === "failure").length;
-    const cancelled = results.filter((r) => r === "cancelled").length;
-    message(
-      cancelled > 0
-        ? t("连通性测试已取消：成功 {successful}，失败 {failed}", { successful, failed })
-        : failed === 0
-          ? t("全部 {count} 个模型连通性测试成功", { count: targets.length })
-          : t("连通性测试完成：成功 {successful}，失败 {failed}", { successful, failed }),
-      { duration: failed === 0 && cancelled === 0 ? 2400 : 5000 },
-    );
-  };
-
-  const cancelModelsBatch = async (modelIds: string[]) => {
-    await Promise.all(
-      modelIds
-        .filter((id) => activeTests.current.has(id))
-        .map((id) => cancelModelTest(id)),
-    );
-  };
-
   const testSelectedProviderModels = async () => {
     if (!selectedProvider) return;
-    await testModelsBatch(selectedProvider.models.map((m) => ({ id: m.id, display_name: m.display_name })));
+    await testModelsBatch(
+      selectedProvider.models
+        .filter((m) => !m.image_generation)
+        .map((m) => ({ id: m.id, display_name: m.display_name })),
+    );
   };
 
   const cancelSelectedProviderTests = async () => {
@@ -474,25 +514,56 @@ export function ProvidersPage() {
   const listView = (
     <div className={styles.listShell}>
       <div className={styles.listTopBar}>
-        <SegmentedGroup ariaLabel={t("按客户端筛选供应商")}>
-          <button
-            type="button"
-            aria-pressed={clientFilter === "all"}
-            onClick={() => setClientFilter("all")}
-          >
-            {t("全部")}
-          </button>
-          {clientList.map((client) => (
-            <button
-              key={client.id}
-              type="button"
-              aria-pressed={clientFilter === client.id}
-              onClick={() => setClientFilter(client.id)}
-            >
-              {client.shortLabel}
+        <div style={{ display: "inline-flex", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+          <SegmentedGroup ariaLabel={t("按客户端筛选供应商")}>
+            <button type="button" aria-pressed={clientFilter === "all"} onClick={() => setClientFilter("all")}>
+              {t("全部")}
             </button>
-          ))}
-        </SegmentedGroup>
+            <button
+              type="button"
+              aria-pressed={clientFilter === "cursor"}
+              onClick={() => setClientFilter("cursor")}
+            >
+              {clientList.find((item) => item.id === "cursor")?.shortLabel ?? "Cursor"}
+            </button>
+            <button type="button" aria-pressed={clientFilter === "codex"} onClick={() => setClientFilter("codex")}>
+              Codex
+            </button>
+            <button
+              type="button"
+              aria-pressed={clientFilter === "claude"}
+              onClick={() => setClientFilter("claude")}
+            >
+              Claude
+            </button>
+          </SegmentedGroup>
+
+          {clientFilter === "claude" && (
+            <SegmentedGroup ariaLabel={t("按 Claude 客户端筛选")}>
+              <button
+                type="button"
+                aria-pressed={claudeSubFilter === "all"}
+                onClick={() => setClaudeSubFilter("all")}
+              >
+                {t("全部")}
+              </button>
+              <button
+                type="button"
+                aria-pressed={claudeSubFilter === "claude_code"}
+                onClick={() => setClaudeSubFilter("claude_code")}
+              >
+                Code
+              </button>
+              <button
+                type="button"
+                aria-pressed={claudeSubFilter === "claude_desktop"}
+                onClick={() => setClaudeSubFilter("claude_desktop")}
+              >
+                Desktop
+              </button>
+            </SegmentedGroup>
+          )}
+        </div>
 
         <div className={styles.listTopActions}>
           <div className={styles.providerSearch}>
@@ -502,325 +573,271 @@ export function ProvidersPage() {
               onChange={(event) => setProviderQuery(event.target.value)}
             />
           </div>
-          <Button size="small" onClick={() => navigate("/plugins")}>
-            {t("扩展市场")}
-          </Button>
-          <Button size="small" variant="primary" onClick={openNewProvider}>
-            <Icon icon={addIcon} size="1em" />
-            {t("添加供应商")}
-          </Button>
         </div>
       </div>
 
-      {filteredProviders.length > 0 && (
-        <Card className={styles.providerTableCard}>
-          {filteredProviders.map((provider) => {
-            const host = displayHost(provider.base_url);
-            const statusClass = !provider.enabled
-              ? styles.statusDotDisabled
-              : provider.has_secret
-                ? styles.statusDotReady
-                : styles.statusDotWarn;
-            return (
-              <div
-                key={provider.id}
-                role="button"
-                tabIndex={0}
-                className={`${styles.providerRow} ${!provider.enabled ? styles.providerRowDisabled : ""}`}
-                onClick={() => openProvider(provider.id)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    openProvider(provider.id);
-                  }
-                }}
-              >
-                <ProviderIcon
-                  icon={provider.icon}
-                  baseUrl={provider.base_url}
-                  name={provider.name}
-                  size="md"
-                  className={styles.providerRowIcon}
-                />
+      <ProviderList
+        filteredProviders={filteredProviders}
+        filteredPlugins={filteredPlugins}
+        openProvider={openProvider}
+        requestDelete={setDeletingProvider}
+        openPlugin={(pluginId) => setView({ kind: "plugin", pluginId })}
+        togglingProviderId={togglingProviderId}
+        togglingPluginId={togglingPluginId}
+        toggleProviderEnabled={toggleProviderEnabled}
+        togglePluginEnabled={togglePluginEnabled}
+      />
+    </div>
+  );
 
-                <div className={styles.providerRowMain}>
-                  <div className={styles.providerRowName}>{provider.name}</div>
-                  <div className={styles.providerRowMeta}>
-                    <span className={styles.providerRowHost}>{host}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{t("{count} 个模型", { count: provider.models.length })}</span>
-                  </div>
-                </div>
+  const missing =
+    (view.kind === "provider" && !!catalog.data && !selectedProvider) ||
+    (view.kind === "plugin" && !loadingPlugins && !selectedPlugin);
+  const detailHeader = (
+    <div className={styles.detailHeader}>
+      <div className={styles.breadcrumb}>
+        <button type="button" className={styles.backLink} onClick={() => switchView({ kind: "list" })}>
+          <Icon icon={chevronLeftIcon} size="1.1em" />
+          <span>{t("供应商")}</span>
+        </button>
+        <span className={styles.breadcrumbSep}>/</span>
+        <span className={styles.breadcrumbCurrent} title={selectedProvider?.name ?? selectedPlugin?.name}>
+          {view.kind === "new"
+            ? draft?.form.name.trim() || t("新建供应商")
+            : (selectedProvider?.name ?? selectedPlugin?.name ?? "")}
+        </span>
+        {draftDirty && view.kind === "provider" && <span className={styles.dirtyHint}>{t("有未保存修改")}</span>}
+      </div>
 
-                <div className={styles.providerRowRight}>
-                  <ClientBadges clients={provider.enabled_clients} />
+      <div className={styles.detailHeaderActions}>
+        {view.kind === "new" && tab !== "plugins" && (
+          <>
+            <Button size="small" disabled={savingProvider} onClick={() => switchView({ kind: "list" })}>
+              {t("取消")}
+            </Button>
+            <Button size="small" variant="primary" disabled={savingProvider} onClick={() => void saveProvider()}>
+              {savingProvider ? t("保存中…") : t("创建供应商")}
+            </Button>
+          </>
+        )}
 
-                  <span className={styles.providerRowStatus}>
-                    <span className={`${styles.statusDot} ${statusClass}`} aria-hidden="true" />
-                    <span>
-                      {provider.type === "anthropic"
-                        ? "Anthropic"
-                        : provider.type === "gemini"
-                          ? "Gemini"
-                          : "OpenAI"}
-                    </span>
-                  </span>
+        {setup && (selectedProvider || selectedPlugin) && setupReady && (
+          <Button size="small" disabled={draftDirty} onClick={() => navigate(harnessRoutes[setup.id])}>
+            {t("配置 {client}", { client: setup.label })}
+          </Button>
+        )}
+        {selectedProvider && (
+          <>
+            <Button
+              size="small"
+              disabled={draftDirty}
+              onClick={() => navigate("/discovery?provider=" + encodeURIComponent(selectedProvider.id))}
+            >
+              {t("新模型")}
+            </Button>
+            <Button
+              size="small"
+              variant="danger"
+              disabled={savingProvider || deleteProviderRequest.isPending}
+              onClick={() => setDeletingProvider(selectedProvider)}
+            >
+              {t("删除供应商")}
+            </Button>
+            <div className={styles.detailEnableSwitch}>
+              <span>{selectedProvider.enabled ? t("已启用") : t("已停用")}</span>
+              <Switch
+                checked={selectedProvider.enabled}
+                disabled={togglingProviderId === selectedProvider.id}
+                label={t("启用供应商 {name}", { name: selectedProvider.name })}
+                onChange={(enabled) => void toggleProviderEnabled(selectedProvider, enabled)}
+              />
+            </div>
+            <Button size="small" variant="primary" disabled={savingProvider} onClick={() => void saveProvider()}>
+              {savingProvider ? t("保存中…") : t("保存配置")}
+            </Button>
+          </>
+        )}
 
-                  <div
-                    className={styles.providerRowSwitch}
-                    onClick={(event) => event.stopPropagation()}
-                    onKeyDown={(event) => event.stopPropagation()}
-                  >
-                    <Switch
-                      checked={provider.enabled}
-                      disabled={togglingProviderId === provider.id}
-                      label={t("启用供应商 {name}", { name: provider.name })}
-                      onChange={(enabled) => void toggleProviderEnabled(provider, enabled)}
-                    />
-                  </div>
-
-                  <Icon icon={chevronRightIcon} size="1.15em" className={styles.providerRowChevron} />
-                </div>
-              </div>
-            );
-          })}
-        </Card>
-      )}
-
-      {filteredPlugins.length > 0 && (
-        <div className={styles.pluginSection}>
-          <div className={styles.sectionHeading}>{t("插件供应商")}</div>
-          <Card className={styles.providerTableCard}>
-            {filteredPlugins.map((plugin) => {
-              const summary = summarizePlugin(plugin);
-              const pluginEnabled = plugin.enabled ?? true;
-              const statusClass = plugin.loadError || !pluginEnabled
-                ? styles.statusDotDisabled
-                : summary.configured
-                  ? styles.statusDotReady
-                  : styles.statusDotWarn;
-              return (
-                <div
-                  key={plugin.id}
-                  role="button"
-                  tabIndex={0}
-                  className={`${styles.providerRow} ${!pluginEnabled ? styles.providerRowDisabled : ""}`}
-                  onClick={() => setView({ kind: "plugin", pluginId: plugin.id })}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      setView({ kind: "plugin", pluginId: plugin.id });
-                    }
-                  }}
-                >
-                  <div className={styles.providerPluginAvatar}>
-                    <Icon src={plugin.icon} size="1.35em" />
-                  </div>
-                  <div className={styles.providerRowMain}>
-                    <div className={styles.providerRowName}>{plugin.name}</div>
-                    <div className={styles.providerRowMeta}>
-                      <span>{t("{accounts} 个账号", { accounts: summary.accounts })}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        {t("已启用 {enabled} / {total} 模型", {
-                          enabled: summary.enabledModels,
-                          total: summary.totalModels,
-                        })}
-                      </span>
-                    </div>
-                  </div>
-                  <div className={styles.providerRowRight}>
-                    <ClientBadges clients={plugin.enabledClients} />
-
-                    <span className={styles.providerRowStatus}>
-                      <span className={`${styles.statusDot} ${statusClass}`} aria-hidden="true" />
-                      <span>
-                        {plugin.loadError
-                          ? t("加载失败")
-                          : !pluginEnabled
-                            ? t("已停用")
-                            : summary.configured
-                              ? t("已就绪")
-                              : t("待配置")}
-                      </span>
-                    </span>
-
-                    <div
-                      className={styles.providerRowSwitch}
-                      onClick={(event) => event.stopPropagation()}
-                      onKeyDown={(event) => event.stopPropagation()}
-                    >
-                      <Switch
-                        checked={pluginEnabled}
-                        disabled={togglingPluginId === plugin.id}
-                        label={t("启用供应商 {name}", { name: plugin.name })}
-                        onChange={(enabled) => void togglePluginEnabled(plugin, enabled)}
-                      />
-                    </div>
-
-                    <Icon icon={chevronRightIcon} size="1.15em" className={styles.providerRowChevron} />
-                  </div>
-                </div>
-              );
-            })}
-          </Card>
-        </div>
-      )}
-
-      {filteredProviders.length === 0 && filteredPlugins.length === 0 && (
-        <Card className={styles.providerTableCard}>
-          <div className={styles.modelsEmpty}>{t("没有匹配的供应商")}</div>
-        </Card>
-      )}
+        {selectedPlugin && (
+          <>
+            <div className={styles.detailEnableSwitch}>
+              <span>{(selectedPlugin.enabled ?? true) ? t("已启用") : t("已停用")}</span>
+              <Switch
+                checked={selectedPlugin.enabled ?? true}
+                disabled={togglingPluginId === selectedPlugin.id}
+                label={t("启用供应商 {name}", { name: selectedPlugin.name })}
+                onChange={(enabled) => void togglePluginEnabled(selectedPlugin, enabled)}
+              />
+            </div>
+            <Button size="small" onClick={() => navigate("/plugins")}>
+              {t("插件管理")}
+            </Button>
+          </>
+        )}
+      </div>
     </div>
   );
 
   const detailView = (
     <div className={styles.detailShell}>
-      <div className={styles.detailHeader}>
-        <div className={styles.breadcrumb}>
-          <button type="button" className={styles.backLink} onClick={openList}>
-            <Icon icon={chevronLeftIcon} size="1.1em" />
-            <span>{t("供应商")}</span>
-          </button>
-          <span className={styles.breadcrumbSep}>/</span>
-          <span className={styles.breadcrumbCurrent}>
-            {view.kind === "new"
-              ? draft?.form.name.trim() || t("新建供应商")
-              : selectedProvider?.name ?? selectedPlugin?.name ?? ""}
-          </span>
-          {draftDirty && view.kind === "provider" && (
-            <span className={styles.dirtyHint}>{t("有未保存修改")}</span>
-          )}
+      {draft && !draftDirty && drafts[id] && (
+        <ProviderDraftReview
+          key={id + revision}
+          value={drafts[id]}
+          scope={scope}
+          current={draft}
+          onApply={updateDraft}
+          onDiscard={() => discard(id)}
+        />
+      )}
+      {selectedProvider && draftDirty && editRevision.current !== revision && (
+        <div role="alert">
+          {t("配置已变更，重新加载会放弃当前修改。")}
+          <Button
+            variant="link"
+            onClick={() => {
+              discard(selectedProvider.id);
+              setDraft(draftFromProvider(selectedProvider));
+              setDraftDirty(false);
+            }}
+          >
+            {t("重新加载")}
+          </Button>
         </div>
-
-        <div className={styles.detailHeaderActions}>
-          {view.kind === "new" && (
-            <>
-              <Button size="small" disabled={savingProvider} onClick={openList}>{t("取消")}</Button>
-              <Button size="small" variant="primary" disabled={savingProvider} onClick={() => void saveProvider()}>
-                {savingProvider ? t("保存中…") : t("创建供应商")}
-              </Button>
-            </>
-          )}
-
-          {selectedProvider && (
-            <>
-              <div className={styles.detailEnableSwitch}>
-                <span>{selectedProvider.enabled ? t("已启用") : t("已停用")}</span>
-                <Switch
-                  checked={selectedProvider.enabled}
-                  disabled={togglingProviderId === selectedProvider.id}
-                  label={t("启用供应商 {name}", { name: selectedProvider.name })}
-                  onChange={(enabled) => void toggleProviderEnabled(selectedProvider, enabled)}
-                />
-              </div>
-              <Button
-                size="small"
-                variant="danger"
-                disabled={savingProvider}
-                onClick={() => setDeletingProvider(selectedProvider)}
-              >
-                {t("删除供应商")}
-              </Button>
-              <Button
-                size="small"
-                variant="primary"
-                disabled={savingProvider}
-                onClick={() => void saveProvider()}
-              >
-                {savingProvider ? t("保存中…") : t("保存配置")}
-              </Button>
-            </>
-          )}
-
-          {selectedPlugin && (
-            <>
-              <div className={styles.detailEnableSwitch}>
-                <span>{(selectedPlugin.enabled ?? true) ? t("已启用") : t("已停用")}</span>
-                <Switch
-                  checked={selectedPlugin.enabled ?? true}
-                  disabled={togglingPluginId === selectedPlugin.id}
-                  label={t("启用供应商 {name}", { name: selectedPlugin.name })}
-                  onChange={(enabled) => void togglePluginEnabled(selectedPlugin, enabled)}
-                />
-              </div>
-              <Button size="small" onClick={() => navigate("/plugins")}>
-                {t("管理扩展")}
-              </Button>
-            </>
-          )}
-        </div>
-      </div>
-
+      )}
+      {missing && <span role="alert">{t("供应商已不可用")}</span>}
       {view.kind === "new" && draft && (
-        <>
-          <Card className={styles.magpieImportCard}>
-            <div className={styles.magpieImportContent}>
-              <div>
-                <strong>{t("从本机 Magpie 导入")}</strong>
-                <p>{t("仅扫描 127.0.0.1；远程 Magpie 请手动填写地址和密钥。")}</p>
-              </div>
-              <Button
-                size="small"
-                variant="primary"
-                disabled={savingProvider || importMagpieRequest.isPending}
-                onClick={() => void importLocalMagpie()}
-              >
-                {importMagpieRequest.isPending
-                  ? t("正在扫描并导入…")
-                  : t("扫描并一键导入")}
-              </Button>
-            </div>
-          </Card>
-          <ProviderIconCard
-            autoFetchKey="__new__"
-            icon={draft.form.icon ?? ""}
-            baseUrl={draft.form.base_url}
-            name={draft.form.name}
-            onChange={(icon) => updateDraft({ ...draft, form: { ...draft.form, icon } })}
-          />
-          <ProviderConnectionPanel
-            draft={draft}
-            isNew
-            hasSecret={false}
-            onChange={updateDraft}
-          />
-        </>
+        <Tabs
+          value={tab}
+          onChange={setTab}
+          items={[
+            {
+              value: "connection",
+              label: t("接口凭据"),
+              keepMounted: true,
+              content: (
+                <div className={styles.detailShell}>
+                  <ProviderConnectionPanel draft={draft} isNew hasSecret={false} onChange={updateDraft} />
+                  <div data-focus="magpie">
+                    <Card className={styles.magpieImportCard}>
+                      <div className={styles.magpieImportContent}>
+                        <div>
+                          <strong>{t("从本机 Magpie 导入")}</strong>
+                          <p>{t("仅扫描 127.0.0.1；远程 Magpie 请手动填写地址和密钥。")}</p>
+                        </div>
+                        <Button
+                          size="small"
+                          variant="secondary"
+                          disabled={savingProvider || importMagpieRequest.isPending || draftDirty}
+                          onClick={() => void importLocalMagpie()}
+                        >
+                          {importMagpieRequest.isPending ? t("正在扫描并导入…") : t("扫描并一键导入")}
+                        </Button>
+                      </div>
+                    </Card>
+                  </div>
+                  <ProviderIconCard
+                    autoFetchKey="__new__"
+                    icon={draft.form.icon ?? ""}
+                    baseUrl={draft.form.base_url}
+                    name={draft.form.name}
+                    onChange={(icon) => updateDraft({ ...draft, form: { ...draft.form, icon } })}
+                  />
+                </div>
+              ),
+            },
+            {
+              value: "plugins",
+              label: t("插件账号"),
+              content: (
+                <div className={styles.detailShell}>
+                  {plugins.map((plugin) => (
+                    <Button
+                      key={plugin.id}
+                      variant="link"
+                      onClick={() => switchView({ kind: "plugin", pluginId: plugin.id })}
+                    >
+                      {plugin.customName || plugin.name} ›
+                    </Button>
+                  ))}
+                  <Button variant="link" onClick={() => go("/plugins?tab=marketplace")}>
+                    {t("插件市场")} ›
+                  </Button>
+                </div>
+              ),
+            },
+          ]}
+        />
       )}
 
       {selectedProvider && draft && (
-        <>
-          <ProviderIconCard
-            autoFetchKey={selectedProvider.id}
-            icon={draft.form.icon ?? ""}
-            baseUrl={draft.form.base_url}
-            name={draft.form.name}
-            onChange={(icon) => updateDraft({ ...draft, form: { ...draft.form, icon } })}
-          />
-          <ProviderConnectionPanel
-            draft={draft}
-            isNew={false}
-            hasSecret={selectedProvider.has_secret}
-            onChange={updateDraft}
-          />
-          <ProviderModelsPanel
-            provider={selectedProvider}
-            busy={syncingModels}
-            discovering={discoverProviderRequest.isPending}
-            testingIds={testingIds}
-            testResults={testResults}
-            onSyncModels={syncModels}
-            onDiscover={discoverProvider}
-            onTestProviderModels={testSelectedProviderModels}
-            onCancelProviderTests={cancelSelectedProviderTests}
-            onOpenModelSettings={() => setModelSettingsOpen(true)}
-          />
-        </>
+        <Tabs
+          key={selectedProvider.id}
+          value={tab}
+          onChange={setTab}
+          items={[
+            {
+              value: "connection",
+              label: t("连接配置"),
+              keepMounted: true,
+              content: (
+                <div className={styles.detailShell}>
+                  <ProviderConnectionPanel
+                    draft={draft}
+                    isNew={false}
+                    hasSecret={selectedProvider.has_secret}
+                    savedId={selectedProvider.id}
+                    dirty={draftDirty}
+                    onChange={updateDraft}
+                  />
+                  <ProviderIconCard
+                    autoFetchKey={selectedProvider.id}
+                    icon={draft.form.icon ?? ""}
+                    baseUrl={draft.form.base_url}
+                    name={draft.form.name}
+                    onChange={(icon) => updateDraft({ ...draft, form: { ...draft.form, icon } })}
+                  />
+                </div>
+              ),
+            },
+            {
+              value: "models",
+              label: t("模型管理"),
+              keepMounted: true,
+              content: (
+                <ProviderModelsPanel
+                  key={selectedProvider.id}
+                  provider={selectedProvider}
+                  busy={syncingModels}
+                  discovering={discoverProviderRequest.isPending}
+                  testingIds={testingIds}
+                  testResults={testResults}
+                  onSyncModels={syncModels}
+                  onDiscover={discoverProvider}
+                  onTestProviderModels={testSelectedProviderModels}
+                  onCancelProviderTests={cancelSelectedProviderTests}
+                  onOpenModelSettings={() => setModelSettingsOpen(true)}
+                />
+              ),
+            },
+            {
+              value: "advanced",
+              label: t("高级设置"),
+              content: (
+                <div className={styles.detailShell}>
+                  <Card className={styles.panelBody}>
+                    <ProviderAdvancedFields draft={draft} onChange={updateDraft} />
+                  </Card>
+                </div>
+              ),
+            },
+          ]}
+        />
       )}
 
       {selectedPlugin && (
         <PluginProviderDetailView
+          key={selectedPlugin.id}
           fallbackPlugin={selectedPlugin}
           testingIds={testingIds}
           testResults={testResults}
@@ -833,42 +850,72 @@ export function ProvidersPage() {
   );
 
   const hasAnyCatalog = providers.length > 0 || plugins.length > 0;
-  const pageBody = isListView
-    ? (hasAnyCatalog ? listView : (
-      <div className={styles.gate}>
-        <strong>{t("尚未配置任何供应商")}</strong>
-        <span>{t("添加供应商并勾选需要启用的模型后，可统一分发给 {client}、Codex 与 Claude Code 使用。", { client: cursorDisplayName })}</span>
-        <div className={styles.gateActions}>
-          <Button size="small" variant="primary" onClick={openNewProvider}>
-            {t("添加供应商")}
-          </Button>
-          <Button size="small" onClick={() => navigate("/plugins")}>
-            {t("扩展市场")}
-          </Button>
-        </div>
-      </div>
-    ))
-    : detailView;
-
-  const content = (
-    <div className={styles.page}>
-      {pageBody}
+  const content = hasAnyCatalog ? (
+    listView
+  ) : (
+    <div className={styles.gate}>
+      <strong>{t("尚未配置任何供应商")}</strong>
+      <span>
+        {t("添加供应商并勾选需要启用的模型后，可统一分发给 {client}、Codex 与 Claude Code 使用。", {
+          client: cursorDisplayName,
+        })}
+      </span>
     </div>
   );
 
+  if (!catalog.data)
+    return <RoutePlaceholder retry={catalog.isError ? () => void catalog.refetch() : undefined} />;
+
   return (
     <>
-      <PageContent
-        title={isListView ? t("供应商与模型") : undefined}
-        sections={[{ key: "providers-page", estimatedHeight: 680, content }]}
-      />
-      <ConfirmDialog
+      {isListView && Object.entries(drafts).length > 0 && (
+        <PageActions position="left">
+          {Object.entries(drafts).map(([key, d]) => (
+            <Button key={key} size="small" onClick={() => (key === "new" ? openNewProvider() : openProvider(key))}>
+              {t("继续编辑")} · {d.edited.name || t("新建供应商")}
+            </Button>
+          ))}
+        </PageActions>
+      )}
+      {setup && isListView && setupReady && (
+        <PageActions position="left">
+          <Button size="small" onClick={() => navigate(harnessRoutes[setup.id])}>
+            {t("配置 {client}", { client: setup.label })}
+          </Button>
+        </PageActions>
+      )}
+      {isListView && (
+        <PageActions>
+          <Button size="small" variant="primary" onClick={openNewProvider}>
+            <Icon icon={addIcon} size="1em" />
+            {t("添加供应商")}
+          </Button>
+        </PageActions>
+      )}
+      <PageContent title={t("供应商")} sections={[{ key: "providers-page", estimatedHeight: 680, content }]} />
+      {!isListView && (
+        <Modal
+          open
+          side
+          customFooter
+          title={selectedProvider?.name ?? selectedPlugin?.name ?? t("添加供应商")}
+          header={detailHeader}
+          onClose={() => switchView({ kind: "list" })}
+          busy={savingProvider}
+        >
+          {detailView}
+        </Modal>
+      )}
+      <Modal
         open={deletingProvider !== null}
+        role="alertdialog"
         title={t("删除供应商")}
-        cancelLabel={t("取消")}
-        confirmLabel={t("删除")}
-        onCancel={() => setDeletingProvider(null)}
-        onConfirm={() => void confirmDeleteProvider()}
+        busy={deleteProviderRequest.isPending}
+        closeLabel={t("取消")}
+        submitLabel={t("删除")}
+        submitDisabled={cannotDelete}
+        onClose={() => setDeletingProvider(null)}
+        onSubmit={() => void confirmDeleteProvider()}
       >
         <p>
           {t("确定删除供应商「{name}」及其下全部 {count} 个已启用模型吗？", {
@@ -876,8 +923,32 @@ export function ProvidersPage() {
             count: deletingProvider?.models.length ?? 0,
           })}
         </p>
-      </ConfirmDialog>
-      <ProviderModelSettingsModal
+        <p>{deletingProvider?.models.map((m) => m.display_name || m.model_id).join(" · ")}</p>
+        {references.isError ? (
+          <Button onClick={() => void references.refetch()}>{t("重试")}</Button>
+        ) : !references.data ? (
+          <p>{t("正在检查")}</p>
+        ) : related.length ? (
+          <>
+            <p>{t("请先从以下路由组移除此供应商的模型")}</p>
+            {related.map((g) => (
+              <Button
+                key={g.id}
+                variant="link"
+                onClick={() => {
+                  setDeletingProvider(null);
+                  navigate(groupPage(g.id));
+                }}
+              >
+                {g.name}
+              </Button>
+            ))}
+          </>
+        ) : (
+          <p>{t("回收站仅保留基础配置。恢复后请重新填写地址、密钥和请求头。")}</p>
+        )}
+      </Modal>
+      <ModelSettingsModal
         open={modelSettingsOpen}
         provider={selectedProvider}
         saving={updateModelRequest.isPending}
@@ -889,30 +960,11 @@ export function ProvidersPage() {
   );
 }
 
-function summarizePlugin(plugin: PluginDescriptor) {
-  const accounts = plugin.resources.reduce((sum, resource) => sum + resource.resources.length, 0);
-  const totalModels = plugin.providers.reduce((sum, provider) => sum + provider.models.length, 0);
-  const enabledModels = plugin.providers.reduce(
-    (sum, provider) => sum + provider.models.filter((model) => model.enabled).length,
-    0,
-  );
-  const configured = plugin.providers.some((provider) => provider.configured);
-  return { accounts, totalModels, enabledModels, configured };
-}
-
-function displayHost(baseUrl: string): string {
-  try {
-    return new URL(baseUrl).host || baseUrl;
-  } catch {
-    return baseUrl;
-  }
-}
-
 function buildProviderInput(draft: ProviderDraft, isEditing: boolean) {
   const name = draft.form.name.trim();
   const base_url = draft.form.base_url.trim();
   const api_key = draft.form.api_key?.trim();
-  if (!name || !base_url || (!isEditing && !api_key)) {
+  if (!name || !base_url || ((!isEditing || draft.form.clear_credential) && !api_key && !localChat(draft.form))) {
     throw new Error(t("供应商名称、服务器地址和 API Key 不能为空"));
   }
   return {

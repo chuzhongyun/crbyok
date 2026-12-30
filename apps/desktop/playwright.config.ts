@@ -4,6 +4,7 @@ import { defineConfig, devices } from "@playwright/test";
 import { E2E_PORT, E2E_TOKEN } from "./e2e/env";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
+const testRoot = process.env.CRBYOK_E2E_ROOT || root;
 const server = path.join(
   root,
   "..",
@@ -15,7 +16,7 @@ const server = path.join(
 
 export default defineConfig({
   testDir: "./e2e",
-  outputDir: "./test-results",
+  outputDir: path.join(testRoot, "test-results"),
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,
@@ -38,7 +39,7 @@ export default defineConfig({
       ...(process.env as Record<string, string>),
       CRBYOK_LISTEN_ADDR: `127.0.0.1:${E2E_PORT}`,
       CRBYOK_CONSOLE_DIR: path.join(root, "dist"),
-      CRBYOK_DATA_DIR: path.join(root, ".e2e-data"),
+      CRBYOK_DATA_DIR: path.join(testRoot, ".e2e-data"),
       CRBYOK_CONTROL_TOKEN: E2E_TOKEN,
       // Secrets stay in this process: the suite never touches the developer's
       // real OS credential store.

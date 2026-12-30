@@ -14,10 +14,8 @@ use crate::{
 };
 
 use super::{
-    consume_model_cycle,
-    model_retry::{should_retry, MODEL_RETRY_DELAY},
-    CommitBarrier, CommitCause, MessagesCommitted, RunCommand, RunEvent, RunFailure, RunOutcome,
-    RunPort,
+    consume_model_cycle, model_retry, CommitBarrier, CommitCause, MessagesCommitted, RunCommand,
+    RunEvent, RunFailure, RunOutcome, RunPort,
 };
 
 pub struct RunEngine {
@@ -265,6 +263,7 @@ impl RunEngine {
                 provider_history,
             ));
             let mut retries = 0_u32;
+            let mut spent = std::time::Duration::ZERO;
             let mut pending_insertions = Vec::new();
             let cycle = 'attempt: loop {
                 let call_id = if retries == 0 {
@@ -281,11 +280,27 @@ impl RunEngine {
                 };
                 let cycle_cancellation = cancellation.child_token();
                 let cycle_events = client.events.clone();
-                let cycle = consume_model_cycle(
-                    self.provider.stream(invocation, cycle_cancellation.clone()),
-                    &cycle_events,
-                    &cycle_cancellation,
-                );
+                let (stream, routed) = if retries == 0 {
+                    match self
+                        .provider
+                        .client_stream(
+                            invocation,
+                            cycle_cancellation.clone(),
+                            control_api::RouteEntry::Cursor,
+                            true,
+                        )
+                        .await
+                    {
+                        Ok(result) => result,
+                        Err(error) => return (RunOutcome::Failed(error.into()), usage),
+                    }
+                } else {
+                    (
+                        self.provider.stream(invocation, cycle_cancellation.clone()),
+                        false,
+                    )
+                };
+                let cycle = consume_model_cycle(stream, &cycle_events, &cycle_cancellation);
                 tokio::pin!(cycle);
                 let cycle = loop {
                     tokio::select! {
@@ -437,16 +452,25 @@ impl RunEngine {
                                 Err(outcome) => return (outcome, usage),
                             }
                         }
-                        if !should_retry(&cycle_failure, retries) {
+                        if routed {
                             return (RunOutcome::Failed(cycle_failure.failure), usage);
                         }
+                        let Some(wait) = model_retry::delay(
+                            &cycle_failure,
+                            retries,
+                            spent,
+                            getrandom::u64().unwrap_or_default(),
+                        ) else {
+                            return (RunOutcome::Failed(cycle_failure.failure), usage);
+                        };
+                        spent += wait;
                         retries += 1;
                         let message = failure_message(&cycle_failure.failure);
                         tracing::warn!(
                             provider_call_index,
                             retries,
                             max_retries = super::model_retry::MAX_MODEL_RETRIES,
-                            delay_ms = MODEL_RETRY_DELAY.as_millis() as u64,
+                            delay_ms = wait.as_millis() as u64,
                             %message,
                             checkpoint_id = history.checkpoint().0,
                             "model attempt failed; retrying from current checkpoint"
@@ -464,7 +488,7 @@ impl RunEngine {
                             return (client_failure(), usage);
                         }
 
-                        let delay = tokio::time::sleep(MODEL_RETRY_DELAY);
+                        let delay = tokio::time::sleep(wait);
                         tokio::pin!(delay);
                         loop {
                             tokio::select! {
@@ -968,7 +992,7 @@ impl RunEngine {
     }
 }
 
-async fn hydrate_tool_images(
+pub(crate) async fn hydrate_tool_images(
     store: &Store,
     messages: &mut [crate::model::ProjectedMessage],
 ) -> crate::Result<()> {

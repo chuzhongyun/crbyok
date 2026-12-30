@@ -201,7 +201,7 @@ pub fn tool_completed(call: &ToolCall, completion: &ToolCompletion) -> pb::Agent
     server_interaction(pb::interaction_update::Message::ToolCallCompleted(
         pb::ToolCallCompletedUpdate {
             call_id: call.call_id.clone(),
-            tool_call: Some(completion.tool_call().clone()),
+            tool_call: Some(completion.live_tool_call()),
             model_call_id: call.model_call_id.clone(),
         },
     ))
@@ -215,6 +215,7 @@ pub fn tool_placeholder(name: &str, call_id: &str) -> Result<pb::ToolCall> {
         "glob" => Tool::GlobToolCall(pb::GlobToolCall::default()),
         "grep" => Tool::GrepToolCall(pb::GrepToolCall::default()),
         "read" => Tool::ReadToolCall(pb::ReadToolCall::default()),
+        "updategoal" => Tool::UpdateGoalToolCall(pb::UpdateGoalToolCall::default()),
         "todowrite" => Tool::UpdateTodosToolCall(pb::UpdateTodosToolCall::default()),
         "strreplace" | "editnotebook" | "write" => Tool::EditToolCall(pb::EditToolCall::default()),
         "readlints" => Tool::ReadLintsToolCall(pb::ReadLintsToolCall::default()),
@@ -301,6 +302,15 @@ pub fn render_tool_call(call: &ToolCall, completed: bool) -> Result<pb::ToolCall
             .map(str::to_string)
     };
     match output.tool.as_mut() {
+        Some(pb::tool_call::Tool::UpdateGoalToolCall(tool)) => {
+            let status = match string("status").as_str() {
+                "complete" => pb::GoalStatus::Complete,
+                _ => pb::GoalStatus::Unspecified,
+            };
+            tool.args = Some(pb::UpdateGoalArgs {
+                status: status as i32,
+            });
+        }
         Some(pb::tool_call::Tool::ShellToolCall(tool)) => {
             tool.description = optional("description");
             tool.args = Some(pb::ShellArgs {

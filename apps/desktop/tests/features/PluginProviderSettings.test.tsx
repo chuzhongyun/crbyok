@@ -1,3 +1,4 @@
+import {MemoryRouter} from "react-router-dom";
 import type { ReactNode } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -129,15 +130,16 @@ describe("PluginProviderDetailView settings", () => {
     usePluginMock.mockReturnValue({ data: plugin });
 
     render(
-      <PluginProviderDetailView
+      <MemoryRouter><PluginProviderDetailView
         fallbackPlugin={plugin}
         testingIds={new Set()}
         testResults={new Map()}
         onTestModel={vi.fn()}
         onTestModelsBatch={vi.fn()}
         onCancelModelsBatch={vi.fn()}
-      />,
+      /></MemoryRouter>,
     );
+    fireEvent.click(screen.getByRole("tab",{name:"供应商设置"}));
 
     const browserTrigger = screen.getByRole("button", { name: "登录浏览器" });
     fireEvent.click(browserTrigger);
@@ -167,15 +169,16 @@ describe("PluginProviderDetailView settings", () => {
     usePluginMock.mockReturnValue({ data: plugin });
 
     render(
-      <PluginProviderDetailView
+      <MemoryRouter><PluginProviderDetailView
         fallbackPlugin={plugin}
         testingIds={new Set()}
         testResults={new Map()}
         onTestModel={vi.fn()}
         onTestModelsBatch={vi.fn()}
         onCancelModelsBatch={vi.fn()}
-      />,
+      /></MemoryRouter>,
     );
+    fireEvent.click(screen.getByRole("tab",{name:"供应商设置"}));
 
     fireEvent.click(screen.getByRole("button", { name: "Codex" }));
 

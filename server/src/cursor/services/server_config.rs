@@ -19,8 +19,14 @@ struct ServerConfigResponse {
     cli_sandbox_default_enabled: Option<bool>,
 }
 
-pub async fn get() -> Result<Response<Body>> {
-    let payload = server_config().encode_to_vec();
+pub async fn get(
+    axum::extract::State(registry): axum::extract::State<crate::cursor::TransportRegistry>,
+    headers: axum::http::HeaderMap,
+) -> Result<Response<Body>> {
+    // Direct CLI requests have no MITM entry point. Keep them on their selected endpoint.
+    let native = headers.contains_key(crate::api::cursor::proxy::UPSTREAM_URL_HEADER)
+        && registry.store().cursor_http2_preferred().await?;
+    let payload = server_config(native).encode_to_vec();
     let mut response = Response::new(Body::from(payload));
     *response.status_mut() = StatusCode::OK;
     response.headers_mut().insert(
@@ -30,10 +36,19 @@ pub async fn get() -> Result<Response<Body>> {
     Ok(response)
 }
 
-fn server_config() -> ServerConfigResponse {
+fn server_config(native: bool) -> ServerConfigResponse {
     ServerConfigResponse {
-        config_version: "crbyok_local_agent_v1".into(),
-        http2_config: HTTP2_CONFIG_FORCE_ALL_DISABLED,
+        config_version: if native {
+            "crbyok_agent_h2_v1"
+        } else {
+            "crbyok_local_agent_v1"
+        }
+        .into(),
+        http2_config: if native {
+            0
+        } else {
+            HTTP2_CONFIG_FORCE_ALL_DISABLED
+        },
         cli_sandbox_default_enabled: Some(true),
     }
 }
@@ -44,7 +59,8 @@ mod tests {
 
     #[test]
     fn forces_agent_cli_to_use_the_selected_legacy_endpoint() {
-        let config = server_config();
+        assert_eq!(server_config(true).http2_config, 0);
+        let config = server_config(false);
         assert_eq!(config.http2_config, HTTP2_CONFIG_FORCE_ALL_DISABLED);
         assert_eq!(config.cli_sandbox_default_enabled, Some(true));
     }

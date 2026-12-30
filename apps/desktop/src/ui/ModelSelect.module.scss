@@ -31,6 +31,14 @@
   text-align: left;
 }
 
+.trigger[data-mode="single"] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  .summary {
+    color: inherit;
+    text-align: left;
+  }
+}
+
 .clear {
   width: 30px;
   height: 100%;
@@ -219,4 +227,9 @@
 
     &:hover { background: var(--vscode-list-hoverBackground); }
   }
+}
+.search {
+  padding: 4px 6px;
+  color: var(--vscode-descriptionForeground);
+  input { height: 30px; }
 }

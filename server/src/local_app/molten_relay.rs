@@ -1,5 +1,5 @@
-//! Installs and removes the local Molten (Beta Agents Window) SSH network relay
-//! patch in Cursor's `molten/dist/engine/engine.cjs`.
+//! Installs, inspects, and removes the opt-in local Molten (Beta Agents Window)
+//! SSH/WSL network relay patch in Cursor's `molten/dist/engine/engine.cjs`.
 //!
 //! Cursor's standalone Beta Agents Window (Molten) launches `agent-host-daemon`
 //! on remote SSH/WSL hosts without opening `OpenAgentHostNetworkRelay` and
@@ -7,17 +7,22 @@
 //! and fails with `Unknown model ID` on BYOK/plugin models.
 //!
 //! Because `agent-host-daemon` already implements the server side of
-//! `agent.v1.AgentHostNetworkService`, patching Molten's local `engine.cjs`
-//! transport wrapper lets the local Mac/PC carry remote SSH/WSL inference calls
-//! back through CR BYOK without installing anything on the customer's server.
+//! `agent.v1.AgentHostNetworkService`, opting in to patching Molten's local
+//! `engine.cjs` transport wrapper lets the local Mac/PC carry remote SSH/WSL
+//! inference calls back through CR BYOK without installing anything on the
+//! remote server. Leaving this switch off keeps `Cursor.app` completely
+//! untouched so code signatures and auto-updates remain intact.
 
 use std::{
+    collections::HashMap,
     env, fs,
     net::SocketAddr,
     path::{Path, PathBuf},
     sync::OnceLock,
+    time::SystemTime,
 };
 
+use parking_lot::Mutex;
 use regex::Regex;
 use serde::Serialize;
 
@@ -31,45 +36,151 @@ const RUNTIME_START_MARKER: &str = "/*__CRBYOK_MOLTEN_RELAY_RUNTIME_START_v1__*/
 const RUNTIME_END_MARKER: &str = "/*__CRBYOK_MOLTEN_RELAY_RUNTIME_END_v1__*/";
 const HOOK_START_MARKER: &str = "/*__CRBYOK_MOLTEN_RELAY_HOOK_START_v1__*/";
 const HOOK_END_MARKER: &str = "/*__CRBYOK_MOLTEN_RELAY_HOOK_END_v1__*/";
+const NATIVE_RELAY_SYMBOL: &str = "OpenAgentHostNetworkRelay";
 const RELAY_CONFIG_FILE: &str = "molten-relay.json";
 const ENGINE_RELATIVE_PATH: &str = "molten/dist/engine/engine.cjs";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MoltenRelayState {
+    #[default]
+    Disabled,
+    PendingTakeover,
+    Applied,
+    Outdated,
+    NativeSupported,
+    NotInstalled,
+    PermissionDenied,
+    UnsupportedBundle,
+}
 
 #[derive(Serialize)]
 struct RelayConfig {
     backend_url: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PatchOutcome {
+    Applied,
+    AlreadyCurrent,
+    NativeSupported,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EngineProbe {
+    NativeSupported,
+    PatchedCurrent,
+    PatchableUnapplied,
+    UnsupportedBundle,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum InstallFailureKind {
+    PermissionDenied,
+    UnsupportedBundle,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct FileStamp {
+    len: u64,
+    modified: Option<SystemTime>,
+    config_path: Option<PathBuf>,
+}
+
+struct CachedProbe {
+    stamp: FileStamp,
+    probe: EngineProbe,
+}
+
+fn probe_cache() -> &'static Mutex<HashMap<PathBuf, CachedProbe>> {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, CachedProbe>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn last_install_failure() -> &'static Mutex<Option<InstallFailureKind>> {
+    static FAILURE: OnceLock<Mutex<Option<InstallFailureKind>>> = OnceLock::new();
+    FAILURE.get_or_init(|| Mutex::new(None))
+}
+
+fn set_last_install_failure(failure: Option<InstallFailureKind>) {
+    *last_install_failure().lock() = failure;
+}
+
+fn clear_probe_cache_for(path: &Path) {
+    probe_cache().lock().remove(path);
+}
+
 /// Writes the local relay backend pointer and patches every installed Cursor
-/// `molten/dist/engine/engine.cjs` that is present and writable.
+/// `molten/dist/engine/engine.cjs` that is present, writable, and not already
+/// natively supporting `OpenAgentHostNetworkRelay`.
 ///
 /// Failures (missing Molten, read-only install dir, unrecognized Cursor bundle)
-/// are logged as warnings and never fail overall Cursor takeover.
-pub(super) fn install(backend_addr: SocketAddr) {
+/// are logged as warnings and returned as structured [`MoltenRelayState`]
+/// without failing overall Cursor takeover.
+pub(super) fn install(backend_addr: SocketAddr) -> MoltenRelayState {
+    set_last_install_failure(None);
     let config_path = match relay_config_path() {
         Ok(path) => path,
         Err(error) => {
             tracing::warn!(%error, "could not resolve CR BYOK data dir for Molten SSH relay");
-            return;
+            return MoltenRelayState::UnsupportedBundle;
         }
     };
-    if let Err(error) = write_relay_config(&config_path, backend_addr) {
-        tracing::warn!(%error, path = %config_path.display(), "could not write Molten SSH relay config");
-        return;
+    let candidates = candidate_engine_paths();
+    let state = install_in(&candidates, &config_path, backend_addr);
+    match state {
+        MoltenRelayState::PermissionDenied => {
+            set_last_install_failure(Some(InstallFailureKind::PermissionDenied));
+        }
+        MoltenRelayState::UnsupportedBundle => {
+            set_last_install_failure(Some(InstallFailureKind::UnsupportedBundle));
+        }
+        _ => {}
+    }
+    state
+}
+
+fn install_in(
+    candidates: &[PathBuf],
+    config_path: &Path,
+    backend_addr: SocketAddr,
+) -> MoltenRelayState {
+    let existing: Vec<&PathBuf> = candidates.iter().filter(|path| path.is_file()).collect();
+    if existing.is_empty() {
+        let _ = remove_file_if_exists(config_path);
+        return MoltenRelayState::NotInstalled;
     }
 
-    for engine_path in candidate_engine_paths() {
-        if !engine_path.is_file() {
-            continue;
-        }
-        match install_at(&engine_path, &config_path) {
+    let mut applied_count = 0usize;
+    let mut native_count = 0usize;
+    let mut permission_denied = false;
+    let mut unsupported = false;
+
+    for engine_path in &existing {
+        match install_at(engine_path, config_path) {
             Ok(PatchOutcome::Applied) => {
+                applied_count += 1;
                 tracing::info!(
                     path = %engine_path.display(),
                     "installed CR BYOK Molten SSH network relay patch"
                 );
             }
-            Ok(PatchOutcome::AlreadyCurrent) => {}
+            Ok(PatchOutcome::AlreadyCurrent) => {
+                applied_count += 1;
+            }
+            Ok(PatchOutcome::NativeSupported) => {
+                native_count += 1;
+                tracing::info!(
+                    path = %engine_path.display(),
+                    "Cursor Molten engine natively supports OpenAgentHostNetworkRelay; skipping patch"
+                );
+            }
             Err(error) => {
+                if error.kind() == std::io::ErrorKind::PermissionDenied {
+                    permission_denied = true;
+                } else {
+                    unsupported = true;
+                }
                 tracing::warn!(
                     %error,
                     path = %engine_path.display(),
@@ -78,11 +189,40 @@ pub(super) fn install(backend_addr: SocketAddr) {
             }
         }
     }
+
+    if applied_count > 0 {
+        if let Err(error) = write_relay_config(config_path, backend_addr) {
+            tracing::warn!(
+                %error,
+                path = %config_path.display(),
+                "could not write Molten SSH relay config"
+            );
+            return if error.kind() == std::io::ErrorKind::PermissionDenied {
+                MoltenRelayState::PermissionDenied
+            } else {
+                MoltenRelayState::UnsupportedBundle
+            };
+        }
+        return MoltenRelayState::Applied;
+    }
+
+    let _ = remove_file_if_exists(config_path);
+
+    if native_count == existing.len() {
+        MoltenRelayState::NativeSupported
+    } else if permission_denied {
+        MoltenRelayState::PermissionDenied
+    } else if unsupported {
+        MoltenRelayState::UnsupportedBundle
+    } else {
+        MoltenRelayState::NotInstalled
+    }
 }
 
 /// Removes the local relay config pointer and restores every patched
 /// `molten/dist/engine/engine.cjs` back to its exact original contents.
 pub(super) fn remove() {
+    set_last_install_failure(None);
     if let Ok(config_path) = relay_config_path() {
         if let Err(error) = remove_file_if_exists(&config_path) {
             tracing::warn!(%error, path = %config_path.display(), "could not remove Molten SSH relay config");
@@ -105,17 +245,134 @@ pub(super) fn remove() {
                 tracing::warn!(
                     %error,
                     path = %engine_path.display(),
-                    "could not restore Cursor Molten engine after disabling takeover"
+                    "could not restore Cursor Molten engine after disabling relay"
                 );
             }
         }
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum PatchOutcome {
-    Applied,
-    AlreadyCurrent,
+/// Read-only inspection of the local Molten engine files and relay config.
+///
+/// Uses a `(file_len, modified_time, config_path)` cache so status polling does
+/// not re-read Cursor's 10 MB `engine.cjs` on every tick, while still
+/// detecting file overwrites immediately after a Cursor update.
+pub(super) fn inspect(opted_in: bool, takeover_active: bool) -> MoltenRelayState {
+    let candidates = candidate_engine_paths();
+    let config_path = relay_config_path().ok();
+    let last_failure = *last_install_failure().lock();
+    inspect_in(
+        &candidates,
+        config_path.as_deref(),
+        opted_in,
+        takeover_active,
+        last_failure,
+    )
+}
+
+fn inspect_in(
+    candidates: &[PathBuf],
+    config_path: Option<&Path>,
+    opted_in: bool,
+    takeover_active: bool,
+    last_failure: Option<InstallFailureKind>,
+) -> MoltenRelayState {
+    let existing: Vec<&PathBuf> = candidates.iter().filter(|path| path.is_file()).collect();
+    if existing.is_empty() {
+        return MoltenRelayState::NotInstalled;
+    }
+
+    let mut native_count = 0usize;
+    let mut patched_current_count = 0usize;
+    let mut patchable_unapplied_count = 0usize;
+    let mut unsupported_count = 0usize;
+    let mut permission_denied_count = 0usize;
+
+    for engine_path in &existing {
+        match probe_engine_file(engine_path, config_path) {
+            Ok(EngineProbe::NativeSupported) => native_count += 1,
+            Ok(EngineProbe::PatchedCurrent) => patched_current_count += 1,
+            Ok(EngineProbe::PatchableUnapplied) => patchable_unapplied_count += 1,
+            Ok(EngineProbe::UnsupportedBundle) => unsupported_count += 1,
+            Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
+                permission_denied_count += 1;
+            }
+            Err(_) => unsupported_count += 1,
+        }
+    }
+
+    if native_count == existing.len() {
+        return MoltenRelayState::NativeSupported;
+    }
+
+    if !opted_in {
+        return MoltenRelayState::Disabled;
+    }
+
+    if !takeover_active {
+        return MoltenRelayState::PendingTakeover;
+    }
+
+    let config_exists = config_path.is_some_and(Path::is_file);
+    if patched_current_count > 0 && config_exists {
+        return MoltenRelayState::Applied;
+    }
+    if permission_denied_count > 0 || last_failure == Some(InstallFailureKind::PermissionDenied) {
+        return MoltenRelayState::PermissionDenied;
+    }
+    if patchable_unapplied_count > 0 || (patched_current_count > 0 && !config_exists) {
+        return MoltenRelayState::Outdated;
+    }
+    if unsupported_count > 0 || last_failure == Some(InstallFailureKind::UnsupportedBundle) {
+        return MoltenRelayState::UnsupportedBundle;
+    }
+    MoltenRelayState::NotInstalled
+}
+
+fn probe_engine_file(
+    engine_path: &Path,
+    config_path: Option<&Path>,
+) -> std::io::Result<EngineProbe> {
+    let meta = fs::metadata(engine_path)?;
+    let stamp = FileStamp {
+        len: meta.len(),
+        modified: meta.modified().ok(),
+        config_path: config_path.map(Path::to_path_buf),
+    };
+    if let Some(cached) = probe_cache().lock().get(engine_path) {
+        if cached.stamp == stamp {
+            return Ok(cached.probe);
+        }
+    }
+
+    let source = fs::read_to_string(engine_path)?;
+    let probe = classify_engine_source(&source, config_path);
+    probe_cache()
+        .lock()
+        .insert(engine_path.to_path_buf(), CachedProbe { stamp, probe });
+    Ok(probe)
+}
+
+fn classify_engine_source(source: &str, config_path: Option<&Path>) -> EngineProbe {
+    let clean = unpatch_engine_source(source);
+    if has_native_network_relay(&clean) {
+        return EngineProbe::NativeSupported;
+    }
+    let Some(config_path) = config_path else {
+        return match find_transport_wrapper_anchor(&clean) {
+            Ok(_) => EngineProbe::PatchableUnapplied,
+            Err(_) => EngineProbe::UnsupportedBundle,
+        };
+    };
+    match patch_clean_source(&clean, config_path) {
+        Ok(expected) if expected == source => EngineProbe::PatchedCurrent,
+        Ok(_) => EngineProbe::PatchableUnapplied,
+        Err(_) => EngineProbe::UnsupportedBundle,
+    }
+}
+
+fn has_native_network_relay(clean_source: &str) -> bool {
+    clean_source.contains(NATIVE_RELAY_SYMBOL)
 }
 
 fn relay_config_path() -> Result<PathBuf> {
@@ -152,11 +409,21 @@ fn write_relay_config(config_path: &Path, backend_addr: SocketAddr) -> std::io::
 
 fn install_at(engine_path: &Path, config_path: &Path) -> std::io::Result<PatchOutcome> {
     let original = fs::read_to_string(engine_path)?;
-    let patched = patch_engine_source(&original, config_path)?;
+    let clean = unpatch_engine_source(&original);
+    if has_native_network_relay(&clean) {
+        if clean != original {
+            atomic_write(engine_path, clean.as_bytes())?;
+            clear_probe_cache_for(engine_path);
+        }
+        return Ok(PatchOutcome::NativeSupported);
+    }
+
+    let patched = patch_clean_source(&clean, config_path)?;
     if patched == original {
         return Ok(PatchOutcome::AlreadyCurrent);
     }
     atomic_write(engine_path, patched.as_bytes())?;
+    clear_probe_cache_for(engine_path);
     Ok(PatchOutcome::Applied)
 }
 
@@ -167,12 +434,18 @@ fn remove_at(engine_path: &Path) -> std::io::Result<bool> {
         return Ok(false);
     }
     atomic_write(engine_path, restored.as_bytes())?;
+    clear_probe_cache_for(engine_path);
     Ok(true)
 }
 
+#[cfg(test)]
 fn patch_engine_source(source: &str, config_path: &Path) -> std::io::Result<String> {
     let clean = unpatch_engine_source(source);
-    let anchor = find_transport_wrapper_anchor(&clean)?;
+    patch_clean_source(&clean, config_path)
+}
+
+fn patch_clean_source(clean: &str, config_path: &Path) -> std::io::Result<String> {
+    let anchor = find_transport_wrapper_anchor(clean)?;
 
     let config_json = serde_json::to_string(&config_path.to_string_lossy().as_ref())
         .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?;
@@ -313,14 +586,24 @@ fn remove_file_if_exists(path: &Path) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::{
+        net::{Ipv4Addr, SocketAddr, SocketAddrV4},
+        path::Path,
+    };
 
     use super::{
-        install_at, patch_engine_source, remove_at, unpatch_engine_source, PatchOutcome,
-        HOOK_START_MARKER, RUNTIME_START_MARKER,
+        inspect_in, install_at, install_in, patch_engine_source, remove_at, unpatch_engine_source,
+        InstallFailureKind, MoltenRelayState, PatchOutcome, HOOK_START_MARKER, RUNTIME_END_MARKER,
+        RUNTIME_START_MARKER,
     };
 
     const SAMPLE_ENGINE: &str = r#""use strict";!function(){console.log("init")}();function Uv(n,e){return SQt(Kse(n),e)}function HP(n,e){return SQt(aJt(n),e)}function yQt(n,e,t,r){return Object.assign(n,{rpc:`${e.typeName}/${t.name}`,reach:r})}function SQt(n,e){return{unary:(t,r,s,o,i,a,l)=>n.unary(t,r,s,o,i,a,l).catch(u=>{throw yQt(u,t,r,e)}),stream:(t,r,s,o,i,a,l)=>n.stream(t,r,s,o,i,a,l).then(u=>({...u,message:gle(u.message,{onError:c=>yQt(c,t,r,e)})}),u=>{throw yQt(u,t,r,e)})}}"#;
+
+    const SAMPLE_NATIVE_ENGINE: &str = r#""use strict";!function(){console.log("OpenAgentHostNetworkRelay")}();function SQt(n,e){return{unary:(t,r,s,o,i,a,l)=>n.unary(t,r,s,o,i,a,l).catch(u=>{throw u}),stream:(t,r,s,o,i,a,l)=>n.stream(t,r,s,o,i,a,l).then(u=>u)}}"#;
+
+    fn loopback_addr() -> SocketAddr {
+        SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 18080))
+    }
 
     #[test]
     fn patches_idempotently_and_restores_exact_original_bytes() {
@@ -359,5 +642,135 @@ mod tests {
         let err = patch_engine_source("\"use strict\";console.log(1);", Path::new("/tmp/a.json"))
             .unwrap_err();
         assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn native_network_relay_skips_patching_and_strips_stale_markers() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = dir.path().join("engine.cjs");
+        let config = dir.path().join("molten-relay.json");
+        let stale_patched =
+            format!("{RUNTIME_START_MARKER}/*stale*/{RUNTIME_END_MARKER}{SAMPLE_NATIVE_ENGINE}");
+        std::fs::write(&engine, stale_patched).unwrap();
+
+        assert_eq!(
+            install_in(std::slice::from_ref(&engine), &config, loopback_addr()),
+            MoltenRelayState::NativeSupported
+        );
+        assert_eq!(
+            std::fs::read_to_string(&engine).unwrap(),
+            SAMPLE_NATIVE_ENGINE
+        );
+        assert!(!config.exists());
+        assert_eq!(
+            inspect_in(
+                std::slice::from_ref(&engine),
+                Some(&config),
+                false,
+                false,
+                None
+            ),
+            MoltenRelayState::NativeSupported
+        );
+    }
+
+    #[test]
+    fn inspect_tracks_disabled_pending_applied_outdated_and_failures() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = dir.path().join("engine.cjs");
+        let config = dir.path().join("molten-relay.json");
+
+        assert_eq!(
+            inspect_in(
+                std::slice::from_ref(&engine),
+                Some(&config),
+                false,
+                false,
+                None
+            ),
+            MoltenRelayState::NotInstalled
+        );
+
+        std::fs::write(&engine, SAMPLE_ENGINE).unwrap();
+        assert_eq!(
+            inspect_in(
+                std::slice::from_ref(&engine),
+                Some(&config),
+                false,
+                true,
+                None
+            ),
+            MoltenRelayState::Disabled
+        );
+        assert_eq!(
+            inspect_in(
+                std::slice::from_ref(&engine),
+                Some(&config),
+                true,
+                false,
+                None
+            ),
+            MoltenRelayState::PendingTakeover
+        );
+
+        assert_eq!(
+            install_in(std::slice::from_ref(&engine), &config, loopback_addr()),
+            MoltenRelayState::Applied
+        );
+        assert_eq!(
+            inspect_in(
+                std::slice::from_ref(&engine),
+                Some(&config),
+                true,
+                true,
+                None
+            ),
+            MoltenRelayState::Applied
+        );
+
+        // Simulate Cursor auto-update overwriting engine.cjs with a fresh unpatched copy.
+        std::fs::write(&engine, SAMPLE_ENGINE).unwrap();
+        assert_eq!(
+            inspect_in(
+                std::slice::from_ref(&engine),
+                Some(&config),
+                true,
+                true,
+                None
+            ),
+            MoltenRelayState::Outdated
+        );
+
+        // Permission failure remembered from last install attempt surfaces cleanly.
+        assert_eq!(
+            inspect_in(
+                std::slice::from_ref(&engine),
+                Some(&config),
+                true,
+                true,
+                Some(InstallFailureKind::PermissionDenied)
+            ),
+            MoltenRelayState::PermissionDenied
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_only_directory_reports_permission_denied() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let ro_dir = dir.path().join("ro");
+        std::fs::create_dir(&ro_dir).unwrap();
+        let engine = ro_dir.join("engine.cjs");
+        let config = dir.path().join("molten-relay.json");
+        std::fs::write(&engine, SAMPLE_ENGINE).unwrap();
+        std::fs::set_permissions(&ro_dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+
+        let outcome = install_in(std::slice::from_ref(&engine), &config, loopback_addr());
+        std::fs::set_permissions(&ro_dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert_eq!(outcome, MoltenRelayState::PermissionDenied);
+        assert_eq!(std::fs::read_to_string(&engine).unwrap(), SAMPLE_ENGINE);
     }
 }

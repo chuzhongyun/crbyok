@@ -1,9 +1,20 @@
 //! Lightweight client harness orchestration (Codex CLI/App and Claude Code CLI/IDE).
 pub(crate) mod claude_code;
+pub(crate) mod claude_desktop;
+pub(crate) mod claude_desktop_l10n;
 pub(crate) mod codex;
 mod codex_catalog;
+pub(crate) mod cursor_cli;
 mod detect;
+pub(crate) mod grok_cli;
 mod journal;
+mod operation;
+use operation::{Operation, Target};
+#[derive(Clone, Copy)]
+enum Intent {
+    Apply,
+    Refresh { startup: bool },
+}
 
 use std::{
     net::SocketAddr,
@@ -12,36 +23,80 @@ use std::{
 };
 
 use control_api::{
-    ClaudeCodeHarnessConfig, ClaudeCodeHarnessStatus, CodexHarnessConfig, CodexHarnessStatus,
-    HarnessConfigState, HarnessConnectivityResult,
+    ClaudeCodeHarnessConfig, ClaudeCodeHarnessStatus, ClaudeDesktopHarnessConfig,
+    ClaudeDesktopHarnessStatus, ClaudeDesktopLocalizationStatus, CodexHarnessConfig,
+    CodexHarnessStatus, CursorCliHarnessStatus, GrokCliHarnessStatus, HarnessConfigState,
+    HarnessConnectivityResult, InstallClaudeDesktopLocalizationRequest,
 };
 use parking_lot::RwLock;
 use serde_json::json;
 
 use crate::{
-    api::byok::{listed_models, ListedModel},
+    api::byok::ListedModel,
+    network::NetworkClients,
     plugin::PluginRegistry,
-    storage::{ClaudeCodeHarnessSettings, CodexHarnessSettings, Store},
+    storage::{
+        ClaudeCodeHarnessSettings, ClaudeDesktopHarnessSettings, CodexHarnessSettings,
+        CursorCliHarnessSettings, GrokCliHarnessSettings, Store,
+    },
     Error, Result,
 };
 
 pub(crate) const CODEX_HARNESS_ID: &str = "codex";
 pub(crate) const CLAUDE_CODE_HARNESS_ID: &str = "claude-code";
+pub(crate) const CLAUDE_DESKTOP_HARNESS_ID: &str = "claude-desktop";
+pub(crate) const GROK_CLI_HARNESS_ID: &str = "grok-cli";
 
 #[derive(Clone)]
 pub struct ClientHarnessManager {
     store: Store,
     plugins: PluginRegistry,
+    l10n: claude_desktop_l10n::ClaudeDesktopL10nManager,
     service_addr: Arc<RwLock<Option<SocketAddr>>>,
+    sync_errors: Arc<RwLock<std::collections::HashSet<&'static str>>>,
+    /// PIDs of Claude Desktop processes observed running when CR BYOK last
+    /// mutated Claude Desktop config files on disk. Cleared automatically once
+    /// all of those processes exit or restart.
+    claude_desktop_restart_pids: Arc<RwLock<Option<Vec<u32>>>>,
 }
 
 impl ClientHarnessManager {
-    pub fn new(store: Store, plugins: PluginRegistry) -> Self {
+    pub fn new(store: Store, plugins: PluginRegistry, clients: NetworkClients) -> Self {
+        let l10n = claude_desktop_l10n::ClaudeDesktopL10nManager::new(store.clone(), clients);
         Self {
             store,
             plugins,
+            l10n,
             service_addr: Arc::new(RwLock::new(None)),
+            sync_errors: Default::default(),
+            claude_desktop_restart_pids: Arc::new(RwLock::new(None)),
         }
+    }
+
+    pub async fn claude_desktop_l10n_status(
+        &self,
+        force_refresh: bool,
+    ) -> Result<ClaudeDesktopLocalizationStatus> {
+        self.l10n.status(force_refresh).await
+    }
+
+    pub async fn check_claude_desktop_l10n_update(
+        &self,
+    ) -> Result<control_api::ClaudeDesktopLocalizationUpdate> {
+        self.l10n.check_update().await
+    }
+
+    pub async fn start_claude_desktop_l10n_install(
+        &self,
+        request: InstallClaudeDesktopLocalizationRequest,
+    ) -> Result<ClaudeDesktopLocalizationStatus> {
+        self.l10n.start_install(request).await
+    }
+
+    pub async fn start_claude_desktop_l10n_restore(
+        &self,
+    ) -> Result<ClaudeDesktopLocalizationStatus> {
+        self.l10n.start_restore().await
     }
 
     pub fn set_service_addr(&self, addr: SocketAddr) {
@@ -69,49 +124,219 @@ impl ClientHarnessManager {
         Ok(format!("http://127.0.0.1:{port}/harness/claude-code"))
     }
 
-    /// Re-applies managed config files on startup when an enabled harness points
-    /// at an older loopback service port or its model catalog needs refresh.
+    pub async fn claude_desktop_base_url(&self) -> Result<String> {
+        let port = self.service_port().await?;
+        Ok(format!("http://127.0.0.1:{port}/harness/claude-desktop"))
+    }
+
+    pub async fn grok_cli_base_url(&self) -> Result<String> {
+        let port = self.service_port().await?;
+        Ok(format!("http://127.0.0.1:{port}/harness/grok/v1"))
+    }
+
+    pub async fn cursor_cli_status(
+        &self,
+        proxy_url: Option<String>,
+        ca_path: std::path::PathBuf,
+    ) -> Result<CursorCliHarnessStatus> {
+        let settings = self.store.cursor_cli_harness_settings().await?;
+        let proxy_ready = proxy_url.as_deref().is_some_and(|u| !u.is_empty());
+        let proxy_for_sync = proxy_url.clone();
+        let (binary, inspection) = tokio::task::spawn_blocking(move || {
+            if settings.enabled {
+                let _ = cursor_cli::sync_proxy_env(true, proxy_for_sync.as_deref(), &ca_path);
+            }
+            let binary = cursor_cli::detect_binary();
+            let inspection = cursor_cli::inspect(proxy_for_sync.as_deref());
+            (binary, inspection)
+        })
+        .await
+        .map_err(|error| Error::Store(format!("cursor-cli status task failed: {error}")))?;
+        let inspection = inspection?;
+        Ok(CursorCliHarnessStatus {
+            enabled: settings.enabled,
+            installed: binary.installed,
+            binary_path: binary.path,
+            config_state: inspection.state,
+            proxy_ready,
+            profile_paths: inspection.profile_paths,
+            env_file_path: inspection.env_file_path,
+        })
+    }
+
+    pub async fn set_cursor_cli_enabled(
+        &self,
+        enabled: bool,
+        proxy_url: Option<String>,
+        ca_path: std::path::PathBuf,
+    ) -> Result<CursorCliHarnessStatus> {
+        let proxy_for_apply = proxy_url.clone();
+        let ca_for_apply = ca_path.clone();
+        tokio::task::spawn_blocking(move || {
+            if enabled {
+                cursor_cli::apply(proxy_for_apply.as_deref(), &ca_for_apply)?;
+            } else {
+                cursor_cli::remove()?;
+            }
+            Ok::<_, Error>(())
+        })
+        .await
+        .map_err(|error| Error::Store(format!("cursor-cli toggle task failed: {error}")))??;
+        self.store
+            .set_cursor_cli_harness_settings(CursorCliHarnessSettings { enabled })
+            .await?;
+        self.cursor_cli_status(proxy_url, ca_path).await
+    }
+
+    pub async fn grok_cli_status(&self) -> Result<GrokCliHarnessStatus> {
+        let settings = self.store.grok_cli_harness_settings().await?;
+        let base_url = self.grok_cli_base_url().await?;
+        let config_path = grok_cli::config_path()?.display().to_string();
+        let has_token = self
+            .store
+            .harness_token(GROK_CLI_HARNESS_ID)
+            .await?
+            .is_some();
+        let base_url_for_inspect = base_url.clone();
+        let (binary, inspection) = tokio::task::spawn_blocking(move || {
+            let binary = grok_cli::detect_binary();
+            let inspection = grok_cli::inspect(&base_url_for_inspect);
+            (binary, inspection)
+        })
+        .await
+        .map_err(|error| Error::Store(format!("grok-cli status task failed: {error}")))?;
+        let inspection = inspection?;
+        Ok(GrokCliHarnessStatus {
+            enabled: settings.enabled,
+            installed: binary.installed,
+            binary_path: binary.path,
+            config_state: self.sync_state(GROK_CLI_HARNESS_ID, inspection.state),
+            config_path,
+            base_url,
+            synced_models: inspection.synced_models,
+            has_token,
+        })
+    }
+
+    pub async fn set_grok_cli_enabled(&self, enabled: bool) -> Result<GrokCliHarnessStatus> {
+        let op = Operation::begin(&self.store, GROK_CLI_HARNESS_ID).await?;
+        let mut settings = self.store.grok_cli_harness_settings().await?;
+        settings.enabled = enabled;
+        if enabled {
+            self.apply_grok_cli(op, &settings, Intent::Apply).await?;
+        } else {
+            op.commit(Some(Target::Grok(settings)), grok_cli::remove)
+                .await?;
+        }
+        self.sync_errors.write().remove(GROK_CLI_HARNESS_ID);
+        self.grok_cli_status().await
+    }
+
+    async fn apply_grok_cli(
+        &self,
+        op: Operation,
+        settings: &GrokCliHarnessSettings,
+        intent: Intent,
+    ) -> Result<()> {
+        let base_url = self.grok_cli_base_url().await?;
+        let token = self.store.ensure_harness_token(GROK_CLI_HARNESS_ID).await?;
+        let all_models = crate::api::byok::listed_for(
+            &self.store,
+            &self.plugins,
+            control_api::RouteEntry::GrokCli,
+        )
+        .await?;
+        let mut entries: Vec<grok_cli::GrokModelEntry> = all_models
+            .iter()
+            .filter(|model| model.visible_for(control_api::HarnessClient::Cursor))
+            .map(|model| grok_cli::GrokModelEntry {
+                key: format!("crbyok/{}", model.public_id),
+                model: model.public_id.clone(),
+                name: format!("{} (CR BYOK)", format_model_label(model)),
+                api_backend: "chat_completions".into(),
+                context_window: model.context_window_tokens,
+            })
+            .collect();
+        entries.sort_by(|a, b| a.key.cmp(&b.key));
+        let spec = grok_cli::GrokApplySpec {
+            base_url,
+            token,
+            models: entries,
+        };
+        let target = matches!(intent, Intent::Apply).then_some(Target::Grok(*settings));
+        op.commit(target, move || match intent {
+            Intent::Apply => grok_cli::apply(&spec).map(|_| ()),
+            Intent::Refresh { startup } => grok_cli::refresh(&spec, startup),
+        })
+        .await?;
+
+        Ok(())
+    }
+
     pub async fn reconcile_on_startup(&self, addr: SocketAddr) {
         self.set_service_addr(addr);
-        if let Ok(settings) = self.store.codex_harness_settings().await {
-            if settings.enabled {
-                if let Err(error) = self.apply_codex(&settings).await {
-                    tracing::warn!(%error, "failed to reconcile Codex harness on startup");
-                }
-            }
-        }
-        if let Ok(settings) = self.store.claude_code_harness_settings().await {
-            if settings.enabled {
-                let base_url = format!("http://127.0.0.1:{}/harness/claude-code", addr.port());
-                let is_conflict = claude_code::inspect(&base_url)
-                    .is_ok_and(|inspection| inspection.state == HarnessConfigState::Conflict);
-                if !is_conflict {
-                    if let Err(error) = self.apply_claude_code(&settings).await {
-                        tracing::warn!(%error, "failed to reconcile Claude Code harness on startup");
-                    }
-                }
+        self.refresh_all(true).await;
+    }
+    pub async fn sync_model_catalogs_if_enabled(&self) {
+        self.refresh_all(false).await;
+    }
+    async fn refresh_all(&self, startup: bool) {
+        for id in [
+            CODEX_HARNESS_ID,
+            CLAUDE_CODE_HARNESS_ID,
+            CLAUDE_DESKTOP_HARNESS_ID,
+            GROK_CLI_HARNESS_ID,
+        ] {
+            if let Err(error) = self.refresh_client(id, startup).await {
+                tracing::warn!(id,%error,"client catalog was not synchronized");
+                self.sync_errors.write().insert(id);
+            } else {
+                self.sync_errors.write().remove(id);
             }
         }
     }
-
-    /// Best-effort refresh of managed model catalogs (`~/.codex/crbyok-models.json`
-    /// and `~/.claude/settings.json`'s `modelPicker`) whenever providers, models,
-    /// or plugin models change while takeover is active.
-    pub async fn sync_model_catalogs_if_enabled(&self) {
-        if let Ok(settings) = self.store.codex_harness_settings().await {
-            if settings.enabled {
-                if let Err(error) = self.apply_codex(&settings).await {
-                    tracing::warn!(%error, "failed to refresh Codex model catalog");
+    fn sync_state(&self, id: &str, state: HarnessConfigState) -> HarnessConfigState {
+        if matches!(
+            state,
+            HarnessConfigState::Applied | HarnessConfigState::NotTakenOver
+        ) && self.sync_errors.read().contains(id)
+        {
+            HarnessConfigState::SyncFailed
+        } else {
+            state
+        }
+    }
+    async fn refresh_client(&self, id: &'static str, startup: bool) -> Result<()> {
+        let op = Operation::begin(&self.store, id).await?;
+        let intent = Intent::Refresh { startup };
+        match id {
+            CODEX_HARNESS_ID => {
+                let settings = self.store.codex_harness_settings().await?;
+                if settings.enabled {
+                    self.apply_codex(op, &settings, intent).await?;
                 }
             }
-        }
-        if let Ok(settings) = self.store.claude_code_harness_settings().await {
-            if settings.enabled {
-                if let Err(error) = self.apply_claude_code(&settings).await {
-                    tracing::warn!(%error, "failed to refresh Claude Code model catalog");
+            CLAUDE_CODE_HARNESS_ID => {
+                let settings = self.store.claude_code_harness_settings().await?;
+                if settings.enabled {
+                    self.apply_claude_code(op, &settings, intent).await?;
                 }
             }
+            CLAUDE_DESKTOP_HARNESS_ID => {
+                let settings = self.store.claude_desktop_harness_settings().await?;
+                if settings.enabled {
+                    self.apply_claude_desktop(op, &settings, intent).await?;
+                }
+            }
+            GROK_CLI_HARNESS_ID => {
+                let settings = self.store.grok_cli_harness_settings().await?;
+                if settings.enabled {
+                    self.apply_grok_cli(op, &settings, intent).await?;
+                }
+            }
+            _ => unreachable!(),
         }
+        Ok(())
     }
 
     pub async fn codex_status(&self, force_refresh: bool) -> Result<CodexHarnessStatus> {
@@ -119,7 +344,12 @@ impl ClientHarnessManager {
         let base_url = self.codex_base_url().await?;
         let config_path = codex::config_path()?.display().to_string();
         let has_token = self.store.harness_token(CODEX_HARNESS_ID).await?.is_some();
-        let models = listed_models(&self.store, &self.plugins).await?;
+        let models = crate::api::byok::listed_for(
+            &self.store,
+            &self.plugins,
+            control_api::RouteEntry::Codex,
+        )
+        .await?;
         let resolved_model_public_id = resolve_effective_public_id(
             &models,
             control_api::HarnessClient::Codex,
@@ -136,7 +366,17 @@ impl ClientHarnessManager {
         let inspection = inspection?;
         Ok(CodexHarnessStatus {
             enabled: settings.enabled,
-            config_state: inspection.state,
+            config_state: if inspection.state == HarnessConfigState::Applied
+                && settings.default_model_id.as_deref().is_some_and(|id| {
+                    !models.iter().any(|m| {
+                        (m.internal_id == id || m.public_id == id)
+                            && m.visible_for(control_api::HarnessClient::Codex)
+                    })
+                }) {
+                HarnessConfigState::ModelMissing
+            } else {
+                self.sync_state(CODEX_HARNESS_ID, inspection.state)
+            },
             config_path,
             base_url,
             has_token,
@@ -154,32 +394,36 @@ impl ClientHarnessManager {
         &self,
         config: CodexHarnessConfig,
     ) -> Result<CodexHarnessStatus> {
+        let op = Operation::begin(&self.store, CODEX_HARNESS_ID).await?;
         let existing = self.store.codex_harness_settings().await?;
-        let next = self
-            .store
-            .set_codex_harness_settings(CodexHarnessSettings {
-                enabled: existing.enabled,
-                default_model_id: config.default_model_id,
-                reasoning_effort: config.reasoning_effort,
-            })
-            .await?;
+        let next = CodexHarnessSettings {
+            enabled: existing.enabled,
+            default_model_id: config.default_model_id,
+            reasoning_effort: crate::storage::normalize_reasoning_effort(config.reasoning_effort)?,
+        };
         if next.enabled {
-            self.apply_codex(&next).await?;
+            self.apply_codex(op, &next, Intent::Apply).await?;
+        } else {
+            self.store.set_codex_harness_settings(next).await?;
         }
+        self.sync_errors.write().remove(CODEX_HARNESS_ID);
         self.codex_status(false).await
     }
 
     pub async fn set_codex_enabled(&self, enabled: bool) -> Result<CodexHarnessStatus> {
+        let op = Operation::begin(&self.store, CODEX_HARNESS_ID).await?;
         let mut settings = self.store.codex_harness_settings().await?;
         settings.enabled = enabled;
         if enabled {
-            self.apply_codex(&settings).await?;
+            self.apply_codex(op, &settings, Intent::Apply).await?;
         } else {
-            tokio::task::spawn_blocking(codex::restore)
-                .await
-                .map_err(|error| Error::Store(format!("codex restore task failed: {error}")))??;
+            let token = self.store.harness_token(CODEX_HARNESS_ID).await?;
+            op.commit(Some(Target::Codex(settings)), move || {
+                codex::restore(token.as_deref())
+            })
+            .await?;
         }
-        self.store.set_codex_harness_settings(settings).await?;
+        self.sync_errors.write().remove(CODEX_HARNESS_ID);
         self.codex_status(true).await
     }
 
@@ -189,7 +433,12 @@ impl ClientHarnessManager {
             .await
             .map_err(|error| Error::Store(format!("codex read config task failed: {error}")))?
             .unwrap_or_default();
-        let models = listed_models(&self.store, &self.plugins).await?;
+        let models = crate::api::byok::listed_for(
+            &self.store,
+            &self.plugins,
+            control_api::RouteEntry::Codex,
+        )
+        .await?;
         let target_model = local_config.model.or_else(|| {
             resolve_effective_public_id(
                 &models,
@@ -289,7 +538,12 @@ impl ClientHarnessManager {
             .harness_token(CLAUDE_CODE_HARNESS_ID)
             .await?
             .is_some();
-        let models = listed_models(&self.store, &self.plugins).await?;
+        let models = crate::api::byok::listed_for(
+            &self.store,
+            &self.plugins,
+            control_api::RouteEntry::ClaudeCode,
+        )
+        .await?;
         let resolved_default_model_public_id = resolve_effective_public_id(
             &models,
             control_api::HarnessClient::ClaudeCode,
@@ -312,7 +566,17 @@ impl ClientHarnessManager {
         let inspection = inspection?;
         Ok(ClaudeCodeHarnessStatus {
             enabled: settings.enabled,
-            config_state: inspection.state,
+            config_state: if inspection.state == HarnessConfigState::Applied
+                && settings.default_model_id.as_deref().is_some_and(|id| {
+                    !models.iter().any(|m| {
+                        (m.internal_id == id || m.public_id == id)
+                            && m.visible_for(control_api::HarnessClient::ClaudeCode)
+                    })
+                }) {
+                HarnessConfigState::ModelMissing
+            } else {
+                self.sync_state(CLAUDE_CODE_HARNESS_ID, inspection.state)
+            },
             config_path,
             onboarding_path,
             base_url,
@@ -334,39 +598,36 @@ impl ClientHarnessManager {
         &self,
         config: ClaudeCodeHarnessConfig,
     ) -> Result<ClaudeCodeHarnessStatus> {
+        let op = Operation::begin(&self.store, CLAUDE_CODE_HARNESS_ID).await?;
         let existing = self.store.claude_code_harness_settings().await?;
-        let next = self
-            .store
-            .set_claude_code_harness_settings(ClaudeCodeHarnessSettings {
-                enabled: existing.enabled,
-                default_model_id: config.default_model_id,
-                opus_model_id: config.opus_model_id,
-                sonnet_model_id: config.sonnet_model_id,
-                haiku_model_id: config.haiku_model_id,
-                skip_onboarding: config.skip_onboarding,
-            })
-            .await?;
+        let next = ClaudeCodeHarnessSettings {
+            enabled: existing.enabled,
+            default_model_id: config.default_model_id,
+            opus_model_id: config.opus_model_id,
+            sonnet_model_id: config.sonnet_model_id,
+            haiku_model_id: config.haiku_model_id,
+            skip_onboarding: config.skip_onboarding,
+        };
         if next.enabled {
-            self.apply_claude_code(&next).await?;
+            self.apply_claude_code(op, &next, Intent::Apply).await?;
+        } else {
+            self.store.set_claude_code_harness_settings(next).await?;
         }
+        self.sync_errors.write().remove(CLAUDE_CODE_HARNESS_ID);
         self.claude_code_status(false).await
     }
 
     pub async fn set_claude_code_enabled(&self, enabled: bool) -> Result<ClaudeCodeHarnessStatus> {
+        let op = Operation::begin(&self.store, CLAUDE_CODE_HARNESS_ID).await?;
         let mut settings = self.store.claude_code_harness_settings().await?;
         settings.enabled = enabled;
         if enabled {
-            self.apply_claude_code(&settings).await?;
+            self.apply_claude_code(op, &settings, Intent::Apply).await?;
         } else {
-            tokio::task::spawn_blocking(claude_code::restore)
-                .await
-                .map_err(|error| {
-                    Error::Store(format!("claude code restore task failed: {error}"))
-                })??;
+            op.commit(Some(Target::Code(settings)), claude_code::restore)
+                .await?;
         }
-        self.store
-            .set_claude_code_harness_settings(settings)
-            .await?;
+        self.sync_errors.write().remove(CLAUDE_CODE_HARNESS_ID);
         self.claude_code_status(true).await
     }
 
@@ -376,7 +637,12 @@ impl ClientHarnessManager {
             .await
             .map_err(|error| Error::Store(format!("claude read config task failed: {error}")))?
             .unwrap_or(None);
-        let models = listed_models(&self.store, &self.plugins).await?;
+        let models = crate::api::byok::listed_for(
+            &self.store,
+            &self.plugins,
+            control_api::RouteEntry::ClaudeCode,
+        )
+        .await?;
         let target_model = local_model.or_else(|| {
             resolve_effective_public_id(
                 &models,
@@ -467,10 +733,370 @@ impl ClientHarnessManager {
         }
     }
 
-    async fn apply_codex(&self, settings: &CodexHarnessSettings) -> Result<()> {
+    pub async fn claude_desktop_status(
+        &self,
+        force_refresh: bool,
+    ) -> Result<ClaudeDesktopHarnessStatus> {
+        let settings = self.store.claude_desktop_harness_settings().await?;
+        let base_url = self.claude_desktop_base_url().await?;
+        let pending_restart_pids = self.claude_desktop_restart_pids.read().clone();
+        let (paths, inspection, runtimes, current_pids) = tokio::task::spawn_blocking({
+            let base_url = base_url.clone();
+            let check_pids = pending_restart_pids.is_some();
+            move || {
+                let paths = claude_desktop::current_paths()?;
+                let inspection = claude_desktop::inspect(&base_url)?;
+                let runtimes = detect::detect_claude_code_runtimes(force_refresh)
+                    .into_iter()
+                    .filter(|runtime| runtime.kind == control_api::ClientRuntimeKind::Desktop)
+                    .map(|mut runtime| {
+                        // Clear the Claude Code isolation hint on the dedicated Claude Desktop page.
+                        runtime.note = None;
+                        runtime
+                    })
+                    .collect::<Vec<_>>();
+                let current_pids = if check_pids {
+                    claude_desktop::running_pids()
+                } else {
+                    None
+                };
+                Ok::<_, Error>((paths, inspection, runtimes, current_pids))
+            }
+        })
+        .await
+        .map_err(|error| Error::Store(format!("Claude Desktop status task failed: {error}")))??;
+        let restart_required = match pending_restart_pids {
+            Some(recorded) => match current_pids {
+                Some(current) => {
+                    if claude_desktop::pids_still_running(&recorded, &current) {
+                        true
+                    } else {
+                        *self.claude_desktop_restart_pids.write() = None;
+                        false
+                    }
+                }
+                None => true,
+            },
+            None => false,
+        };
+        let models = crate::api::byok::listed_for(
+            &self.store,
+            &self.plugins,
+            control_api::RouteEntry::ClaudeDesktop,
+        )
+        .await?;
+        let chosen = settings
+            .default_model_id
+            .as_deref()
+            .or(settings.sonnet_model_id.as_deref())
+            .or(settings.opus_model_id.as_deref())
+            .or(settings.haiku_model_id.as_deref());
+        let resolved_default_model_public_id = chosen.and_then(|id| {
+            models
+                .iter()
+                .find(|model| model.internal_id == id || model.public_id == id)
+                .map(|model| model.public_id.clone())
+        });
+        let installed = settings.enabled
+            || inspection.configured
+            || runtimes.iter().any(|runtime| runtime.installed);
+        let has_token = self
+            .store
+            .harness_token(CLAUDE_DESKTOP_HARNESS_ID)
+            .await?
+            .is_some();
+        Ok(ClaudeDesktopHarnessStatus {
+            installed,
+            enabled: settings.enabled,
+            config_state: if inspection.state == HarnessConfigState::Applied
+                && settings.default_model_id.as_deref().is_some_and(|id| {
+                    !models.iter().any(|m| {
+                        (m.internal_id == id || m.public_id == id)
+                            && m.visible_for(control_api::HarnessClient::ClaudeDesktop)
+                    })
+                }) {
+                HarnessConfigState::ModelMissing
+            } else {
+                self.sync_state(CLAUDE_DESKTOP_HARNESS_ID, inspection.state)
+            },
+            config_path: paths.threep_config_path.display().to_string(),
+            profile_path: paths.profile_path.display().to_string(),
+            base_url,
+            has_token,
+            restart_required,
+            active_profile_id: inspection.active_profile_id,
+            active_profile_name: inspection.active_profile_name,
+            resolved_default_model_public_id,
+            conflict_detail: inspection.detail,
+            runtimes,
+            config: ClaudeDesktopHarnessConfig {
+                default_model_id: settings.default_model_id,
+                opus_model_id: settings.opus_model_id,
+                sonnet_model_id: settings.sonnet_model_id,
+                haiku_model_id: settings.haiku_model_id,
+            },
+        })
+    }
+
+    pub async fn update_claude_desktop_config(
+        &self,
+        config: ClaudeDesktopHarnessConfig,
+    ) -> Result<ClaudeDesktopHarnessStatus> {
+        let op = Operation::begin(&self.store, CLAUDE_DESKTOP_HARNESS_ID).await?;
+        let existing = self.store.claude_desktop_harness_settings().await?;
+        let next = ClaudeDesktopHarnessSettings {
+            enabled: existing.enabled,
+            default_model_id: config.default_model_id,
+            opus_model_id: config.opus_model_id,
+            sonnet_model_id: config.sonnet_model_id,
+            haiku_model_id: config.haiku_model_id,
+        };
+        if next.enabled {
+            self.apply_claude_desktop(op, &next, Intent::Apply).await?;
+        } else {
+            self.store.set_claude_desktop_harness_settings(next).await?;
+        }
+        self.sync_errors.write().remove(CLAUDE_DESKTOP_HARNESS_ID);
+        self.claude_desktop_status(false).await
+    }
+
+    pub async fn set_claude_desktop_enabled(
+        &self,
+        enabled: bool,
+    ) -> Result<ClaudeDesktopHarnessStatus> {
+        let op = Operation::begin(&self.store, CLAUDE_DESKTOP_HARNESS_ID).await?;
+        let mut settings = self.store.claude_desktop_harness_settings().await?;
+        settings.enabled = enabled;
+        if enabled {
+            self.apply_claude_desktop(op, &settings, Intent::Apply)
+                .await?;
+        } else {
+            if op
+                .commit(Some(Target::Desktop(settings)), claude_desktop::restore)
+                .await?
+            {
+                self.record_claude_desktop_config_change(claude_desktop::running_pids());
+            }
+        }
+        self.sync_errors.write().remove(CLAUDE_DESKTOP_HARNESS_ID);
+        self.claude_desktop_status(false).await
+    }
+
+    pub async fn test_claude_desktop(&self) -> Result<HarnessConnectivityResult> {
+        let settings = self.store.claude_desktop_harness_settings().await?;
+        let models = crate::api::byok::listed_for(
+            &self.store,
+            &self.plugins,
+            control_api::RouteEntry::ClaudeDesktop,
+        )
+        .await?;
+        let (test_route_id, chosen_slot) = if settings.sonnet_model_id.is_some() {
+            (
+                claude_desktop::SONNET_ROUTE_ID,
+                settings.sonnet_model_id.as_deref(),
+            )
+        } else if settings.default_model_id.is_some() {
+            (
+                claude_desktop::SONNET_ROUTE_ID,
+                settings.default_model_id.as_deref(),
+            )
+        } else if settings.opus_model_id.is_some() {
+            (
+                claude_desktop::OPUS_ROUTE_ID,
+                settings.opus_model_id.as_deref(),
+            )
+        } else if settings.haiku_model_id.is_some() {
+            (
+                claude_desktop::CURRENT_HAIKU_ROUTE_ID,
+                settings.haiku_model_id.as_deref(),
+            )
+        } else {
+            (claude_desktop::SONNET_ROUTE_ID, None)
+        };
+        let model = chosen_slot
+            .and_then(|id| {
+                models
+                    .iter()
+                    .find(|model| model.internal_id == id || model.public_id == id)
+            })
+            .or_else(|| {
+                models
+                    .iter()
+                    .find(|model| model.visible_for(control_api::HarnessClient::ClaudeDesktop))
+            })
+            .or_else(|| models.first());
+        let Some(model) = model else {
+            return Ok(HarnessConnectivityResult {
+                passed: false,
+                model_id: None,
+                http_status: None,
+                duration_ms: 0,
+                message: "请先为 Claude Desktop 选择一个已启用模型".into(),
+            });
+        };
+        let model_id = model.public_id.clone();
+        let token = self
+            .store
+            .ensure_harness_token(CLAUDE_DESKTOP_HARNESS_ID)
+            .await?;
+        let url = format!("{}/v1/messages", self.claude_desktop_base_url().await?);
+        let started = Instant::now();
+        let response = reqwest::Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(30))
+            .build()?
+            .post(url)
+            .bearer_auth(token)
+            .header("anthropic-version", "2023-06-01")
+            .header("x-crbyok-harness-test", "1")
+            .json(&json!({
+                "model": test_route_id,
+                "max_tokens": 32,
+                "messages": [{"role": "user", "content": "Reply with OK."}],
+                "stream": false
+            }))
+            .send()
+            .await;
+        let duration_ms = started.elapsed().as_millis() as u64;
+        match response {
+            Ok(response) => {
+                let status = response.status().as_u16();
+                let body = response.text().await.unwrap_or_default();
+                let is_ok = (200..300).contains(&status);
+                let reply_text = if is_ok {
+                    extract_messages_reply_text(&body)
+                } else {
+                    None
+                };
+                let (passed, message) = if is_ok && reply_text.is_some() {
+                    (true, format!("Claude Desktop 模型 {model_id} 调用成功"))
+                } else if is_ok {
+                    (false, format!("模型 {model_id} 返回了空响应"))
+                } else {
+                    (
+                        false,
+                        extract_error_message(&body).unwrap_or_else(|| format!("HTTP {status}")),
+                    )
+                };
+                Ok(HarnessConnectivityResult {
+                    passed,
+                    model_id: Some(model_id),
+                    http_status: Some(status),
+                    duration_ms,
+                    message,
+                })
+            }
+            Err(error) => Ok(HarnessConnectivityResult {
+                passed: false,
+                model_id: Some(model_id),
+                http_status: None,
+                duration_ms,
+                message: error.to_string(),
+            }),
+        }
+    }
+
+    async fn apply_claude_desktop(
+        &self,
+        op: Operation,
+        settings: &ClaudeDesktopHarnessSettings,
+        intent: Intent,
+    ) -> Result<()> {
+        let models = crate::api::byok::listed_for(
+            &self.store,
+            &self.plugins,
+            control_api::RouteEntry::ClaudeDesktop,
+        )
+        .await?;
+        let find_model = |id: Option<&str>| -> Option<&ListedModel> {
+            let trimmed = id.map(str::trim).filter(|value| !value.is_empty())?;
+            models
+                .iter()
+                .find(|model| model.internal_id == trimmed || model.public_id == trimmed)
+        };
+        let auto_model = models
+            .iter()
+            .find(|model| model.visible_for(control_api::HarnessClient::ClaudeDesktop))
+            .or_else(|| models.first());
+        let base_model = find_model(settings.default_model_id.as_deref())
+            .or_else(|| find_model(settings.sonnet_model_id.as_deref()))
+            .or_else(|| find_model(settings.opus_model_id.as_deref()))
+            .or_else(|| find_model(settings.haiku_model_id.as_deref()))
+            .or(auto_model);
+
+        let build_slot = |route_id: &str, explicit: Option<&str>| {
+            let target = find_model(explicit).or(base_model);
+            claude_desktop::InferenceModelSpec {
+                name: route_id.to_owned(),
+                label_override: Some(
+                    target
+                        .map(format_model_label)
+                        .unwrap_or_else(|| "CR BYOK".to_owned()),
+                ),
+                supports_1m: target.is_some_and(claude_model_is_1m),
+            }
+        };
+
+        let haiku_target = find_model(settings.haiku_model_id.as_deref()).or(base_model);
+        let haiku_route_id = haiku_target
+            .map(|model| claude_desktop::published_haiku_route_id(&model.raw_model_id))
+            .unwrap_or(claude_desktop::CURRENT_HAIKU_ROUTE_ID);
+
+        let token = self
+            .store
+            .ensure_harness_token(CLAUDE_DESKTOP_HARNESS_ID)
+            .await?;
+        let spec = claude_desktop::ApplySpec {
+            base_url: self.claude_desktop_base_url().await?,
+            token,
+            models: vec![
+                build_slot(
+                    claude_desktop::SONNET_ROUTE_ID,
+                    settings.sonnet_model_id.as_deref(),
+                ),
+                build_slot(
+                    claude_desktop::OPUS_ROUTE_ID,
+                    settings.opus_model_id.as_deref(),
+                ),
+                build_slot(haiku_route_id, settings.haiku_model_id.as_deref()),
+            ],
+        };
+        let target = matches!(intent, Intent::Apply).then(|| Target::Desktop(settings.clone()));
+        let changed = op
+            .commit(target, move || match intent {
+                Intent::Apply => claude_desktop::apply(&spec),
+                Intent::Refresh { startup } => claude_desktop::refresh(&spec, startup),
+            })
+            .await?;
+        if changed {
+            self.record_claude_desktop_config_change(claude_desktop::running_pids());
+        }
+        Ok(())
+    }
+
+    fn record_claude_desktop_config_change(&self, running_pids: Option<Vec<u32>>) {
+        let mut slot = self.claude_desktop_restart_pids.write();
+        match running_pids {
+            Some(pids) if !pids.is_empty() => *slot = Some(pids),
+            Some(_) => *slot = None,
+            None => {}
+        }
+    }
+
+    async fn apply_codex(
+        &self,
+        op: Operation,
+        settings: &CodexHarnessSettings,
+        intent: Intent,
+    ) -> Result<()> {
         let base_url = self.codex_base_url().await?;
         let token = self.store.ensure_harness_token(CODEX_HARNESS_ID).await?;
-        let models = listed_models(&self.store, &self.plugins).await?;
+        let models = crate::api::byok::listed_for(
+            &self.store,
+            &self.plugins,
+            control_api::RouteEntry::Codex,
+        )
+        .await?;
         let explicit_model = settings.default_model_id.as_deref().and_then(|id| {
             models
                 .iter()
@@ -502,18 +1128,33 @@ impl ClientHarnessManager {
             catalog_json: Some(catalog_json),
             catalog_efforts,
         };
-        tokio::task::spawn_blocking(move || codex::apply(&spec))
-            .await
-            .map_err(|error| Error::Store(format!("codex apply task failed: {error}")))?
+        let target = matches!(intent, Intent::Apply).then(|| Target::Codex(settings.clone()));
+        op.commit(target, move || match intent {
+            Intent::Apply => codex::apply(&spec),
+            Intent::Refresh { startup } => codex::refresh(&spec, startup),
+        })
+        .await?;
+
+        Ok(())
     }
 
-    async fn apply_claude_code(&self, settings: &ClaudeCodeHarnessSettings) -> Result<()> {
+    async fn apply_claude_code(
+        &self,
+        op: Operation,
+        settings: &ClaudeCodeHarnessSettings,
+        intent: Intent,
+    ) -> Result<()> {
         let base_url = self.claude_code_base_url().await?;
         let token = self
             .store
             .ensure_harness_token(CLAUDE_CODE_HARNESS_ID)
             .await?;
-        let models = listed_models(&self.store, &self.plugins).await?;
+        let models = crate::api::byok::listed_for(
+            &self.store,
+            &self.plugins,
+            control_api::RouteEntry::ClaudeCode,
+        )
+        .await?;
         // Auto-select the first visible model when no default/slot was explicitly picked,
         // so enabling Claude Code takeover immediately overrides both provider and models.
         let default_pair = resolve_effective_model_pair(
@@ -607,9 +1248,14 @@ impl ClientHarnessManager {
             model_picker_options,
             skip_onboarding: settings.skip_onboarding,
         };
-        tokio::task::spawn_blocking(move || claude_code::apply(&spec))
-            .await
-            .map_err(|error| Error::Store(format!("claude code apply task failed: {error}")))?
+        let target = matches!(intent, Intent::Apply).then(|| Target::Code(settings.clone()));
+        op.commit(target, move || match intent {
+            Intent::Apply => claude_code::apply(&spec),
+            Intent::Refresh { startup } => claude_code::refresh(&spec, startup),
+        })
+        .await?;
+
+        Ok(())
     }
 }
 
@@ -648,7 +1294,7 @@ fn model_is_known_1m_family(raw_model_id: &str) -> bool {
         || dashed.starts_with("gemini-3")
 }
 
-fn claude_model_is_1m(model: &ListedModel) -> bool {
+pub(crate) fn claude_model_is_1m(model: &ListedModel) -> bool {
     if has_1m_suffix(&model.public_id) || has_1m_suffix(&model.raw_model_id) {
         return true;
     }
@@ -777,7 +1423,7 @@ fn build_claude_capabilities_env(
     (!out.is_empty()).then_some(out)
 }
 
-fn format_model_label(model: &ListedModel) -> String {
+pub(crate) fn format_model_label(model: &ListedModel) -> String {
     if model.group_label.is_empty()
         || model
             .display_name

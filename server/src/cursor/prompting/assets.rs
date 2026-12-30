@@ -68,6 +68,7 @@ pub struct ModeAssets {
 #[derive(Clone, Debug)]
 pub struct PromptAssets {
     modes: [ModeAssets; 7],
+    pub(super) image_generation: String,
 }
 
 impl PromptAssets {
@@ -128,6 +129,9 @@ impl PromptAssets {
             });
         }
         Ok(Self {
+            image_generation: normalize_lf(asset("image_generation.md")?.ok_or_else(|| {
+                Error::Config("missing Cursor image generation instructions".into())
+            })?),
             modes: modes
                 .try_into()
                 .map_err(|_| Error::Config("incomplete Cursor prompt mode catalog".into()))?,

@@ -26,7 +26,7 @@ export function CursorErrorSettingsCard() {
         <div className={styles.row}>
           <div className={styles.rowLabel}>
             <strong>{t("本地化 Cursor 错误提示")}</strong>
-            <small>{t("默认开启；在非英文界面下为常见上游与网络错误补充易懂原因和排查建议，并在下方完整保留原始报错。英文界面始终原样透传。")}</small>
+            <small>{t("保留原始报错，在非英文界面补充排查建议。")}</small>
           </div>
           <Switch
             label={t("本地化 Cursor 错误提示")}

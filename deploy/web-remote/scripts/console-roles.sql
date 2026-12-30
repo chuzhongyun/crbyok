@@ -1,0 +1,20 @@
+-- Run by the database owner only after successful application schema migrations.
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC;
+REVOKE ALL ON DATABASE accounts FROM PUBLIC;
+GRANT CONNECT ON DATABASE accounts TO remote_app,remote_cleanup,remote_console,remote_directory;
+GRANT USAGE ON SCHEMA site TO remote_console,remote_directory;
+GRANT SELECT ON site.directory,site.health,site.staff_health,site.staff,site.requests,site.audit,site.cases TO remote_console;
+GRANT INSERT ON site.audit,site.requests TO remote_console;
+GRANT UPDATE(reviewer,reviewer_version,status) ON site.requests TO remote_console;
+GRANT UPDATE(decision,version) ON site.cases TO remote_console;
+GRANT SELECT,INSERT,UPDATE,DELETE ON site.sessions TO remote_console;
+GRANT EXECUTE ON FUNCTION site.active_role,site.lookup,site.reveal TO remote_console;
+GRANT SELECT ON site.members TO remote_directory;
+GRANT INSERT(issuer,subject,email,verified,registered,snapshot),UPDATE(email,verified,snapshot,missing_since) ON site.members TO remote_directory;
+GRANT SELECT(staff_synced),UPDATE(synced,staff_synced) ON site.settings TO remote_directory;
+GRANT SELECT(issuer,subject,login_after),UPDATE(login_after) ON site.staff TO remote_directory;
+GRANT EXECUTE ON FUNCTION site.manage_staff TO remote_console;
+GRANT EXECUTE ON FUNCTION site.activate TO remote_console;
+GRANT INSERT(email,role,creator,creator_version,kind) ON site.invites TO remote_console;
+GRANT SELECT,UPDATE(issuer,subject,delivered,next_attempt) ON site.invites TO remote_directory;

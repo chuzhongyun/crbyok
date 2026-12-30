@@ -53,6 +53,7 @@ async fn local_markdown_rules_land_in_the_request_context_message() {
     let mut output = handle.subscribe();
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: 0,
             message: Box::new(user_run()),
         })
@@ -76,6 +77,7 @@ async fn local_markdown_rules_land_in_the_request_context_message() {
         {
             handle
                 .command(TransportCommand::Append {
+                    http_version: None,
                     seqno: append_seqno,
                     message: Box::new(set_blob_result(kv.id)),
                 })

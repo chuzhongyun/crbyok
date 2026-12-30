@@ -7,7 +7,8 @@ use std::{
     },
 };
 
-use tokio::sync::Mutex;
+use tokio::sync::{oneshot, Mutex};
+use tokio_util::sync::CancellationToken;
 
 use crate::{cursor::protocol::proto::agent::v1 as pb, model::ToolCall, Error, Result};
 
@@ -15,6 +16,7 @@ use super::edit::EditWrite;
 
 #[derive(Clone, Default)]
 pub struct CursorToolRuntime {
+    pub(super) image_cancel: Arc<parking_lot::Mutex<CancellationToken>>,
     next_id: Arc<AtomicU32>,
     execs: Arc<Mutex<HashMap<u32, PendingExec>>>,
     interactions: Arc<Mutex<HashMap<u32, PendingInteraction>>>,
@@ -34,12 +36,14 @@ pub(crate) struct PendingExec {
 pub(crate) enum ExecStage {
     Direct,
     DynamicMcp(pb::McpToolDefinition),
+    ImageWrite(oneshot::Sender<pb::WriteResult>),
     EditRead,
     EditWrite(EditWrite),
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct ExecContext {
+    pub images: Option<Arc<super::image::ImageContext>>,
     pub conversation_id: String,
     pub root_conversation_id: String,
     pub default_subagent_model: String,
@@ -114,6 +118,7 @@ impl ExecContext {
 }
 
 pub(crate) struct PendingInteraction {
+    pub image_reply: Option<oneshot::Sender<pb::InteractionResponse>>,
     pub call: ToolCall,
     pub started_at_ms: u64,
 }
@@ -121,6 +126,7 @@ pub(crate) struct PendingInteraction {
 impl CursorToolRuntime {
     pub(crate) fn next_run(&self) -> Self {
         Self {
+            image_cancel: Default::default(),
             next_id: self.next_id.clone(),
             execs: Arc::new(Mutex::new(HashMap::new())),
             interactions: Arc::new(Mutex::new(HashMap::new())),
@@ -174,7 +180,7 @@ impl CursorToolRuntime {
         .await
     }
 
-    async fn reserve_exec_stage(
+    pub(super) async fn reserve_exec_stage(
         &self,
         call: &ToolCall,
         context: &ExecContext,
@@ -197,10 +203,19 @@ impl CursorToolRuntime {
     }
 
     pub async fn reserve_interaction(&self, call: &ToolCall) -> Result<u32> {
+        self.reserve_query(call, None).await
+    }
+
+    pub(super) async fn reserve_query(
+        &self,
+        call: &ToolCall,
+        image_reply: Option<oneshot::Sender<pb::InteractionResponse>>,
+    ) -> Result<u32> {
         let id = self.next_id()?;
         self.interactions.lock().await.insert(
             id,
             PendingInteraction {
+                image_reply,
                 call: call.clone(),
                 started_at_ms: now_ms(),
             },
@@ -277,6 +292,7 @@ impl CursorToolRuntime {
     }
 
     pub async fn drain_running(&self) -> Vec<u32> {
+        std::mem::take(&mut *self.image_cancel.lock()).cancel();
         let mut entries = self.execs.lock().await;
         let mut ids = entries.drain().map(|(id, _)| id).collect::<Vec<_>>();
         ids.sort_unstable();
@@ -287,6 +303,7 @@ impl CursorToolRuntime {
     }
 
     pub async fn interrupt_for_run_replacement(&self) -> Vec<u32> {
+        std::mem::take(&mut *self.image_cancel.lock()).cancel();
         let mut execs = self.execs.lock().await;
         let mut abort_ids = execs.keys().copied().collect::<Vec<_>>();
         let mut interrupted_ids = abort_ids.clone();
@@ -305,6 +322,7 @@ impl CursorToolRuntime {
     }
 
     pub async fn interrupt_for_message(&self) -> Vec<u32> {
+        std::mem::take(&mut *self.image_cancel.lock()).cancel();
         let (abort_ids, interrupted_ids) = {
             let mut entries = self.execs.lock().await;
             let mut abort_ids = Vec::new();

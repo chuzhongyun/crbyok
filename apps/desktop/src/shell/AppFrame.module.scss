@@ -1,6 +1,5 @@
 .shell {
-  --app-edge: 8px;
-  --app-menu-width: 206px;
+  --app-menu-width: 204px;
   --window-safe-top: var(--window-header-height);
   --window-menu-top: var(--window-safe-top);
   --window-corner-safe-bottom: 0px;
@@ -10,13 +9,7 @@
   overflow: hidden;
   background: var(--vscode-editor-background);
 
-  &[data-cursor-label="grok_build"] {
-    --app-menu-width: 214px;
-  }
-
-  &[data-cursor-label="both"] {
-    --app-menu-width: 246px;
-  }
+  &:lang(en), &:lang(pt) { --app-menu-width: 236px; }
 }
 
 .windows {

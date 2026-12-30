@@ -1,0 +1,32 @@
+{
+  "name": "crbyok-web-remote",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "npm run build:crypto && vite build",
+    "test": "vitest run",
+    "test:auth": "playwright test --config playwright.auth.config.ts",
+    "test:e2e": "cargo build -p web-relay -p crbyok-server --bin web-relay --example noise_peer --example remote_web_fixture && npm run build && playwright test",
+    "check": "npm run typecheck && npm run build && npm run test && npm run test:e2e",
+    "build:crypto": "bash scripts/build-crypto.sh"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.0",
+    "@types/node": "22.20.8",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vitest": "3.2.4"
+  },
+  "dependencies": {
+    "@crbyok/remote-ui": "file:../../packages/remote-ui",
+    "@tanstack/react-virtual": "^3.14.28",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
+  }
+}

@@ -12,7 +12,6 @@ import { Select } from "../../ui/Select";
 import { SettingRow } from "../../ui/SettingRow";
 import { TitledCard } from "../../ui/TitledCard";
 import { themeOptions } from "../../design/theme";
-import { ValueEstimationSettingsRow } from "./ValueEstimationSettingsRow";
 import styles from "./AppearanceSettingsCard.module.scss";
 
 export function AppearanceSettingsCard() {
@@ -30,11 +29,12 @@ export function AppearanceSettingsCard() {
             {themeOptions.map(({ id }) => (
               <Button
                 className={theme === id ? styles.selected : ""}
+                data-scheme={id}
                 key={id}
                 aria-pressed={theme === id}
                 onClick={() => preferences.setTheme(id)}
               >
-                {id === "system" ? t("跟随系统") : id === "default-dark" ? t("默认暗色") : t("默认亮色")}
+                {id === "system" ? t("跟随系统主题") : id === "default-dark" ? t("默认暗色") : t("默认亮色")}
               </Button>
             ))}
           </div>
@@ -42,7 +42,7 @@ export function AppearanceSettingsCard() {
       />
       <SettingRow
         title={<strong>{t("界面语言")}</strong>}
-        description={t("默认跟随操作系统；不支持的系统语言使用英文。当前：{language}", { language: locale === "zh-CN" ? "简体中文" : locale === "pt-BR" ? "Português (Brasil)" : "English" })}
+        description={preference === "system" && t("当前语言：{language}", { language: locale === "zh-CN" ? "简体中文" : locale === "pt-BR" ? "Português (Brasil)" : "English" })}
         control={
           <div className={styles.selectControl}>
             <Select
@@ -61,7 +61,7 @@ export function AppearanceSettingsCard() {
       />
       <SettingRow
         title={<strong>{t("界面模式")}</strong>}
-        description={t("简单模式只显示日常配置；专家模式额外显示端口和存储维护等高级选项。")}
+        description={t("专家模式可配置端口、维护存储。")}
         control={
           <div className={styles.selectControl}>
             <Select
@@ -78,7 +78,7 @@ export function AppearanceSettingsCard() {
       />
       <SettingRow
         title={<strong>{t("插件账号显示")}</strong>}
-        description={t("控制插件账号名称的隐私打码方式，不影响套餐与额度显示。")}
+        description={t("仅隐藏账号名称，套餐与额度仍可见。")}
         control={
           <div className={styles.selectControl}>
             <Select
@@ -94,10 +94,8 @@ export function AppearanceSettingsCard() {
           </div>
         }
       />
-      <ValueEstimationSettingsRow />
       <SettingRow
         title={<strong>{t("Cursor 显示名称")}</strong>}
-        description={t("彩蛋：切换侧边栏与界面中 Cursor 的显示名称，侧边栏宽度会随选项自动调整。")}
         control={
           <div className={styles.selectControl}>
             <Select
@@ -106,7 +104,6 @@ export function AppearanceSettingsCard() {
               options={[
                 { value: "cursor", label: "Cursor" },
                 { value: "grok_build", label: "Grok Build" },
-                { value: "both", label: "Cursor / Grok Build" },
               ]}
               onChange={(value) => preferences.setCursorDisplayNameMode(value as CursorDisplayNameMode)}
             />

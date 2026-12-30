@@ -30,6 +30,8 @@ pub struct ProviderDefinition {
     #[serde(default)]
     pub resource_type: Option<String>,
     pub has_models: bool,
+    #[serde(default)]
+    pub supports_image_generation: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -170,6 +172,8 @@ pub struct PluginProviderDescriptor {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginModelDescriptor {
+    pub pending: bool,
+    pub configured_clients: Vec<HarnessClient>,
     /// 稳定模型 ID:`plugin:<plugin>/<provider>/<model>`。
     pub id: String,
     pub plugin_id: String,
@@ -182,6 +186,10 @@ pub struct PluginModelDescriptor {
     pub provider_type: String,
     pub max_output_tokens: Option<u64>,
     pub images: bool,
+    #[serde(default)]
+    pub image_generation: bool,
+    #[serde(default)]
+    pub supports_image_generation: bool,
     pub enabled: bool,
     #[serde(default = "HarnessClient::all")]
     pub visible_clients: Vec<HarnessClient>,
@@ -388,14 +396,32 @@ impl PluginModelDescriptor {
             plugin_name: plugin_name.to_owned(),
             provider_id: provider.id.clone(),
             model_id: model.id.clone(),
-            display_name: model.display_name.clone(),
+            display_name: model
+                .custom_name
+                .clone()
+                .unwrap_or_else(|| model.display_name.clone()),
             description: model.description.clone(),
             icon: icon.to_owned(),
             provider_type: provider.provider_type.clone(),
             max_output_tokens: model.max_output_tokens,
             images: model.images,
+            image_generation: model.image_generation,
+            supports_image_generation: provider.supports_image_generation,
             enabled: model.enabled,
-            visible_clients,
+            pending: model.pending,
+            configured_clients: model
+                .visible_clients
+                .clone()
+                .unwrap_or_else(HarnessClient::all),
+            visible_clients: visible_clients
+                .into_iter()
+                .filter(|client| {
+                    model
+                        .visible_clients
+                        .as_ref()
+                        .is_none_or(|clients| clients.contains(client))
+                })
+                .collect(),
         }
     }
 }

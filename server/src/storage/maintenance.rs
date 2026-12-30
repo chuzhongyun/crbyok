@@ -13,7 +13,7 @@ use super::{available_bytes, CasSweepReport, Store};
 
 /// `PRAGMA auto_vacuum` values.
 const AUTO_VACUUM_NONE: i64 = 0;
-const AUTO_VACUUM_INCREMENTAL: i64 = 2;
+pub(super) const AUTO_VACUUM_INCREMENTAL: i64 = 2;
 /// Headroom the rewrite needs beyond the live pages it copies.
 const VACUUM_SPACE_MARGIN_BYTES: i64 = 256 * 1024 * 1024;
 
@@ -52,11 +52,12 @@ pub enum VacuumSkip {
 
 impl Store {
     /// Sweeps expired CAS objects, truncates the WAL, and reclaims free pages
-    /// without running any schema DDL.
+    /// and completes any deferred recovery indexes.
     pub async fn maintain(&self, convert_auto_vacuum: bool) -> Result<MaintenanceStatus> {
         // Holds off Run writes for the duration; the conversion below rewrites
         // the entire file.
         let _write = self.writes.lock_low().await;
+        super::migrations::recovery_indexes(&mut *self.pool.acquire().await?).await?;
         let before = self.storage_report().await?;
         let mut status = MaintenanceStatus {
             auto_vacuum: before.auto_vacuum,
@@ -116,7 +117,7 @@ impl Store {
     }
 
     /// Truncates the WAL so freed pages stop occupying it.
-    async fn truncate_wal(&self) -> Result<()> {
+    pub(super) async fn truncate_wal(&self) -> Result<()> {
         if self.is_memory() {
             return Ok(());
         }
@@ -133,6 +134,15 @@ impl Store {
     /// connection. The pool has 8 connections and the two statements would
     /// otherwise land on different ones, silently discarding the setting.
     async fn convert_to_incremental_vacuum(&self) -> Result<bool> {
+        // VACUUM may renumber rowids. Complete the pending rebuild before rewriting.
+        if sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM overview_rebuild)")
+            .fetch_one(&self.pool)
+            .await?
+        {
+            return Err(crate::Error::Store(
+                "overview rebuild in progress; retry maintenance when complete".into(),
+            ));
+        }
         let mut connection = self.pool.acquire().await?;
         sqlx::query(&format!("PRAGMA auto_vacuum = {AUTO_VACUUM_INCREMENTAL}"))
             .execute(&mut *connection)
@@ -156,7 +166,7 @@ impl Store {
     /// `incremental_vacuum` is a no-op unless the file already uses
     /// `incremental` auto-vacuum, so the mode is checked rather than reporting a
     /// success that did nothing.
-    async fn reclaim_free_pages(&self) -> Result<bool> {
+    pub(super) async fn reclaim_free_pages(&self) -> Result<bool> {
         let mode: i64 = sqlx::query_scalar("PRAGMA auto_vacuum")
             .fetch_one(&self.pool)
             .await?;
@@ -167,12 +177,13 @@ impl Store {
             );
             return Ok(false);
         }
-        sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
-            .execute(&self.pool)
-            .await?;
+        self.truncate_wal().await?;
         sqlx::query("PRAGMA incremental_vacuum")
             .execute(&self.pool)
             .await?;
+        // The vacuum itself writes a WAL transaction. Return its pages to
+        // the filesystem before reporting the new physical footprint.
+        self.truncate_wal().await?;
         Ok(true)
     }
 }

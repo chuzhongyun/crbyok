@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { VirtualList } from "../../ui/VirtualList";
 import styles from "./VirtualPage.module.scss";
 
@@ -14,7 +14,14 @@ export type VirtualPageSection = {
  * Section heights are estimates only; TanStack Virtual measures each rendered
  * section, so a chart that grows after data arrives does not overlap the next.
  */
-export function VirtualPage({ title, sections, className, contentClassName }: { title?: ReactNode; sections: VirtualPageSection[]; className?: string; contentClassName?: string }) {
+export function VirtualPage({ sections, className, contentClassName, scrollKey }: { scrollKey?: string; sections: VirtualPageSection[]; className?: string; contentClassName?: string }) {
+  const viewport = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (viewport.current) {
+      viewport.current.scrollTop = 0;
+      viewport.current.dataset.scrolled = "false";
+    }
+  }, [scrollKey]);
   const rootClassName = [styles.root, "scroll-shadow-top", className].filter(Boolean).join(" ");
   const innerClassName = [styles.content, contentClassName].filter(Boolean).join(" ");
 
@@ -23,6 +30,7 @@ export function VirtualPage({ title, sections, className, contentClassName }: { 
   if (sections.length <= 1) {
     const section = sections[0];
     return <div
+      ref={viewport}
       className={rootClassName}
       style={{ overflowY: "auto", overflowX: "hidden", minHeight: 0 }}
       onScroll={(event) => {
@@ -31,7 +39,6 @@ export function VirtualPage({ title, sections, className, contentClassName }: { 
     >
       <div className={innerClassName}>
         {section && <section className={styles.section}>
-          {title != null && <div className={styles.title}>{title}</div>}
           {section.content}
         </section>}
       </div>
@@ -47,8 +54,7 @@ export function VirtualPage({ title, sections, className, contentClassName }: { 
     className={rootClassName}
     contentClassName={innerClassName}
   >
-    {(section, index) => <section className={styles.section}>
-      {index === 0 && title != null && <div className={styles.title}>{title}</div>}
+    {(section) => <section className={styles.section}>
       {section.content}
     </section>}
   </VirtualList>;

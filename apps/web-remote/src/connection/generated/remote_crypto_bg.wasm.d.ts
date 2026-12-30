@@ -1,0 +1,36 @@
+/* tslint:disable */
+/* eslint-disable */
+export const memory: WebAssembly.Memory;
+export const __wbg_accountdevice_free: (a: number, b: number) => void;
+export const __wbg_browserattempt_free: (a: number, b: number) => void;
+export const __wbg_webhandshake_free: (a: number, b: number) => void;
+export const __wbg_webtransport_free: (a: number, b: number) => void;
+export const accountdevice_attempt: (a: number, b: number, c: number, d: number, e: number, f: number, g: bigint, h: bigint, i: bigint) => [number, number, number];
+export const accountdevice_data_prologue: (a: number, b: number, c: number, d: number, e: bigint, f: number, g: number, h: number, i: number) => [number, number, number, number];
+export const accountdevice_new: (a: number, b: number, c: bigint, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number, number];
+export const accountdevice_prologue: (a: number, b: number, c: number, d: number, e: bigint) => [number, number, number, number];
+export const accountdevice_register_browser: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
+export const accountdevice_respond: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
+export const accountdevice_verify: (a: number, b: number, c: number) => number;
+export const accountdevice_verify_grant: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+export const accountdevice_verify_response: (a: number, b: number, c: number, d: number, e: number) => number;
+export const browserattempt_code: (a: number) => [number, number];
+export const browserattempt_commitment: (a: number) => [number, number];
+export const browserattempt_verify: (a: number, b: number, c: number, d: number) => number;
+export const generate_identity: () => [number, number, number, number];
+export const signing_public: (a: number, b: number) => [number, number, number, number];
+export const webhandshake_finish: (a: number, b: number, c: number) => [number, number, number];
+export const webhandshake_new: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
+export const webhandshake_peer: (a: number) => [number, number, number, number];
+export const webhandshake_read: (a: number, b: number, c: number) => [number, number, number, number];
+export const webhandshake_verification_code: (a: number) => [number, number, number, number];
+export const webhandshake_write: (a: number, b: number, c: number) => [number, number, number, number];
+export const webtransport_read: (a: number, b: number, c: number) => [number, number, number, number];
+export const webtransport_write: (a: number, b: number, c: number) => [number, number, number, number];
+export const __wbindgen_exn_store: (a: number) => void;
+export const __externref_table_alloc: () => number;
+export const __wbindgen_externrefs: WebAssembly.Table;
+export const __wbindgen_malloc: (a: number, b: number) => number;
+export const __externref_table_dealloc: (a: number) => void;
+export const __wbindgen_free: (a: number, b: number, c: number) => void;
+export const __wbindgen_start: () => void;

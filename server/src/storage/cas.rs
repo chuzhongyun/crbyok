@@ -364,6 +364,13 @@ impl Store {
     /// Startup: removes staging/trash leftovers, retries interrupted deletes,
     /// and counts metadata rows whose payload is missing.
     pub async fn recover_objects(&self) -> Result<CasSweepReport> {
+        let mut report = self.recover_object_writes().await?;
+        report.missing_objects = self.audit_live_objects().await?;
+        Ok(report)
+    }
+
+    /// Must finish before accepting any new object writes or starting GC.
+    pub(crate) async fn recover_object_writes(&self) -> Result<CasSweepReport> {
         let mut report = CasSweepReport {
             cleaned_entries: self.objects.clean_transient(None).await?,
             ..CasSweepReport::default()
@@ -374,63 +381,67 @@ impl Store {
         .fetch_all(&self.pool)
         .await?;
         for raw in deleting {
-            let Ok(blob_id) = BlobId::from_bytes(&raw) else {
-                continue;
-            };
+            let blob_id = BlobId::from_bytes(&raw)?;
             if self.finish_delete(&blob_id).await? {
                 report.removed_objects += 1;
             } else {
                 report.failed_deletes += 1;
             }
         }
-        let live = sqlx::query_as::<_, (Vec<u8>, i64)>(
-            "SELECT digest, byte_count FROM cas_objects
-             WHERE state = 'live' ORDER BY created_at_ms LIMIT 10000",
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        for (raw, _) in live {
-            let Ok(blob_id) = BlobId::from_bytes(&raw) else {
-                continue;
-            };
-            if !self.objects.contains_file(&blob_id).await {
-                report.missing_objects += 1;
-                tracing::warn!(
-                    digest = %blob_id.to_hex(),
-                    "CAS metadata row has no payload file"
+        Ok(report)
+    }
+
+    /// Diagnostic only. Recheck missing entries against the live set because
+    /// retention can legitimately remove an object after the initial query.
+    pub(crate) async fn audit_live_objects(&self) -> Result<i64> {
+        let live = sqlx::query_scalar::<_, Vec<u8>>(
+            "SELECT digest FROM cas_objects WHERE state = 'live' ORDER BY created_at_ms LIMIT 10000",
+        ).fetch_all(&self.pool).await?;
+        let mut missing = 0;
+        for batch in live.chunks(128) {
+            let mut candidates = Vec::new();
+            for raw in batch {
+                let Ok(id) = BlobId::from_bytes(raw) else {
+                    continue;
+                };
+                if !self.objects.contains_file(&id).await {
+                    candidates.push(raw);
+                }
+            }
+            if !candidates.is_empty() {
+                let mut query = sqlx::QueryBuilder::<sqlx::Sqlite>::new(
+                    "SELECT COUNT(*) FROM cas_objects WHERE state = 'live' AND digest IN (",
                 );
+                let mut list = query.separated(",");
+                for raw in candidates {
+                    list.push_bind(raw);
+                }
+                query.push(")");
+                missing += query
+                    .build_query_scalar::<i64>()
+                    .fetch_one(&self.pool)
+                    .await?;
             }
         }
-        if !report.is_empty() {
-            tracing::info!(
-                removed_objects = report.removed_objects,
-                cleaned_entries = report.cleaned_entries,
-                missing_objects = report.missing_objects,
-                failed_deletes = report.failed_deletes,
-                "CAS recovery finished"
-            );
-        }
-        Ok(report)
+        Ok(missing)
     }
 
     /// Deletes objects no typed owner references once their category cutoff has
     /// passed. Referenced objects are never removed, whatever their age.
     pub async fn sweep_objects(&self, cutoffs: &SweepCutoffs) -> Result<CasSweepReport> {
         let rows = sqlx::query_as::<_, (Vec<u8>, i64, String, i64)>(
-            "SELECT digest, byte_count, kind, created_at_ms FROM cas_objects
-             WHERE state = 'live'
-               AND NOT EXISTS (
-                   SELECT 1 FROM message_attachments a WHERE a.digest = cas_objects.digest
-               )
-               AND NOT EXISTS (
-                   SELECT 1 FROM cursor_run_trace_artifacts t
-                   WHERE t.digest = cas_objects.digest
-               )
-               AND created_at_ms < CASE kind
+            "SELECT c.digest, c.byte_count, c.kind, c.created_at_ms FROM cas_objects c
+             WHERE c.state = 'live'
+               AND c.created_at_ms < CASE c.kind
                    WHEN 'cache' THEN ?1
                    WHEN 'trace' THEN ?2
                    ELSE ?3
-               END",
+               END
+               AND c.digest NOT IN (
+                   SELECT digest FROM message_attachments
+                   UNION ALL
+                   SELECT digest FROM cursor_run_trace_artifacts
+               )",
         )
         .bind(cutoffs.cache_cutoff_ms)
         .bind(cutoffs.trace_cutoff_ms)

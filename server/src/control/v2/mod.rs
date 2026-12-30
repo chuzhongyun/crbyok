@@ -5,6 +5,7 @@
 //! removed.
 mod about;
 mod calls;
+mod diagnostics;
 mod error;
 mod harness;
 mod mapping;
@@ -14,7 +15,10 @@ mod overview;
 mod plugins;
 mod promotions;
 mod providers;
+mod remote;
+mod routing_groups;
 mod settings;
+pub(crate) mod startup;
 mod storage;
 
 use axum::{
@@ -27,11 +31,25 @@ use crate::control::ControlService;
 
 use error::ApiError;
 
-pub(crate) fn router() -> Router<ControlService> {
-    Router::new()
+pub(crate) fn router(startup: Option<startup::Startup>) -> Router<ControlService> {
+    let routes = Router::new()
         // Meta & overview
         .route("/meta", get(meta::get))
         .route("/overview", get(overview::get))
+        .route(
+            "/routing-groups",
+            get(routing_groups::list).post(routing_groups::create),
+        )
+        .route("/routing-groups/preview", post(routing_groups::preview))
+        .route(
+            "/routing-groups/{id}",
+            get(routing_groups::get)
+                .put(routing_groups::update)
+                .delete(routing_groups::remove),
+        )
+        .route("/routing-groups/{id}/health", get(routing_groups::health))
+        .route("/routing-groups/{id}/test", post(routing_groups::test))
+        .route("/routing-groups/{id}/reset", post(routing_groups::reset))
         // Providers
         .route("/providers", get(providers::list).post(providers::create))
         .route("/providers/import-magpie", post(providers::import_magpie))
@@ -39,6 +57,10 @@ pub(crate) fn router() -> Router<ControlService> {
         .route(
             "/providers/{provider_id}",
             put(providers::update).delete(providers::remove),
+        )
+        .route(
+            "/providers/{provider_id}/reachability",
+            post(providers::reachability),
         )
         .route(
             "/providers/{provider_id}/discover",
@@ -78,8 +100,21 @@ pub(crate) fn router() -> Router<ControlService> {
         )
         .route("/harness/cursor/ca/reinstall", post(harness::reinstall_ca))
         .route("/harness/cursor/enabled", put(harness::set_enabled))
+        .route(
+            "/harness/cursor/official-models",
+            put(harness::set_official_models),
+        )
+        .route("/harness/cursor/http2", put(harness::set_http2))
         .route("/harness/cursor/auto-update", put(harness::set_auto_update))
+        .route(
+            "/harness/cursor/molten-relay",
+            put(harness::set_molten_relay),
+        )
         .route("/harness/cursor/restart", post(harness::restart_cursor))
+        .route(
+            "/harness/cursor/account/switch",
+            post(harness::switch_account),
+        )
         .route("/harness/cursor/selftest", post(harness::self_test))
         .route(
             "/harness/cursor/ca/user-trust",
@@ -104,7 +139,52 @@ pub(crate) fn router() -> Router<ControlService> {
             put(harness::claude_code_set_enabled),
         )
         .route("/harness/claude-code/test", post(harness::claude_code_test))
-        .route("/diagnostics", get(harness::download_diagnostics))
+        .route(
+            "/harness/claude-desktop/status",
+            get(harness::claude_desktop_status),
+        )
+        .route(
+            "/harness/claude-desktop/config",
+            put(harness::claude_desktop_update_config),
+        )
+        .route(
+            "/harness/claude-desktop/enabled",
+            put(harness::claude_desktop_set_enabled),
+        )
+        .route(
+            "/harness/claude-desktop/test",
+            post(harness::claude_desktop_test),
+        )
+        .route(
+            "/harness/claude-desktop/localization/status",
+            get(harness::claude_desktop_l10n_status),
+        )
+        .route(
+            "/harness/claude-desktop/localization/check-update",
+            get(harness::claude_desktop_l10n_check_update),
+        )
+        .route(
+            "/harness/claude-desktop/localization/install",
+            post(harness::claude_desktop_l10n_install),
+        )
+        .route(
+            "/harness/claude-desktop/localization/restore",
+            post(harness::claude_desktop_l10n_restore),
+        )
+        .route(
+            "/harness/cursor-cli/status",
+            get(harness::cursor_cli_status),
+        )
+        .route(
+            "/harness/cursor-cli/enabled",
+            put(harness::cursor_cli_set_enabled),
+        )
+        .route("/harness/grok-cli/status", get(harness::grok_cli_status))
+        .route(
+            "/harness/grok-cli/enabled",
+            put(harness::grok_cli_set_enabled),
+        )
+        .merge(diagnostics::router())
         // Plugins
         .route("/plugins", get(plugins::list))
         .route("/plugins/browsers", get(plugins::list_browsers))
@@ -174,7 +254,15 @@ pub(crate) fn router() -> Router<ControlService> {
             "/plugins/{plugin_id}/providers/{provider_id}/models/enabled",
             put(plugins::set_model_enabled),
         )
+        .route(
+            "/settings/model-display",
+            get(settings::get_model_display).put(settings::set_model_display),
+        )
         // Settings
+        .route(
+            "/settings/sidebar-clients",
+            get(settings::get_sidebar_clients).put(settings::update_sidebar_clients),
+        )
         .route(
             "/settings/observability",
             get(settings::get_observability).put(settings::update_observability),
@@ -236,12 +324,20 @@ pub(crate) fn router() -> Router<ControlService> {
             get(settings::get_cursor_errors).put(settings::update_cursor_errors),
         )
         .route(
+            "/settings/image-generation",
+            get(settings::get_image).put(settings::update_image),
+        )
+        .route(
+            "/settings/image-generation/test",
+            post(settings::test_image),
+        )
+        .route(
             "/settings/commit",
             get(settings::get_commit).put(settings::update_commit),
         )
         .route(
-            "/settings/pricing",
-            get(settings::get_pricing).put(settings::update_pricing),
+            "/settings/review",
+            get(settings::get_review).put(settings::update_review),
         )
         // Storage
         .route(
@@ -259,6 +355,10 @@ pub(crate) fn router() -> Router<ControlService> {
             get(storage::get_retention).put(storage::update_retention),
         )
         .route("/storage/conversations", get(storage::list_conversations))
+        .route(
+            "/storage/conversations/{conversation_id}/preview",
+            get(storage::preview_conversation),
+        )
         .route(
             "/storage/conversations/{conversation_id}/pin",
             put(storage::pin_conversation),
@@ -287,6 +387,7 @@ pub(crate) fn router() -> Router<ControlService> {
         )
         .route("/storage/events", get(storage::list_events))
         .route("/storage/reset-runtime", post(storage::reset_runtime))
+        .route("/storage/logs/clear", post(storage::clear_logs))
         .route("/storage/export/archive", post(storage::export_archive))
         .route("/storage/import/archive", post(storage::import_archive))
         // Promotions
@@ -295,8 +396,46 @@ pub(crate) fn router() -> Router<ControlService> {
         .route("/promotions/{ad_id}/dismissals", post(promotions::dismiss))
         // About
         .route("/about", get(about::get))
-        .fallback(not_found)
-        .layer(middleware::from_fn(error::with_request_id))
+        // Remote control
+        .route("/remote/web/status", get(remote::web_status))
+        .route("/remote/web/settings", put(remote::web_settings))
+        .route("/remote/web/trust/reset", post(remote::web_reset))
+        .route("/remote/web/login/start", post(remote::web_login))
+        .route("/remote/web/login/cancel", post(remote::web_cancel))
+        .route("/remote/web/bind", post(remote::web_bind))
+        .route("/remote/web/policy", put(remote::web_policy))
+        .route(
+            "/remote/web/binding",
+            axum::routing::delete(remote::web_unbind),
+        )
+        .route("/remote/web/browser-requests", post(remote::web_decide))
+        .route("/remote/web/browser-grants", post(remote::web_revoke_grant))
+        .route("/remote/web/disconnect", post(remote::web_disconnect))
+        .route(
+            "/remote/web/disconnect-all",
+            post(remote::web_disconnect_all),
+        )
+        .route("/remote/status", get(remote::status))
+        .route(
+            "/remote/settings",
+            get(remote::get_settings).put(remote::update_settings),
+        )
+        .route(
+            "/remote/notify",
+            get(remote::get_notify).put(remote::update_notify),
+        )
+        .route("/remote/notify/test", post(remote::test_notify))
+        .route("/remote/pairing/start", post(remote::start_pairing))
+        .route("/remote/pairing/cancel", post(remote::cancel_pairing))
+        .route("/remote/pairing/approve", post(remote::approve_pairing))
+        .route("/remote/pairing/reject", post(remote::reject_pairing))
+        .route("/remote/devices/{device_id}", delete(remote::remove_device))
+        .fallback(not_found);
+    let routes = match startup {
+        Some(state) => routes.layer(middleware::from_fn_with_state(state, startup::guard)),
+        None => routes,
+    };
+    routes.layer(middleware::from_fn(error::with_request_id))
 }
 
 async fn not_found() -> ApiError {
@@ -309,6 +448,6 @@ mod tests {
 
     #[test]
     fn router_builds_without_overlapping_routes() {
-        let _ = router();
+        let _ = router(None);
     }
 }

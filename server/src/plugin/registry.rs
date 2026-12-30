@@ -321,6 +321,12 @@ impl PluginRegistry {
 
     /// 已满足调用条件的全部插件模型；每个模型独立进入 Cursor 目录。
     pub async fn configured_models(&self) -> Vec<PluginModelDescriptor> {
+        self.models_for(false).await
+    }
+    pub async fn image_models(&self) -> Vec<PluginModelDescriptor> {
+        self.models_for(true).await
+    }
+    async fn models_for(&self, images: bool) -> Vec<PluginModelDescriptor> {
         let Some(executable) = self.inner.runtime.executable() else {
             return Vec::new();
         };
@@ -337,6 +343,14 @@ impl PluginRegistry {
             }
             let effective_name = settings.effective_name(&entry.manifest.name);
             for provider in &entry.definition.providers {
+                if images
+                    && (!provider.supports_image_generation
+                        || !settings
+                            .enabled_clients
+                            .contains(&control_api::HarnessClient::Cursor))
+                {
+                    continue;
+                }
                 if !self.provider_configured(&entry, provider).await {
                     continue;
                 }
@@ -346,16 +360,21 @@ impl PluginRegistry {
                     .models(&entry.manifest.id, &provider.id)
                     .await
                     .unwrap_or_default();
-                models.extend(stored.iter().filter(|model| model.enabled).map(|model| {
-                    PluginModelDescriptor::new(
-                        &entry.manifest.id,
-                        effective_name,
-                        &entry.icon,
-                        provider,
-                        model,
-                        settings.enabled_clients.clone(),
-                    )
-                }));
+                models.extend(
+                    stored
+                        .iter()
+                        .filter(|model| model.enabled && model.image_generation == images)
+                        .map(|model| {
+                            PluginModelDescriptor::new(
+                                &entry.manifest.id,
+                                effective_name,
+                                &entry.icon,
+                                provider,
+                                model,
+                                settings.enabled_clients.clone(),
+                            )
+                        }),
+                );
             }
         }
         models
@@ -373,7 +392,7 @@ impl PluginRegistry {
             .models(plugin_id, provider_id)
             .await?
             .into_iter()
-            .find(|model| model.id == upstream_id)
+            .find(|model| model.id == upstream_id && !model.image_generation)
             .ok_or_else(|| Error::RunNotFound(format!("plugin model {model_id}")))?;
         let settings = self
             .inner
@@ -424,7 +443,7 @@ impl PluginRegistry {
         };
         if !models
             .iter()
-            .any(|model| model.id == upstream_id && model.enabled)
+            .any(|model| model.id == upstream_id && model.enabled && !model.image_generation)
         {
             return PluginModelReadiness::ModelUnavailable;
         }
@@ -445,7 +464,7 @@ impl PluginRegistry {
         cancellation: CancellationToken,
         recorder: Option<CallRecorder>,
     ) -> ProviderStream {
-        invoke::stream_model(self.clone(), invocation, cancellation, recorder)
+        invoke::stream_model(self.clone(), invocation, cancellation, recorder, None)
     }
 
     pub async fn oauth_begin(
@@ -978,8 +997,7 @@ impl PluginRegistry {
         &self,
         plugin_id: &str,
         provider_id: &str,
-        model_id: &str,
-        enabled: bool,
+        input: &control_api::PluginModelEnabledRequest,
     ) -> Result<()> {
         let executable = self.executable()?;
         let entry = self.find_entry(&executable, plugin_id).await?;
@@ -989,9 +1007,14 @@ impl PluginRegistry {
                 "plugin provider '{provider_id}' does not enumerate models"
             )));
         }
+        if input.image_generation == Some(true) && !provider.supports_image_generation {
+            return Err(Error::Config(
+                "Plugin does not implement image generation".into(),
+            ));
+        }
         self.inner
             .state
-            .set_model_enabled(plugin_id, provider_id, model_id, enabled)
+            .set_model_enabled(plugin_id, provider_id, input)
             .await
     }
 
@@ -1368,7 +1391,7 @@ impl PluginRegistry {
             .ok_or_else(|| Error::RunNotFound(format!("plugin resource {resource_id}")))
     }
 
-    async fn entries(&self, executable: &Path) -> Vec<PluginEntry> {
+    pub(crate) async fn entries(&self, executable: &Path) -> Vec<PluginEntry> {
         if let Some(entries) = self.inner.entries.read().await.as_ref() {
             return entries.clone();
         }

@@ -11,7 +11,10 @@ use serde::Deserialize;
 
 use crate::{
     control::ControlService,
-    storage::{StatisticsStorageScope, StorageQuota, StorageRetention},
+    storage::{
+        ConversationFilter, ConversationListQuery, ConversationSort, StatisticsStorageScope,
+        StorageQuota, StorageRetention,
+    },
 };
 
 use super::{
@@ -59,11 +62,9 @@ pub(super) async fn tables(
 pub(super) async fn get_statistics(
     State(service): State<ControlService>,
 ) -> ApiResult<Json<api::StatisticsStorage>> {
-    let stats = service.statistics_storage().await?;
-    Ok(Json(api::StatisticsStorage {
-        call_count: stats.call_count,
-        trace_count: stats.trace_count,
-    }))
+    Ok(Json(mapping::statistics_storage(
+        service.statistics_storage().await?,
+    )))
 }
 
 pub(super) async fn clear_statistics(
@@ -75,10 +76,7 @@ pub(super) async fn clear_statistics(
         api::StatisticsStorageScope::All => service.clear_all_statistics_storage().await?,
     };
     let _ = StatisticsStorageScope::Details;
-    Ok(Json(api::StatisticsStorage {
-        call_count: stats.call_count,
-        trace_count: stats.trace_count,
-    }))
+    Ok(Json(mapping::statistics_storage(stats)))
 }
 
 pub(super) async fn get_retention(
@@ -111,14 +109,47 @@ pub(super) async fn update_retention(
 
 pub(super) async fn list_conversations(
     State(service): State<ControlService>,
+    Query(query): Query<api::StorageConversationsQuery>,
 ) -> ApiResult<Json<api::StorageConversationList>> {
-    let items = service
-        .conversation_usage(CONVERSATION_USAGE_LIMIT)
-        .await?
-        .into_iter()
-        .map(mapping::storage_conversation)
-        .collect();
-    Ok(Json(api::StorageConversationList { items }))
+    let sort = match query.sort.unwrap_or_default() {
+        api::StorageConversationSort::UpdatedDesc => ConversationSort::UpdatedDesc,
+        api::StorageConversationSort::SizeDesc => ConversationSort::SizeDesc,
+    };
+    let filter = match query.filter.unwrap_or_default() {
+        api::StorageConversationFilter::All => ConversationFilter::All,
+        api::StorageConversationFilter::Unpinned => ConversationFilter::Unpinned,
+        api::StorageConversationFilter::Pinned => ConversationFilter::Pinned,
+        api::StorageConversationFilter::Stale30d => ConversationFilter::Stale30d,
+    };
+    let list = service
+        .conversation_usage_list(&ConversationListQuery {
+            sort,
+            filter,
+            q: query.q,
+            limit: query.limit,
+            offset: query.offset,
+        })
+        .await?;
+    Ok(Json(api::StorageConversationList {
+        items: list
+            .items
+            .into_iter()
+            .map(mapping::storage_conversation)
+            .collect(),
+        total_count: list.total_count,
+        filtered_count: list.filtered_count,
+        total_bytes: list.total_bytes,
+        total_attachment_bytes: list.total_attachment_bytes,
+        has_more: list.has_more,
+    }))
+}
+
+pub(super) async fn preview_conversation(
+    State(service): State<ControlService>,
+    Path(conversation_id): Path<String>,
+) -> ApiResult<Json<api::StorageConversationPreview>> {
+    let preview = service.conversation_preview(&conversation_id).await?;
+    Ok(Json(mapping::storage_conversation_preview(preview)))
 }
 
 pub(super) async fn pin_conversation(
@@ -257,7 +288,26 @@ pub(super) async fn reset_runtime(
     Ok(Json(api::RuntimeResetResult { scheduled }))
 }
 
-pub(super) async fn export_archive(State(service): State<ControlService>) -> ApiResult<Response> {
+pub(super) async fn clear_logs(
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::ClearLogsResult>> {
+    let report = service.clear_old_logs().await?;
+    Ok(Json(api::ClearLogsResult {
+        removed_files: report.removed_files,
+        removed_bytes: report.removed_bytes,
+    }))
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub(super) struct ExportArchiveQuery {
+    #[serde(default)]
+    include_conversations: bool,
+}
+
+pub(super) async fn export_archive(
+    State(service): State<ControlService>,
+    Query(query): Query<ExportArchiveQuery>,
+) -> ApiResult<Response> {
     let plugin_model_states = service
         .plugin_registry()
         .plugins()
@@ -272,8 +322,11 @@ pub(super) async fn export_archive(State(service): State<ControlService>) -> Api
                     crate::storage::PluginModelStateRecord {
                         plugin_id: plugin_id.clone(),
                         provider_id: provider_id.clone(),
+                        visible_clients: Some(model.visible_clients),
                         model_id: model.model_id,
+                        display_name: Some(model.display_name),
                         enabled: model.enabled,
+                        image_generation: model.image_generation,
                     }
                 })
             })
@@ -281,13 +334,18 @@ pub(super) async fn export_archive(State(service): State<ControlService>) -> Api
         .collect::<Vec<_>>();
     let bytes = service
         .store()
-        .export_portable_archive_with_plugins(&plugin_model_states)
+        .export_portable_archive_with_options(&plugin_model_states, query.include_conversations)
         .await?;
+    let filename = if query.include_conversations {
+        "crbyok-portable-full-v2.zip"
+    } else {
+        "crbyok-config-v2.zip"
+    };
     Ok(Response::builder()
         .header(header::CONTENT_TYPE, "application/zip")
         .header(
             header::CONTENT_DISPOSITION,
-            "attachment; filename=\"crbyok-portable-v2.zip\"",
+            format!("attachment; filename=\"{filename}\""),
         )
         .header(header::CACHE_CONTROL, "no-store")
         .body(Body::from(bytes))
@@ -320,8 +378,13 @@ pub(super) async fn import_archive(
                 .set_model_enabled(
                     &state.plugin_id,
                     &state.provider_id,
-                    &state.model_id,
-                    state.enabled,
+                    &control_api::PluginModelEnabledRequest {
+                        model_id: state.model_id.clone(),
+                        enabled: state.enabled,
+                        image_generation: Some(state.image_generation),
+                        display_name: state.display_name.clone(),
+                        visible_clients: state.visible_clients.clone(),
+                    },
                 )
                 .await
                 .is_err()

@@ -1,6 +1,9 @@
+import { MemoryRouter } from "react-router-dom";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { PluginModelDescriptor, PluginProviderDescriptor } from "../../src/api/generated";
+import { ModelSettingsModal } from "../../src/features/models/ModelSettingsModal";
+import { TooltipProvider } from "../../src/ui/Tooltip";
 import { ModelChipSelector } from "../../src/features/providers/models/ModelChipSelector";
 
 const models: PluginModelDescriptor[] = [
@@ -61,6 +64,43 @@ const provider: PluginProviderDescriptor = {
 };
 
 describe("ModelChipSelector", () => {
+  it("opens model settings, filters images, and never includes them in chat tests", () => {
+    const open = vi.fn();
+    const batch = vi.fn();
+    const image = { ...models[1], enabled: true, imageGeneration: true, supportsImageGeneration: true };
+    render(
+      <ModelChipSelector provider={{ ...provider, models: [models[0], image] }}
+        busy={false} syncing={false} testingIds={new Set()} testResults={new Map()}
+        onToggleModel={vi.fn()} onSetAllEnabled={vi.fn()} onSyncModels={vi.fn()}
+        onOpenModelSettings={open} onTestModel={vi.fn()} onTestAllEnabled={batch} onCancelAllTests={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "模型设置" }));
+    expect(open).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "测试已启用" }));
+    expect(batch).toHaveBeenCalledWith([models[0]]);
+    fireEvent.click(screen.getByRole("button", { name: "生图模型" }));
+    expect(screen.queryByText(models[0].displayName)).not.toBeInTheDocument();
+    expect(screen.getByText(image.displayName)).toBeInTheDocument();
+  });
+
+  it("requires explicit plugin generation support and saves the selected model", () => {
+    const save = vi.fn();
+    const model = { ...models[0], supportsImageGeneration: true };
+    render(
+      <MemoryRouter><TooltipProvider>
+        <ModelSettingsModal open plugin={{ ...provider, models: [models[2], model] }}
+          saving={false} onClose={vi.fn()} onSaveModel={save} onTestModel={vi.fn()} />
+      </TooltipProvider></MemoryRouter>,
+    );
+    expect(screen.getByRole("button", { name: "图片生成模型" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("tab", { name: model.displayName }));
+    fireEvent.click(screen.getByRole("button", { name: "图片生成模型" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(save).toHaveBeenCalledWith({
+      modelId: model.modelId, displayName: model.displayName, enabled: true, imageGeneration: true,
+    });
+  });
+
   it("filters by selected/free/search and dispatches toggle, batch, and sync callbacks", () => {
     const onToggleModel = vi.fn();
     const onSetAllEnabled = vi.fn();

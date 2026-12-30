@@ -95,6 +95,7 @@ async fn provider_failure_retries_from_the_current_checkpoint_without_hiding_par
     let mut output = handle.subscribe();
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: 0,
             message: Box::new(protocol_client_run("retry", "retry-user")),
         })
@@ -122,6 +123,7 @@ async fn provider_failure_retries_from_the_current_checkpoint_without_hiding_par
             Some(pb::agent_server_message::Message::KvServerMessage(kv)) => {
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno,
                         message: Box::new(kv_ack(kv.id)),
                     })
@@ -194,6 +196,7 @@ async fn provider_failure_keeps_the_initial_checkpoint_then_returns_structured_e
     let mut output = handle.subscribe();
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: 0,
             message: Box::new(client_run()),
         })
@@ -217,6 +220,7 @@ async fn provider_failure_keeps_the_initial_checkpoint_then_returns_structured_e
             Some(pb::agent_server_message::Message::KvServerMessage(kv)) => {
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno: append_seqno,
                         message: Box::new(kv_ack(kv.id)),
                     })
@@ -335,6 +339,7 @@ async fn unknown_tool_response_id_is_ignored_and_the_run_continues() {
     let mut output = handle.subscribe();
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: 0,
             message: Box::new(protocol_client_run("read it", "protocol-failed-user")),
         })
@@ -357,6 +362,7 @@ async fn unknown_tool_response_id_is_ignored_and_the_run_continues() {
             Some(pb::agent_server_message::Message::KvServerMessage(kv)) => {
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno: append_seqno,
                         message: Box::new(kv_ack(kv.id)),
                     })
@@ -390,6 +396,7 @@ async fn unknown_tool_response_id_is_ignored_and_the_run_continues() {
                 ] {
                     handle
                         .command(TransportCommand::Append {
+                            http_version: None,
                             seqno: append_seqno,
                             message: Box::new(pb::AgentClientMessage {
                                 message: Some(
@@ -484,6 +491,7 @@ async fn newer_run_request_on_one_bidi_stream_replaces_the_active_run() {
     let mut output = handle.subscribe();
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: 0,
             message: Box::new(protocol_client_run("read it", "first-user")),
         })
@@ -509,6 +517,7 @@ async fn newer_run_request_on_one_bidi_stream_replaces_the_active_run() {
             Some(pb::agent_server_message::Message::KvServerMessage(kv)) => {
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno,
                         message: Box::new(kv_ack(kv.id)),
                     })
@@ -540,6 +549,7 @@ async fn newer_run_request_on_one_bidi_stream_replaces_the_active_run() {
                 );
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno,
                         message: Box::new(replacement),
                     })
@@ -548,6 +558,7 @@ async fn newer_run_request_on_one_bidi_stream_replaces_the_active_run() {
                 seqno += 1;
                 handle
                     .command(TransportCommand::Append {
+                        http_version: None,
                         seqno,
                         message: Box::new(pb::AgentClientMessage {
                             message: Some(pb::agent_client_message::Message::ExecClientMessage(
@@ -660,6 +671,7 @@ async fn assert_run_starts_without_parent_dependency(
     request.subagent_type_name = subagent_type_name.map(str::to_owned);
     handle
         .command(TransportCommand::Append {
+            http_version: None,
             seqno: 0,
             message: Box::new(message),
         })
@@ -680,6 +692,7 @@ async fn assert_run_starts_without_parent_dependency(
         if let Some(pb::agent_server_message::Message::KvServerMessage(kv)) = server.message {
             handle
                 .command(TransportCommand::Append {
+                    http_version: None,
                     seqno,
                     message: Box::new(kv_ack(kv.id)),
                 })

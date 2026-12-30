@@ -9,9 +9,15 @@ mod process_lock;
 mod proxy;
 mod settings;
 
-pub use ca::{CaManager, LinuxCaTrustStatus};
+pub use account::{CursorAccountMode, SwitchCursorAccountTarget};
+pub use ca::{CaManager, LinuxCaTrustStatus, LoadedCa};
 pub use compatibility::CursorCompatibility;
+pub use molten_relay::MoltenRelayState;
+pub(crate) use process::is_cursor_running;
+#[cfg(windows)]
+pub(crate) use process::windows::observed_proxy_connection;
 pub(crate) use process_lock::ServerProcessLock;
+pub use proxy::ProxyRuntime;
 
 use std::net::SocketAddr;
 
@@ -81,9 +87,20 @@ pub struct CursorHarnessStatus {
     pub integration: IntegrationState,
     pub settings_applied: bool,
     pub auto_update_enabled: bool,
+    pub official_models: control_api::CursorOfficialModels,
+    pub http2_preferred: bool,
+    pub last_agent_http_version: Option<String>,
+    pub agent_busy: bool,
+    pub molten_relay_enabled: bool,
+    pub molten_relay_configured: bool,
+    pub molten_relay_state: MoltenRelayState,
     pub proxy_url: Option<String>,
     pub ca_install_command: Option<String>,
     pub cursor_running: Option<bool>,
+    pub proxy_restart_required: bool,
+    pub account_mode: CursorAccountMode,
+    pub account_email: Option<String>,
+    pub has_real_account_backup: bool,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -109,12 +126,24 @@ impl CursorHarness {
         })
     }
 
-    pub fn set_backend_addr(&self, addr: SocketAddr) {
-        self.inner.set_backend_addr(addr);
+    pub(crate) fn set_backend(&self, addr: SocketAddr, registry: crate::cursor::TransportRegistry) {
+        self.inner.set_backend(addr, registry);
+    }
+
+    pub fn set_remote_enabled(&self, enabled: bool) {
+        self.inner.set_remote_enabled(enabled);
     }
 
     pub async fn proxy_port(&self) -> Option<u16> {
         actor::proxy_port(self.inner.context())
+    }
+
+    pub fn proxy_url(&self) -> Option<String> {
+        actor::proxy_url(self.inner.context())
+    }
+
+    pub fn ca_certificate_path(&self) -> std::path::PathBuf {
+        actor::ca_certificate_path(self.inner.context())
     }
 
     pub async fn cleanup_stale_settings(&self) -> Result<()> {
@@ -168,11 +197,26 @@ impl CursorHarness {
         Ok(status)
     }
 
-    pub async fn restart_cursor(&self) -> Result<CursorHarnessStatus> {
-        process::restart_cursor().await?;
+    pub async fn set_http2_preferred(&self, enabled: bool) -> Result<CursorHarnessStatus> {
+        self.inner.set_http2_preferred(enabled).await
+    }
+
+    pub async fn set_molten_relay_enabled(&self, enabled: bool) -> Result<CursorHarnessStatus> {
+        self.inner.set_molten_relay_enabled(enabled).await
+    }
+
+    pub async fn restart_cursor(&self, use_local_proxy: bool) -> Result<CursorHarnessStatus> {
+        self.inner.restart_cursor(use_local_proxy).await?;
         let mut status = self.snapshot().await?;
         status.cursor_running = Some(process::is_cursor_running().await);
         Ok(status)
+    }
+
+    pub async fn switch_account(
+        &self,
+        target: SwitchCursorAccountTarget,
+    ) -> Result<CursorHarnessStatus> {
+        self.inner.switch_account(target).await
     }
 
     pub async fn set_tab_settings(&self, settings: TabSettings) -> Result<TabSettings> {

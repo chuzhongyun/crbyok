@@ -2,11 +2,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiScopeProvider } from "../../src/app/ApiScope";
+import { verifyTestInstance } from "./verifiedScope";
 import { ExtensionsPage } from "../../src/features/extensions/ExtensionsPage";
 import { PageActionsTarget } from "../../src/shell/PageActions";
 import { MessageProvider } from "../../src/ui/MessageProvider";
 import { TooltipProvider } from "../../src/ui/Tooltip";
+
+const VerifiedScope = verifyTestInstance("test-extensions-concurrency");
 
 vi.mock("../../src/shell/layout/PageContent", () => ({
   PageContent: ({ sections }: { sections: Array<{ key: string; content: React.ReactNode }> }) => (
@@ -43,14 +45,14 @@ function renderExtensionsPage(fetchMock: ReturnType<typeof vi.fn>) {
   const utils = render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <ApiScopeProvider instanceId="test-extensions-concurrency">
+        <VerifiedScope>
           <TooltipProvider>
             <PageActionsTarget.Provider value={{ left, right, setHidden: () => {} }}>
               <ExtensionsPage />
               <MessageProvider />
             </PageActionsTarget.Provider>
           </TooltipProvider>
-        </ApiScopeProvider>
+        </VerifiedScope>
       </MemoryRouter>
     </QueryClientProvider>,
   );

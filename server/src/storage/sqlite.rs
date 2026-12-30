@@ -13,6 +13,7 @@ use crate::{config::RunMode, secrets::SecretVault, Error, Result};
 
 use super::{
     cas::{ObjectPaths, ObjectStore},
+    integrity::Integrity,
     jobs::{IntegrityReport, JobRegistry},
     migrations::{self, DatabaseKind},
     reserve,
@@ -23,7 +24,14 @@ use super::{
 /// SQLite `PRAGMA application_id` identifying the config database ("CBKC").
 const CONFIG_APPLICATION_ID: i64 = 0x4342_4B43;
 /// SQLite `PRAGMA application_id` identifying the runtime database ("CBKR").
-const RUNTIME_APPLICATION_ID: i64 = 0x4342_4B52;
+pub(super) const RUNTIME_APPLICATION_ID: i64 = 0x4342_4B52;
+
+/// Runtime quota signals shared by recorders and the retention task.
+#[derive(Default)]
+pub(crate) struct QuotaSignals {
+    pub(crate) changed: tokio::sync::Notify,
+    pub(crate) pause_details: std::sync::atomic::AtomicBool,
+}
 
 #[derive(Clone)]
 pub struct Store {
@@ -36,12 +44,12 @@ pub struct Store {
     pub(crate) configuration_path: PathBuf,
     /// Where API keys, the proxy password and the external API key live.
     pub(crate) secrets: Arc<dyn SecretVault>,
-    /// Identity written into Conversation leases.
-    pub(crate) instance_id: Arc<str>,
     /// Immutable payloads live outside SQLite; see `storage::cas`.
     pub(crate) objects: ObjectStore,
     /// Cancellation registry for persisted background storage jobs.
     pub(crate) jobs: JobRegistry,
+    pub(crate) quota_signals: Arc<QuotaSignals>,
+    pub(super) integrity: Arc<Integrity>,
     run_mode: RunMode,
 }
 
@@ -74,42 +82,13 @@ impl Store {
         runtime_url: &str,
         secrets: Arc<dyn SecretVault>,
     ) -> Result<Self> {
-        apply_pending_runtime_reset(runtime_url).await?;
-        let (configuration_pool, configuration_path, _config_memory) =
-            connect_pool(config_url, DatabaseKind::Config).await?;
-        let (pool, database_path, runtime_memory) =
-            connect_pool(runtime_url, DatabaseKind::Runtime).await?;
-        let objects = if runtime_memory {
-            ObjectStore::memory()
-        } else {
-            ObjectStore::filesystem(ObjectPaths::under(
-                database_path
-                    .parent()
-                    .filter(|parent| !parent.as_os_str().is_empty())
-                    .unwrap_or_else(|| std::path::Path::new(".")),
-            ))
-        };
-        if !runtime_memory {
-            reserve::ensure_reserve(&database_path, reserve::EMERGENCY_RESERVE_BYTES);
-        }
-        let store = Self {
-            configuration_pool,
-            pool,
-            writes: WriteCoordinator::spawn(),
-            database_path,
-            configuration_path,
+        Self::connect_databases_for_run_mode_with_vault(
+            config_url,
+            runtime_url,
+            Some(RunMode::Standard),
             secrets,
-            instance_id: Arc::from(uuid::Uuid::new_v4().to_string()),
-            objects,
-            jobs: JobRegistry::default(),
-            run_mode: if runtime_memory {
-                RunMode::Lite
-            } else {
-                RunMode::Standard
-            },
-        };
-        let _ = store.recover_interrupted_storage_jobs().await;
-        Ok(store)
+        )
+        .await
     }
 
     /// Keeps configuration in the original database and starts fresh runtime
@@ -142,21 +121,101 @@ impl Store {
         override_mode: Option<RunMode>,
         secrets: Arc<dyn SecretVault>,
     ) -> Result<Self> {
-        let mut store =
-            Self::connect_databases_with_vault(config_url, runtime_url, secrets).await?;
-        let run_mode = match override_mode {
-            Some(run_mode) => run_mode,
-            None => store.saved_run_mode().await?,
-        };
-        if run_mode == RunMode::Lite && !store.is_memory() {
-            let (pool, database_path, _) =
-                connect_pool("sqlite::memory:", DatabaseKind::Runtime).await?;
-            store.pool = pool;
-            store.database_path = database_path;
-            store.objects = ObjectStore::memory();
-            store.run_mode = RunMode::Lite;
-        }
+        let store = Self::prepare(config_url, runtime_url, override_mode, secrets, false).await?;
+        store.open_history().await?;
         Ok(store)
+    }
+
+    pub(crate) async fn open_locked(
+        config: &crate::Config,
+        _lock: &crate::local_app::ServerProcessLock,
+    ) -> Result<Self> {
+        Self::prepare(
+            &config.config_database_url,
+            &config.runtime_database_url,
+            config.run_mode,
+            default_vault(&config.config_database_url),
+            true,
+        )
+        .await
+    }
+
+    async fn prepare(
+        config_url: &str,
+        runtime_url: &str,
+        override_mode: Option<RunMode>,
+        secrets: Arc<dyn SecretVault>,
+        managed: bool,
+    ) -> Result<Self> {
+        // Apply an explicit reset even in lite mode, but never open, migrate or
+        // recover the inactive on-disk history just to discard it again.
+        apply_pending_runtime_reset(runtime_url).await?;
+        let (configuration_pool, configuration_path, _) =
+            prepare_pool(config_url, DatabaseKind::Config)?;
+        initialize_pool(
+            &configuration_pool,
+            &configuration_path,
+            DatabaseKind::Config,
+            None,
+        )
+        .await?;
+        let mode = match override_mode {
+            Some(mode) => mode,
+            None => Self::saved_run_mode(&configuration_pool).await?,
+        };
+        let runtime_url = if mode == RunMode::Lite {
+            "sqlite::memory:"
+        } else {
+            runtime_url
+        };
+        let integrity = Integrity::new(managed);
+        let (pool, database_path, runtime_memory) =
+            prepare_pool(runtime_url, DatabaseKind::Runtime)?;
+        let objects = if runtime_memory {
+            ObjectStore::memory()
+        } else {
+            ObjectStore::filesystem(ObjectPaths::under(
+                database_path
+                    .parent()
+                    .filter(|parent| !parent.as_os_str().is_empty())
+                    .unwrap_or_else(|| std::path::Path::new(".")),
+            ))
+        };
+        let store = Self {
+            configuration_pool,
+            pool,
+            writes: WriteCoordinator::spawn(),
+            database_path,
+            configuration_path,
+            secrets,
+            integrity: Arc::new(integrity),
+            objects,
+            jobs: JobRegistry::default(),
+            quota_signals: Arc::default(),
+            run_mode: if runtime_memory {
+                RunMode::Lite
+            } else {
+                RunMode::Standard
+            },
+        };
+        Ok(store)
+    }
+
+    /// The configuration pool is already usable. Only the startup owner may
+    /// access the lazy history pool until verification and recovery complete.
+    pub(crate) async fn open_history(&self) -> Result<()> {
+        initialize_pool(
+            &self.pool,
+            &self.database_path,
+            DatabaseKind::Runtime,
+            Some(&self.integrity),
+        )
+        .await?;
+        if !self.is_memory() {
+            reserve::ensure_reserve(&self.database_path, reserve::EMERGENCY_RESERVE_BYTES);
+        }
+        self.recover_interrupted_storage_jobs().await?;
+        Ok(())
     }
 
     pub fn run_mode(&self) -> RunMode {
@@ -190,7 +249,15 @@ impl Store {
         let runtime_check = run_integrity_check(&self.pool).await?;
         let fk_violations = count_foreign_key_violations(&self.pool).await?
             + count_foreign_key_violations(&self.configuration_pool).await?;
-        let sweep = self.sweep_expired_objects(now_ms()).await?;
+        if config_check != "ok" || runtime_check != "ok" || fk_violations != 0 {
+            self.invalidate_receipt();
+            self.integrity_failure().cancel();
+        }
+        let removed = if self.integrity_failure().is_cancelled() {
+            0
+        } else {
+            self.sweep_expired_objects(now_ms()).await?.removed_objects
+        };
         let config_ok = config_check == "ok";
         let runtime_ok = runtime_check == "ok";
         let detail = if config_ok && runtime_ok && fk_violations == 0 {
@@ -204,7 +271,7 @@ impl Store {
             config_ok,
             runtime_ok,
             foreign_key_violations: fk_violations,
-            cas_orphans_removed: sweep.removed_objects,
+            cas_orphans_removed: removed,
             detail,
         })
     }
@@ -255,10 +322,7 @@ fn vault_path_for_config_url(config_url: &str) -> Option<PathBuf> {
     Some(parent.join(crate::config::VAULT_FILE_NAME))
 }
 
-async fn connect_pool(
-    database_url: &str,
-    kind: DatabaseKind,
-) -> Result<(SqlitePool, PathBuf, bool)> {
+fn prepare_pool(database_url: &str, kind: DatabaseKind) -> Result<(SqlitePool, PathBuf, bool)> {
     let mut options = SqliteConnectOptions::from_str(database_url)?;
     let database = database_url
         .trim_start_matches("sqlite://")
@@ -313,29 +377,110 @@ async fn connect_pool(
             }
         }
     }
-    let pool = pool_options.connect_with(options).await?;
-    if !memory {
-        let check = run_integrity_check(&pool).await?;
+    Ok((
+        pool_options.connect_lazy_with(options),
+        database_path,
+        memory,
+    ))
+}
+
+async fn initialize_pool(
+    pool: &SqlitePool,
+    database_path: &std::path::Path,
+    kind: DatabaseKind,
+    lifecycle: Option<&Integrity>,
+) -> Result<()> {
+    let memory = database_path.as_os_str().is_empty();
+    let started = std::time::Instant::now();
+    let receipt = match &lifecycle {
+        Some(integrity) if !memory => integrity.consume(database_path)?,
+        _ => None,
+    };
+
+    let previous = match receipt {
+        Some((generation, checked)) if Integrity::matches(pool, &generation).await? => {
+            Some(checked)
+        }
+        _ => None,
+    };
+    tracing::debug!(
+        ?kind,
+        phase = "connected",
+        elapsed_ms = started.elapsed().as_millis() as u64,
+        fast_start = previous.is_some(),
+        "storage startup"
+    );
+    if !memory && previous.is_none() {
+        let check = startup_integrity_check(pool, kind).await?;
+        tracing::debug!(
+            ?kind,
+            phase = "verified",
+            elapsed_ms = started.elapsed().as_millis() as u64,
+            "storage startup"
+        );
         if check != "ok" {
             return Err(Error::Store(format!(
                 "{kind:?} database failed startup quick_check: {check}"
             )));
         }
-        stamp_application_id(&pool, kind).await?;
+        stamp_application_id(pool, kind).await?;
     }
-    migrations::run(kind, &pool, (!memory).then_some(database_path.as_path())).await?;
+    let new_config = kind == DatabaseKind::Config && migrations::is_empty(pool).await?;
+    migrations::run(kind, pool, (!memory).then_some(database_path)).await?;
+    if new_config {
+        super::sidebar_clients::initialize(pool).await?;
+    }
     if !memory {
-        let fk_violations = count_foreign_key_violations(&pool).await?;
-        if fk_violations > 0 {
-            tracing::warn!(
-                ?kind,
-                fk_violations,
-                "foreign key violations detected on startup"
-            );
+        if previous.is_none()
+            && sqlx::query("PRAGMA foreign_key_check")
+                .fetch_optional(pool)
+                .await?
+                .is_some()
+        {
+            return Err(Error::Store(format!(
+                "{kind:?} foreign key violation on startup"
+            )));
         }
-        harden_database_file_permissions(&database_path);
+        if let Some(integrity) = lifecycle {
+            integrity.begin(pool, previous).await?;
+        }
+        harden_database_file_permissions(database_path);
     }
-    Ok((pool, database_path, memory))
+    tracing::debug!(
+        ?kind,
+        phase = "opened",
+        elapsed_ms = started.elapsed().as_millis() as u64,
+        "storage startup"
+    );
+    Ok(())
+}
+
+/// The runtime check reads the full history. Map up to SQLite's 2 GiB
+/// limit on 64-bit macOS for that scan alone, then restore normal paging
+/// before migrating or accepting writes. SQLite still checks every page.
+async fn startup_integrity_check(pool: &SqlitePool, kind: DatabaseKind) -> Result<String> {
+    if !cfg!(all(target_os = "macos", target_pointer_width = "64")) || kind != DatabaseKind::Runtime
+    {
+        return run_integrity_check(pool).await;
+    }
+    let mut connection = pool.acquire().await?;
+    let previous: Option<i64> = sqlx::query_scalar("PRAGMA mmap_size")
+        .fetch_optional(&mut *connection)
+        .await?;
+    if previous == Some(0) {
+        sqlx::query("PRAGMA mmap_size = 2147418112")
+            .execute(&mut *connection)
+            .await?;
+    }
+    let result = sqlx::query_scalar::<_, String>("PRAGMA quick_check(1)")
+        .fetch_one(&mut *connection)
+        .await?;
+    if previous == Some(0) {
+        sqlx::query("PRAGMA mmap_size = 0")
+            .execute(&mut *connection)
+            .await?;
+    }
+    Ok(result)
 }
 
 async fn run_integrity_check(pool: &SqlitePool) -> Result<String> {
@@ -513,6 +658,28 @@ mod tests {
             assert_eq!(maintenance.auto_vacuum, 0);
             assert_eq!(clone.storage_report().await.unwrap().file_bytes, 0);
         }
+    }
+
+    #[tokio::test]
+    async fn lite_skips_inactive_runtime_but_standard_still_rejects_corruption() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = format!("sqlite://{}", dir.path().join("config.db").display());
+        let path = dir.path().join("history.db");
+        let runtime = format!("sqlite://{}", path.display());
+        let lite = Store::connect_databases_for_run_mode(&config, &runtime, Some(RunMode::Lite))
+            .await
+            .unwrap();
+        assert!(!path.exists());
+        lite.set_run_mode(RunMode::Lite).await.unwrap();
+        drop(lite);
+        std::fs::write(&path, b"invalid database").unwrap();
+        let saved = Store::connect_databases_for_run_mode(&config, &runtime, None)
+            .await
+            .unwrap();
+        assert!(saved.is_memory());
+        assert!(saved.llm_calls(1).await.unwrap().is_empty());
+        assert!(Store::connect_databases(&config, &runtime).await.is_err());
+        assert_eq!(std::fs::read(path).unwrap(), b"invalid database");
     }
 
     #[tokio::test]

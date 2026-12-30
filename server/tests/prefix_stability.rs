@@ -266,7 +266,7 @@ fn every_prompt_mode_loads_the_captured_tool_set() {
             "SembleSearch",
             "SembleFindRelated",
         ],
-        "976b309dd91e314d4916439ebb9da8995751d011532e39934a1da7593dc78ccb",
+        "f239753091f1d50674b0679630c8d66634b7bf7c877ef352f786fee5d3e4a7c6",
     );
     assert_mode(
         &assets,
@@ -293,7 +293,7 @@ fn every_prompt_mode_loads_the_captured_tool_set() {
             "SembleSearch",
             "SembleFindRelated",
         ],
-        "6de1ee86a131ca093c7143f54fffcba2fc14b32ff45fd6f5e0df1347058ad744",
+        "a1b499ea47763fe1cc0cfc7ad0b8b7f5d7eb6ca5e1d89637339a3b3ff8ddf284",
     );
     assert_mode(
         &assets,
@@ -303,7 +303,7 @@ fn every_prompt_mode_loads_the_captured_tool_set() {
     );
     assert_eq!(
         schema_digest(&assets.mode(Mode::Agent).tools),
-        "282a1dff7957090d0a75eac4a46474ac7cffa1b0937bdf97354544e729bb15c2"
+        "b82f6653fdf7480e1d75cd350a33711d96c2012d4afebd2034c2b6a8ec0bbdf2"
     );
     let task = assets
         .mode(Mode::Agent)
@@ -482,6 +482,25 @@ fn image_generation_capability_controls_only_the_generate_image_definition() {
         .any(|tool| tool.name == "GenerateImage"));
     assert!(with.tools.iter().any(|tool| tool.name == "GenerateImage"));
     assert_eq!(with.tools.len(), without.tools.len() + 1);
+    let image = with
+        .tools
+        .iter()
+        .find(|t| t.name == "GenerateImage")
+        .unwrap();
+    assert_eq!(
+        image.parameters["properties"]["ask_for_model"]["type"],
+        "boolean"
+    );
+    assert!(image.parameters["properties"]
+        .get("reference_image_paths")
+        .is_none());
+    assert_eq!(
+        with.tools
+            .into_iter()
+            .filter(|t| t.name != "GenerateImage")
+            .collect::<Vec<_>>(),
+        without.tools
+    );
 }
 
 #[test]

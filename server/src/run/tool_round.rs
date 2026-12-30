@@ -76,7 +76,18 @@ pub(super) async fn execute(
     let mut pending_insertions = insertions;
     while remaining > 0 {
         let command = tokio::select! {
-            _ = cancellation.cancelled() => return Err(RunOutcome::Cancelled),
+            _ = cancellation.cancelled() => {
+                settle_cancelled_calls(
+                    store,
+                    prepared,
+                    history,
+                    &round_id,
+                    &calls,
+                    &completed_call_ids,
+                )
+                .await;
+                return Err(RunOutcome::Cancelled);
+            }
             command = client.commands.recv() => command,
         };
         match command {
@@ -198,7 +209,18 @@ pub(super) async fn execute(
                 return Ok(());
             }
             Some(RunCommand::InsertMessages(insertion)) => pending_insertions.push(insertion),
-            Some(RunCommand::Cancel) => return Err(RunOutcome::Cancelled),
+            Some(RunCommand::Cancel) => {
+                settle_cancelled_calls(
+                    store,
+                    prepared,
+                    history,
+                    &round_id,
+                    &calls,
+                    &completed_call_ids,
+                )
+                .await;
+                return Err(RunOutcome::Cancelled);
+            }
             None => return Err(client_failure()),
         }
     }
@@ -228,4 +250,41 @@ fn failed(error: crate::Error) -> RunOutcome {
 
 fn client_failure() -> RunOutcome {
     RunOutcome::Failed(RunFailure::Client("client event channel closed".into()))
+}
+
+/// Settles any unfinished tool calls with a synthetic cancelled result in the
+/// store so conversation history never retains an unmatched `tool_use` after a
+/// cancel. Intentionally skips emitting `MessagesCommitted` because the run is
+/// terminating immediately with `RunOutcome::Cancelled`.
+async fn settle_cancelled_calls(
+    store: &Store,
+    prepared: &PreparedRun,
+    history: &mut HistorySnapshot,
+    round_id: &ToolRoundId,
+    calls: &[ToolCall],
+    completed_call_ids: &HashSet<String>,
+) {
+    for call in calls
+        .iter()
+        .filter(|call| !completed_call_ids.contains(&call.call_id))
+    {
+        let result = ToolResult {
+            call_id: call.call_id.clone(),
+            content: "Tool execution was cancelled.".into(),
+            is_error: true,
+            image: None,
+        };
+        let Ok(committed) = store
+            .commit_tool_result(
+                &prepared.conversation_id,
+                &prepared.run_id,
+                round_id,
+                &result,
+            )
+            .await
+        else {
+            continue;
+        };
+        let _ = history.append(committed.checkpoint_id, &committed.messages);
+    }
 }

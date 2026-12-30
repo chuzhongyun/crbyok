@@ -14,6 +14,9 @@ name = "crbyok-server"
 path = "src/bin/crbyok-server.rs"
 
 [dependencies]
+rfd = "0.15"
+web-identity={path="../crates/web-identity"}
+zeroize="1"
 aho-corasick = "1"
 async-stream = "0.3"
 aws-lc-rs = "1"
@@ -35,15 +38,26 @@ include_dir = "0.7"
 json5 = "0.4"
 jsonc-parser = { version = "0.34", features = ["cst", "serde_json"] }
 keyring = { version = "4", default-features = false, features = ["v1"] }
+mdns-sd = "0.23"
 parking_lot = "0.12"
 pem = "3"
 prost = "0.13"
 prost-types = "0.13"
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 rayon = "1"
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "brotli", "deflate", "gzip", "json", "native-tls", "socks", "stream", "system-proxy", "zstd"] }
+remote-link = { path = "../crates/remote-link" }
+remote-protocol = { path = "../crates/remote-protocol" }
+str0m = { version = "0.26", default-features = false, features = ["rust-crypto"] }
+if-addrs = "0.15"
+remote-web-crypto = { path = "../crates/remote-web-crypto" }
+getrandom = "0.4"
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "brotli", "deflate", "gzip", "http2", "json", "multipart", "native-tls", "native-tls-alpn", "rustls-tls", "socks", "stream", "system-proxy", "zstd"] }
 regex = "1"
 rcgen = { version = "0.14", features = ["aws_lc_rs", "pem", "x509-parser"] }
 scraper = "0.24"
+semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 semble-core = { path = "../crates/semble-core" }
@@ -68,11 +82,15 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tower-http = { version = "0.6", features = ["cors", "decompression-gzip", "fs"] }
 url = "2"
-uuid = { version = "1", features = ["v4"] }
+uuid = { version = "1", features = ["v4","serde"] }
 x509-parser = "0.18"
 zip = { version = "4", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
+web-account = { path="../services/web-account" }
+curve25519-dalek = "5"
+web-relay = { path = "../services/web-relay" }
+tokio-rustls = "0.26"
 criterion = { version = "0.8", features = ["async_tokio"] }
 tower = { version = "0.5", features = ["util"] }
 

@@ -1,0 +1,36 @@
+@use "../../styles/typography" as type;
+
+.body {
+  display: grid;
+  gap: 10px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+
+  ul { margin: 0; padding-left: 20px; }
+  small { text-align: right; }
+  textarea, .note {
+    display: block;
+    width: 100%;
+    margin-top: 6px;
+    padding: 8px;
+    border: 1px solid var(--vscode-input-border, var(--vscode-widget-border));
+    border-radius: var(--oa-radius-control);
+    background: var(--vscode-input-background);
+    color: var(--vscode-input-foreground);
+    font: inherit;
+    white-space: pre-wrap;
+    user-select: text;
+    resize: vertical;
+  }
+}
+
+.code {
+  text-align: center;
+  padding: 14px;
+  font-size: type.$font-size-lg;
+  font-family: var(--oa-code-font);
+  letter-spacing: .16em;
+  user-select: all;
+}
+
+.error { color: var(--vscode-errorForeground); }

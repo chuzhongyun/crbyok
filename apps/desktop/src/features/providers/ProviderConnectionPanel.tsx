@@ -1,16 +1,19 @@
+import { providerPresets, originOf, requestPreview, localChat } from "./presets";
+import { Reachability } from "./Reachability";
+import { ALL_HARNESS_CLIENTS } from "../../shared/harnessClients";
 import { useState } from "react";
 import type { ModelType } from "../../api/generated";
 import type { Provider, ProviderFormInput } from "../../api/providers";
 import { defaultCustomHeadersText } from "../../shared/utils/modelDefaults";
 import { Card } from "../../ui/Card";
-import { Checkbox } from "../../ui/Checkbox";
 import { FormField, SecretTextInput, TextInput } from "../../ui/FormControls";
 import { Icon } from "../../ui/Icon";
 import { JsonEditor } from "../../ui/JsonEditor";
 import { Select } from "../../ui/Select";
 import { Switch } from "../../ui/Switch";
 import { chevronDownIcon, chevronRightIcon, claudeIcon, geminiIcon, openAiIcon } from "../../ui/icons";
-import { ALL_HARNESS_CLIENTS, ClientTargetPicker, normalizeHarnessClients } from "./ClientTargetPicker";
+import { normalizeHarnessClients } from "../../shared/utils/modelClients";
+import { ClientTargetPicker } from "./ClientTargetPicker";
 import styles from "./ProvidersPage.module.scss";
 
 export type ProviderDraft = {
@@ -79,12 +82,12 @@ export function draftFromProvider(provider: Provider): ProviderDraft {
 export function ProviderConnectionPanel({
   draft,
   isNew,
-  hasSecret,
+  hasSecret, savedId, dirty,
   onChange,
 }: {
   draft: ProviderDraft;
   isNew: boolean;
-  hasSecret: boolean;
+  hasSecret: boolean; savedId?:string; dirty?:boolean;
   onChange: (draft: ProviderDraft) => void;
 }) {
   const [advancedOpen, setAdvancedOpen] = useState(
@@ -94,6 +97,15 @@ export function ProviderConnectionPanel({
   );
   const setForm = (patch: Partial<ProviderFormInput>) => onChange({ ...draft, form: { ...draft.form, ...patch } });
 
+  const preset = providerPresets.find((p) => p.base_url === draft.form.base_url && p.type === draft.form.type && p.openai_endpoint === draft.form.openai_endpoint);
+  const preview = requestPreview(draft.form);
+  const changeAddress = (base_url:string) => {
+    const old = originOf(draft.form.base_url);
+    if (old && old !== originOf(base_url)) {
+      onChange({ ...draft, customHeadersText: "{}", form: { ...draft.form, base_url, api_key: "", clear_credential: true,
+        custom_headers: {}, custom_headers_enabled: false, discovered_models: [] } });
+    } else setForm({ base_url });
+  };
   const setType = (type: ModelType) => {
     setForm({
       type,
@@ -119,6 +131,15 @@ export function ProviderConnectionPanel({
     <Card className={styles.panelCard}>
       <div className={styles.panelBody}>
         <div className={styles.grid}>
+          {isNew && <FormField className={styles.fullWidth} label={t("供应商预设")} hint={t("更换预设会重置连接参数并清空密钥")}>
+            <Select ariaLabel={t("供应商预设")} value={preset?.name ?? ""}
+              options={[{ value: "", label: t("自定义供应商") }, ...providerPresets.map(({ name }) => ({ value: name, label: name }))]}
+              onChange={(name) => {
+                const next = emptyProviderDraft();
+                const choice = providerPresets.find((p) => p.name === name);
+                onChange({ ...next, form: { ...next.form, ...choice, enabled_clients: draft.form.enabled_clients } });
+              }} />
+          </FormField>}
           <FormField label={t("供应商名称")} hint={t("用于列表展示、各客户端模型分组以及模型留空备注时的说明显示。")}>
             <TextInput
               placeholder={t("例如：DeepSeek / 我的中转站")}
@@ -154,12 +175,12 @@ export function ProviderConnectionPanel({
             </FormField>
           )}
 
-          <FormField label="API Key" hint={t("该供应商下的所有模型共用这一份密钥。")}>
+          <FormField className={draft.form.type !== "openai" ? styles.fullWidth : undefined} label="API Key" hint={draft.form.clear_credential ? t("目标地址已改变，原密钥与自定义请求头已清空") : localChat(draft.form) ? t("本机 Ollama 可以留空") : t("该供应商下的所有模型共用这一份密钥。")}>
             <SecretTextInput
-              placeholder={!isNew && hasSecret ? t("已设置密钥（留空保持不变）") : draft.form.type === "gemini" ? "AIza..." : "sk-xxxxxx"}
+              placeholder={!isNew && hasSecret && !draft.form.clear_credential ? t("已设置密钥（留空保持不变）") : draft.form.type === "gemini" ? "AIza..." : "sk-xxxxxx"}
               autoComplete="off"
               value={draft.form.api_key ?? ""}
-              onChange={(event) => setForm({ api_key: event.target.value })}
+              onChange={(event) => setForm({ api_key: event.target.value, clear_credential: !event.target.value && draft.form.clear_credential })}
             />
           </FormField>
 
@@ -173,16 +194,15 @@ export function ProviderConnectionPanel({
               <TextInput
                 placeholder={requestUrlPlaceholder}
                 value={draft.form.base_url}
-                onChange={(event) => setForm({ base_url: event.target.value })}
+                onChange={(event) => changeAddress(event.target.value)}
               />
             </FormField>
-            <Checkbox
-              checked={Boolean(draft.form.use_full_url)}
-              label={t("使用完整请求地址")}
-              onChange={(use_full_url) => setForm({ use_full_url })}
-            />
           </div>
 
+          <div className={styles.connectionProbe}>
+            {preview && <div className={styles.probe}><small>{t("请求地址预览")}</small><code>{preview}</code></div>}
+            {savedId && <Reachability key={savedId + draft.form.base_url} id={savedId} dirty={Boolean(dirty)} />}
+          </div>
           <FormField
             className={styles.fullWidth}
             label={t("开放给客户端")}
@@ -195,7 +215,7 @@ export function ProviderConnectionPanel({
           </FormField>
         </div>
 
-        <div className={styles.advancedBlock}>
+        {isNew && <div className={styles.advancedBlock}>
           <button
             type="button"
             className={styles.advancedToggle}
@@ -207,37 +227,59 @@ export function ProviderConnectionPanel({
           </button>
 
           {advancedOpen && (
-            <div className={styles.advancedFields}>
-              <ToggleJsonField
-                label={t("自定义 Headers")}
-                enabled={Boolean(draft.form.custom_headers_enabled)}
-                text={draft.customHeadersText}
-                onEnabledChange={(custom_headers_enabled) => setForm({ custom_headers_enabled })}
-                onTextChange={(customHeadersText) => onChange({ ...draft, customHeadersText })}
-              />
-              {draft.form.type === "openai" && (
-                <ToggleJsonField
-                  label={t("OpenAI 额外参数")}
-                  enabled={Boolean(draft.form.openai_extra_params_enabled)}
-                  text={draft.openAIExtraParamsText}
-                  onEnabledChange={(openai_extra_params_enabled) => setForm({ openai_extra_params_enabled })}
-                  onTextChange={(openAIExtraParamsText) => onChange({ ...draft, openAIExtraParamsText })}
-                />
-              )}
-              {draft.form.type === "anthropic" && (
-                <ToggleJsonField
-                  label={t("Anthropic 额外参数")}
-                  enabled={Boolean(draft.form.anthropic_extra_params_enabled)}
-                  text={draft.anthropicExtraParamsText}
-                  onEnabledChange={(anthropic_extra_params_enabled) => setForm({ anthropic_extra_params_enabled })}
-                  onTextChange={(anthropicExtraParamsText) => onChange({ ...draft, anthropicExtraParamsText })}
-                />
-              )}
-            </div>
+            <ProviderAdvancedFields draft={draft} onChange={onChange} />
           )}
-        </div>
+        </div>}
       </div>
     </Card>
+  );
+}
+
+export function ProviderAdvancedFields({draft, onChange}: {
+  draft: ProviderDraft;
+  onChange: (draft: ProviderDraft) => void;
+}) {
+  const setForm = (patch: Partial<ProviderFormInput>) => onChange({ ...draft, form: { ...draft.form, ...patch } });
+  const preview = requestPreview(draft.form);
+  return (
+    <div className={styles.advancedFields}>
+      <div className={styles.jsonOption}>
+        <label>
+          <span>{t("使用完整请求地址")}</span>
+          <Switch
+            checked={Boolean(draft.form.use_full_url)}
+            label={t("使用完整请求地址")}
+            onChange={(use_full_url) => setForm({ use_full_url })}
+          />
+        </label>
+        {preview && <code className={styles.probe}>{preview}</code>}
+      </div>
+      <ToggleJsonField
+        label={t("自定义 Headers")}
+        enabled={Boolean(draft.form.custom_headers_enabled)}
+        text={draft.customHeadersText}
+        onEnabledChange={(custom_headers_enabled) => setForm({ custom_headers_enabled })}
+        onTextChange={(customHeadersText) => onChange({ ...draft, customHeadersText })}
+      />
+      {draft.form.type === "openai" && (
+        <ToggleJsonField
+          label={t("OpenAI 额外参数")}
+          enabled={Boolean(draft.form.openai_extra_params_enabled)}
+          text={draft.openAIExtraParamsText}
+          onEnabledChange={(openai_extra_params_enabled) => setForm({ openai_extra_params_enabled })}
+          onTextChange={(openAIExtraParamsText) => onChange({ ...draft, openAIExtraParamsText })}
+        />
+      )}
+      {draft.form.type === "anthropic" && (
+        <ToggleJsonField
+          label={t("Anthropic 额外参数")}
+          enabled={Boolean(draft.form.anthropic_extra_params_enabled)}
+          text={draft.anthropicExtraParamsText}
+          onEnabledChange={(anthropic_extra_params_enabled) => setForm({ anthropic_extra_params_enabled })}
+          onTextChange={(anthropicExtraParamsText) => onChange({ ...draft, anthropicExtraParamsText })}
+        />
+      )}
+    </div>
   );
 }
 

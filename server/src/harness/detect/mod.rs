@@ -58,19 +58,19 @@ pub(crate) fn detect_claude_code_runtimes(force_refresh: bool) -> Vec<ClientRunt
 fn probe_codex_runtimes() -> Vec<ClientRuntimePresence> {
     let search_dirs = build_cli_search_dirs(&[]);
     let desktop = find_codex_desktop_app(&search_dirs);
-    let (cli_path, cli_version) = match find_executable("codex", &search_dirs) {
+    let (cli_path, cli_version, cli_note) = match find_executable("codex", &search_dirs) {
         Some(path) => {
             let ver = read_cli_version(&path, &search_dirs);
-            (Some(path), ver)
+            (Some(path), ver, None)
         }
         None => match find_bundled_codex_cli(desktop.as_ref().map(|d| d.path.as_path())) {
             Some((path, ver)) => {
                 let resolved_ver = ver.or_else(|| read_cli_version(&path, &search_dirs));
-                (Some(path), resolved_ver)
+                (Some(path), resolved_ver, None)
             }
             None => match find_codex_config_dir() {
-                Some(dir) => (Some(dir), None),
-                None => (None, None),
+                Some(dir) => (Some(dir), None, Some("config_only".into())),
+                None => (None, None, None),
             },
         },
     };
@@ -83,7 +83,7 @@ fn probe_codex_runtimes() -> Vec<ClientRuntimePresence> {
             installed: cli_path.is_some(),
             version: cli_version,
             path: cli_path.map(|path| path.display().to_string()),
-            note: None,
+            note: cli_note,
         },
         ClientRuntimePresence {
             kind: ClientRuntimeKind::Desktop,
@@ -119,16 +119,16 @@ fn probe_claude_code_runtimes() -> Vec<ClientRuntimePresence> {
         }
     }
     let search_dirs = build_cli_search_dirs(&extra);
-    let (cli_path, cli_version) = match find_executable("claude", &search_dirs) {
+    let (cli_path, cli_version, cli_note) = match find_executable("claude", &search_dirs) {
         Some(path) => {
             let ver = read_cli_version(&path, &search_dirs);
-            (Some(path), ver)
+            (Some(path), ver, None)
         }
         None => match find_claude_native_binary() {
-            Some((path, ver)) => (Some(path), ver),
+            Some((path, ver)) => (Some(path), ver, None),
             None => match find_claude_config_dir() {
-                Some(dir) => (Some(dir), None),
-                None => (None, None),
+                Some(dir) => (Some(dir), None, Some("config_only".into())),
+                None => (None, None, None),
             },
         },
     };
@@ -142,7 +142,7 @@ fn probe_claude_code_runtimes() -> Vec<ClientRuntimePresence> {
             installed: cli_path.is_some(),
             version: cli_version,
             path: cli_path.map(|path| path.display().to_string()),
-            note: None,
+            note: cli_note,
         },
         ClientRuntimePresence {
             kind: ClientRuntimeKind::Desktop,

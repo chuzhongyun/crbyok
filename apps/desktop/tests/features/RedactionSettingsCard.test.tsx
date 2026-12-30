@@ -1,10 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiScopeProvider } from "../../src/app/ApiScope";
+import { verifyTestInstance } from "./verifiedScope";
 import { DEFAULT_REDACTION_SETTINGS } from "../../src/api/settings";
 import { RedactionSettingsCard } from "../../src/features/settings/RedactionSettingsCard";
 import type { RedactionSettings } from "../../src/api/generated";
+
+const VerifiedScope = verifyTestInstance("test-redaction");
 
 function renderCard() {
   const client = new QueryClient({
@@ -12,9 +14,9 @@ function renderCard() {
   });
   return render(
     <QueryClientProvider client={client}>
-      <ApiScopeProvider instanceId="test-redaction">
+      <VerifiedScope>
         <RedactionSettingsCard />
-      </ApiScopeProvider>
+      </VerifiedScope>
     </QueryClientProvider>,
   );
 }

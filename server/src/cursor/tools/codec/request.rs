@@ -219,9 +219,31 @@ pub(super) fn edit_write_request(
             return_file_content_after_write: false,
             file_bytes: Vec::new(),
             encoding_hint: None,
+            ..Default::default()
         }),
         Some(true),
     ))
+}
+
+pub(crate) fn image_write_request(
+    id: u32,
+    call: &ToolCall,
+    path: String,
+    file_bytes: Vec<u8>,
+) -> pb::AgentServerMessage {
+    server_message(
+        id,
+        call,
+        pb::exec_server_message::Message::WriteArgs(pb::WriteArgs {
+            path,
+            file_bytes,
+            tool_call_id: call.call_id.clone(),
+            confine_to_workspace: true,
+            part_of_another_tool_call: pb::WriteStepOf::GenerateImage as i32,
+            ..Default::default()
+        }),
+        Some(false),
+    )
 }
 
 fn server_message(

@@ -1,206 +1,305 @@
-import { useMemo, useState } from "react";
-import type { Overview } from "../../api/generated";
-import { EMPTY_OVERVIEW, useOverview, useRefreshAll } from "../../api/overview";
-import { useModels } from "../../api/models";
-import { usePlugins } from "../../api/plugins";
-import { ContributionCalendarChart } from "./charts/ContributionCalendarChart";
-import { DailyTokenUsageChart } from "./charts/DailyTokenUsageChart";
-import { HomeMetrics } from "./metrics/HomeMetrics";
+import { resumeSetup } from "../onboarding/progress";
+import { readLocal, writeLocal } from "../../app/experience";
+import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { useApiScope } from "../../app/ApiScope";
+import { instanceKey } from "../../api/keys";
+import { controlApi } from "../../api/client";
+import { useOverview } from "../../api/overview";
+import { useSidebarClients } from "../../api/sidebarClients";
+import {
+  useClaudeCodeHarness,
+  useClaudeDesktopHarness,
+  useCodexHarness,
+  useCursorHarness,
+} from "../../api/harness";
+import { clientStatus } from "../../shell/sidebarClients/model";
+import { harnessRoutes, useHarnessClientList } from "../../shared/harnessClients";
+import { useConnection, usePageData } from "../../shell/ConnectionProvider";
 import { PageContent } from "../../shell/layout/PageContent";
-import type { VirtualPageSection } from "../../shell/layout/VirtualPage";
-import { OverviewTimeRangeFilter, type OverviewRangePreset, type QuickPreset } from "./overview/OverviewTimeRangeFilter";
 import { PageActions } from "../../shell/PageActions";
-import { formatTimeInput, parseTimeInput } from "../../shared/utils/parseTimeInput";
-import { buildModelSelectOptions } from "../../shared/utils/modelOptions";
-import { useI18n } from "../../i18n/store";
-
-type TimeRange = { startMs: number; endMs: number };
-
-const CALENDAR_DAYS = 365;
-const DAY_MS = 24 * 60 * 60_000;
-
-function contributionCalendarData(overview: Overview, endMs: number) {
-  const tokensByDate = new Map<string, number>();
-  for (const bucket of overview.token_usage_series) {
-    const date = new Date(bucket.bucket_start_ms).toISOString().slice(0, 10);
-    const tokens = bucket.input_tokens + bucket.cache_read_tokens + bucket.cache_write_tokens + bucket.output_tokens;
-    tokensByDate.set(date, (tokensByDate.get(date) ?? 0) + tokens);
-  }
-  const lastDay = new Date(Math.max(0, endMs - 1));
-  lastDay.setUTCHours(0, 0, 0, 0);
-  const firstDayMs = lastDay.getTime() - (CALENDAR_DAYS - 1) * DAY_MS;
-  return Array.from({ length: CALENDAR_DAYS }, (_, offset) => {
-    const date = new Date(firstDayMs + offset * DAY_MS).toISOString().slice(0, 10);
-    return { date, tokens: tokensByDate.get(date) ?? 0 };
-  });
-}
-
-function presetRange(preset: Exclude<OverviewRangePreset, "custom">, now = new Date()): TimeRange {
-  const endMs = now.getTime();
-  if (preset === "today") {
-    const start = new Date(now);
-    start.setHours(0, 0, 0, 0);
-    return { startMs: start.getTime(), endMs };
-  }
-  if (preset === "month") {
-    const start = new Date(now);
-    start.setMonth(start.getMonth() - 1);
-    return { startMs: start.getTime(), endMs };
-  }
-  const duration = preset === "ten-minutes" ? 10 * 60_000
-    : preset === "hour" ? 60 * 60_000
-    : 7 * 24 * 60 * 60_000;
-  return { startMs: now.getTime() - duration, endMs };
-}
+import { metricLabels, homeLabels } from "../../shell/directory";
+import { metrics, pages, useExperience } from "../../app/experience";
+import { Modal } from "../../ui/Modal";
+import { Icon } from "../../ui/Icon";
+import { Button } from "../../ui/Button";
+import { DisplaySettings } from "../../shell/DirectoryPage";
+import { resolveCallClient, callModelLabel } from "../calls/callSource";
+import { actualCalls, groupCalls } from "../calls/grouping";
+import { callStatusLabel } from "../calls/CallTable";
+import { historyBlocked } from "../../api/session";
+import s from "../../shell/Experience.module.scss";
 
 export function HomePage() {
-  const modelsQuery = useModels();
-  const { data: plugins = [] } = usePlugins();
-  const refreshAll = useRefreshAll();
-  const models = modelsQuery.data?.items ?? [];
-  const { locale } = useI18n();
-  const [preset, setPreset] = useState<OverviewRangePreset>("month");
-  const [quick, setQuick] = useState<QuickPreset | null>(null);
-  const [customRange, setCustomRange] = useState<TimeRange | null>(null);
-  const [customOpen, setCustomOpen] = useState(false);
-  const [customStart, setCustomStart] = useState("");
-  const [customEnd, setCustomEnd] = useState("");
-  const [selectedModels, setSelectedModels] = useState<string[]>([]);
-  const [appliedModels, setAppliedModels] = useState<string[]>([]);
-  const [rangeAnchor, setRangeAnchor] = useState(() => Date.now());
-  const selectedRange = useMemo(
-    () => (preset === "custom" ? customRange : presetRange(preset, new Date(rangeAnchor))),
-    [preset, customRange, rangeAnchor],
+  const p = useExperience(),
+    scope = useApiScope(),
+    connection = useConnection(),
+    sidebar = useSidebarClients();
+  usePageData("home", !!sidebar.data);
+  const clients = useHarnessClientList();
+  const states = {
+    cursor: clientStatus(useCursorHarness()),
+    codex: clientStatus(useCodexHarness()),
+    claude_code: clientStatus(useClaudeCodeHarness()),
+    claude_desktop: clientStatus(useClaudeDesktopHarness()),
+  };
+  const active = clients.filter(
+    (c) =>
+      states[c.id].taken ||
+      states[c.id].attention ||
+      (!sidebar.data?.pending && sidebar.data?.items.some((item) => item.visible && item.client === c.id)),
   );
-  const allTimeOverviewQuery = useOverview();
-  const overviewQuery = useOverview(
-    selectedRange ? { ...selectedRange, modelHashes: appliedModels } : undefined,
+  const [custom, setCustom] = useState(false);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const refresh = () => {
+      if (!document.hidden) setNow(Date.now());
+    };
+    const timer = setInterval(refresh, 60000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
+  const startMs = new Date(now).setHours(0, 0, 0, 0),
+    ready = !historyBlocked(connection.history);
+  const today = useOverview({ preset: "today", startMs, endMs: now, clientActivity: true }, ready);
+  const latest = useQuery({
+    queryKey: [...instanceKey(scope), "home", "recent"],
+    enabled: ready && connection.kind === "ready",
+    queryFn: ({ signal }) => controlApi.callsList({ limit: 80 }, { signal }),
+    refetchInterval: 10000,
+  });
+  const recent = actualCalls(latest.data?.items ?? []),
+    m = today.data?.metrics;
+  const lastByClient = [...recent, ...(today.data?.latest_calls ?? [])].sort(
+    (a, b) => b.created_at_ms - a.created_at_ms,
   );
-  const filteredOverview = overviewQuery.data ?? EMPTY_OVERVIEW;
-  const busy = overviewQuery.isFetching;
-
-  const dailyTokenUsage = filteredOverview.token_usage_series.map((bucket) => ({
-    bucketStartMs: bucket.bucket_start_ms,
-    inputTokens: bucket.input_tokens,
-    cacheReadTokens: bucket.cache_read_tokens,
-    cacheWriteTokens: bucket.cache_write_tokens,
-    outputTokens: bucket.output_tokens,
-  }));
-  const contribution = contributionCalendarData(filteredOverview, selectedRange?.endMs ?? rangeAnchor);
-  const metrics = {
-    llmCalls: filteredOverview.metrics.llm_calls,
-    successfulCalls: filteredOverview.metrics.successful_calls,
-    failedCalls: filteredOverview.metrics.failed_calls,
-    tokenUsage: filteredOverview.metrics.token_usage,
-    promptTokens: filteredOverview.metrics.prompt_tokens,
-    cacheReadTokens: filteredOverview.metrics.cache_read_tokens,
-    cacheWriteTokens: filteredOverview.metrics.cache_write_tokens,
-  };
-  const openCustom = (open: boolean) => {
-    if (open && !customStart && !customEnd) {
-      const now = new Date();
-      setCustomEnd(formatTimeInput(now));
-      setCustomStart(formatTimeInput(new Date(now.getTime() - 60 * 60_000)));
-    }
-    setCustomOpen(open);
-  };
-  const applyCustom = () => {
-    const startMs = parseTimeInput(customStart);
-    const endMs = parseTimeInput(customEnd);
-    if (startMs === null || endMs === null || startMs >= endMs) return;
-    setCustomRange({ startMs, endMs });
-    setAppliedModels(selectedModels);
-    setQuick(null);
-    setPreset("custom");
-    setCustomOpen(false);
-  };
-  const selectQuick = (durationMs: number) => {
-    const end = new Date();
-    const start = new Date(end.getTime() - durationMs);
-    setCustomStart(formatTimeInput(start));
-    setCustomEnd(formatTimeInput(end));
-    setCustomRange({ startMs: start.getTime(), endMs: end.getTime() });
-    setAppliedModels(selectedModels);
-    setQuick(durationMs === 4 * 60 * 60_000 ? "four-hours" : "twenty-four-hours");
-    setPreset("custom");
-    setCustomOpen(false);
-  };
-  const selectPreset = (value: Exclude<OverviewRangePreset, "custom">) => {
-    setRangeAnchor(Date.now());
-    setPreset(value);
-    setQuick(null);
-    setCustomOpen(false);
-  };
-  const refresh = async () => {
-    setRangeAnchor(Date.now());
-    await refreshAll();
-  };
-  const observedModels = useMemo(() => {
-    const byHash = new Map<string, NonNullable<Overview["observed_models"]>[number]>();
-    for (const item of [
-      ...(allTimeOverviewQuery.data?.observed_models ?? []),
-      ...(filteredOverview.observed_models ?? []),
-    ]) {
-      if (!item.model_hash) continue;
-      const existing = byHash.get(item.model_hash);
-      if (!existing) {
-        byHash.set(item.model_hash, item);
-      } else if (existing.test_only && !item.test_only) {
-        byHash.set(item.model_hash, { ...existing, test_only: false });
-      }
-    }
-    return [...byHash.values()];
-  }, [allTimeOverviewQuery.data?.observed_models, filteredOverview.observed_models]);
-  const modelOptions = useMemo(
-    () => buildModelSelectOptions({
-      models,
-      plugins,
-      locale,
-      observedModels,
-      onlyObserved: true,
-    }),
-    [locale, models, observedModels, plugins],
-  );
-  const sections: VirtualPageSection[] = [
-    {
-      key: "daily-token-usage",
-      estimatedHeight: 260,
-      content: <DailyTokenUsageChart
-        data={dailyTokenUsage}
-        granularity={filteredOverview.token_usage_granularity}
-      />,
-    },
-    {
-      key: "metrics",
-      estimatedHeight: 130,
-      content: <HomeMetrics data={metrics} />,
-    },
-    {
-      key: "activity",
-      estimatedHeight: 130,
-      content: <ContributionCalendarChart data={contribution} />,
-    },
+  const values = [
+    today.data?.cursor_messages,
+    m?.llm_calls,
+    m?.token_usage,
+    m?.prompt_tokens
+      ? (
+          (100 * m.cache_read_tokens) /
+          Math.max(1, m.cache_read_tokens, m.prompt_tokens - m.cache_write_tokens)
+        ).toFixed(1) + "%"
+      : null,
   ];
-
-  return <>
-    <PageActions><OverviewTimeRangeFilter
-      value={preset}
-      quick={quick}
-      customOpen={customOpen}
-      customStart={customStart}
-      customEnd={customEnd}
-      modelOptions={modelOptions}
-      selectedModels={selectedModels}
-      busy={busy}
-      onSelect={selectPreset}
-      onQuickSelect={selectQuick}
-      onCustomOpenChange={openCustom}
-      onCustomStartChange={setCustomStart}
-      onCustomEndChange={setCustomEnd}
-      onSelectedModelsChange={setSelectedModels}
-      onCustomApply={applyCustom}
-      onRefresh={() => void refresh()}
-    /></PageActions>
-    <PageContent title={t("概览")} sections={sections} />
-  </>;
+  const clientContent = (
+    <div className={s.box}>
+      {active.map((c) => {
+        const status = states[c.id],
+          last = lastByClient.find((x) => resolveCallClient(x).kind === c.id),
+          unknown =
+            connection.kind !== "ready" || status.detection === "checking" || status.detection === "failed";
+        return (
+          <div className={s.row} key={c.id}>
+            {typeof c.icon === "string" ? (
+              <Icon src={c.icon} size="1.45em" />
+            ) : (
+              <Icon icon={c.icon} size="1.45em" />
+            )}
+            <div className={s.main}>
+              <Link className={s.name} to={harnessRoutes[c.id]}>
+                {c.label}
+              </Link>
+              <small>
+                <span className={unknown ? "" : status.attention ? s.warn : status.taken ? s.good : ""}>
+                  ●{" "}
+                  {unknown
+                    ? t("正在检查")
+                    : status.attention
+                      ? t("需检查")
+                      : status.taken
+                        ? t("已接管")
+                        : t("未接管")}
+                </span>
+              </small>
+            </div>
+            <div className={s.main}>
+              {last ? (
+                <>
+                  {callModelLabel(last)}
+                  <small>
+                    {new Date(last.created_at_ms).toLocaleString()} · {callStatusLabel(last.status)}{" "}
+                    {last.duration_ms != null && " · " + last.duration_ms + " ms"}
+                  </small>
+                </>
+              ) : !latest.data ? (
+                t("正在检查")
+              ) : latest.data.next_cursor ? (
+                t("近期无记录")
+              ) : (
+                t("尚未收到调用")
+              )}
+            </div>
+            <Link to={c.id === "cursor" ? "/harness/cursor?tab=models" : "/models?client=" + c.id}>
+              {t("模型")}
+            </Link>
+            <Link to={harnessRoutes[c.id]} aria-label={c.label}>
+              {status.attention ? t("查看原因") : "›"}
+            </Link>
+          </div>
+        );
+      })}
+      {!active.length && (
+        <div className={s.row}>{!sidebar.data ? t("正在检查") : <Link to="/setup">{t("开始配置")}</Link>}</div>
+      )}
+    </div>
+  );
+  const content: Record<string, React.ReactNode> = {
+    clients: clientContent,
+    metrics: (
+      <div className={s.box + " " + s.metric}>
+        {p.metric
+          .filter((id) => !p.muted.includes(id))
+          .map((id) => {
+            const i = metrics.indexOf(id);
+            return (
+              <div key={id}>
+                <span className={s.sub}>{metricLabels()[i]}</span>
+                <b
+                  title={
+                    values[i] == null
+                      ? t("数据不足，暂无法统计")
+                      : i === 3
+                        ? t("公式：缓存读取 /（缓存读取 + 非缓存输入）")
+                        : ""
+                  }
+                >
+                  {values[i]?.toLocaleString() ?? "—"}
+                </b>
+              </div>
+            );
+          })}
+      </div>
+    ),
+    recent: (
+      <div className={s.box}>
+        {groupCalls(recent, "request")
+          .slice(0, 4)
+          .map(([c, ...rest]) => (
+            <div key={c.call_id} className={s.row}>
+              <span className={s.sub}>{new Date(c.created_at_ms).toLocaleTimeString()}</span>
+              <div className={s.main}>
+                <Link className={s.name} state={{ fromHome: true }} to={"/calls/" + encodeURIComponent(c.call_id)}>
+                  {callModelLabel(c)}
+                </Link>
+                <small>
+                  {resolveCallClient(c).label}
+                  {rest.length > 0 &&
+                    " · " + t("{count} 轮请求", { count: groupCalls([c, ...rest], "round").length })}
+                </small>
+              </div>
+              {c.duration_ms != null && <span className={s.sub}>{c.duration_ms} ms</span>}
+              <span className={c.status === "completed" ? s.good : s.warn}>{callStatusLabel(c.status)}</span>
+            </div>
+          ))}
+        {!recent.length && (
+          <div className={s.row}>
+            {latest.isError ? (
+              <Button onClick={() => void latest.refetch()}>{t("重试")}</Button>
+            ) : latest.data ? (
+              t("暂无调用记录")
+            ) : (
+              t("正在检查")
+            )}
+          </div>
+        )}
+      </div>
+    ),
+  };
+  const urls: Record<string, string> = { clients: "/setup", metrics: "/usage", recent: "/calls" };
+  const actions: Record<string, string> = {
+    clients: t("添加客户端"),
+    metrics: t("用量统计"),
+    recent: t("全部记录"),
+  };
+  const sections = p.home
+    .filter((id) => !p.muted.includes(id) && content[id])
+    .map((id) => ({
+      key: id,
+      estimatedHeight: 180,
+      content: (
+        <div className={s.block} style={{ paddingBlock: 10 }}>
+          <div className={s.heading}>
+            {homeLabels()[pages.indexOf(id)]}
+            <Link to={urls[id]}>{actions[id]} ›</Link>
+          </div>
+          {content[id]}
+        </div>
+      ),
+    }));
+  const nav = useNavigate(),
+    [seen, mark] = useState(() => readLocal<string[]>("knownClients", []));
+  const fresh = clients.filter(
+    (c) => states[c.id].detection === "detected" && !active.includes(c) && !seen.includes(c.id),
+  );
+  const acknowledge = () => {
+    const updated = [...seen, ...fresh.map((c) => c.id)];
+    writeLocal("knownClients", updated);
+    mark(updated);
+  };
+  const prompt = !!fresh.length && !!sidebar.data && !sidebar.data.pending && connection.kind === "ready";
+  useEffect(() => {
+    if (prompt && p.discover === "setup" && !resumeSetup()) {
+      acknowledge();
+      nav("/setup");
+    }
+  }, [prompt, p.discover, nav]);
+  if (prompt && p.discover === "notice")
+    sections.unshift({
+      key: "new",
+      estimatedHeight: 56,
+      content: (
+        <div className={s.alert}>
+          {t("发现新客户端")} · {fresh.map((c) => c.label).join(", ")}
+          <Link onClick={acknowledge} to="/setup">
+            {t("配置")}
+          </Link>
+          <Button size="small" onClick={acknowledge}>
+            {t("忽略")}
+          </Button>
+        </div>
+      ),
+    });
+  if (resumeSetup())
+    sections.unshift({
+      key: "resume",
+      estimatedHeight: 56,
+      content: (
+        <div className={s.alert}>
+          <Link to="/setup">{t("继续上次的配置")}</Link>
+        </div>
+      ),
+    });
+  if (connection.kind === "ready")
+    for (const c of active.filter((c) => states[c.id].attention))
+      sections.unshift({
+        key: c.id,
+        estimatedHeight: 60,
+        content: (
+          <div className={s.alert}>
+            {c.label} · {t("请检查接管状态")}
+            <Link to={harnessRoutes[c.id]}>{t("查看原因")}</Link>
+          </div>
+        ),
+      });
+  return (
+    <>
+      <PageActions>
+        <Button variant="link" onClick={() => setCustom(true)}>
+          {t("自定义首页")}
+        </Button>
+      </PageActions>
+      <PageContent title={t("首页")} sections={sections} />
+      <Modal open={custom} title={t("自定义首页")} onClose={() => setCustom(false)} closeLabel={t("关闭")}>
+        <DisplaySettings home />
+      </Modal>
+    </>
+  );
 }

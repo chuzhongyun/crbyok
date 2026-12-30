@@ -1,0 +1,30 @@
+@use "../styles/typography" as type;
+
+.region { container-type: inline-size; }
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 8px 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  font-size: type.$font-size-2xs;
+  color: var(--vscode-descriptionForeground);
+  text-align: left;
+  cursor: pointer;
+  &[role="status"] { cursor: default; }
+  &:hover { background: var(--vscode-list-hoverBackground); }
+  svg { flex: none; }
+  span {
+    min-width: 0;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  @container (max-width: 80px) {
+    justify-content: center;
+    span { display: none; }
+  }
+}

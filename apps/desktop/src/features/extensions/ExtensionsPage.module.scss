@@ -2,9 +2,9 @@
 
 .pluginGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 336px), 1fr));
   gap: 12px;
-  padding-top: 10px;
+  padding-top: 4px;
 }
 
 .dropOverlay {
@@ -93,6 +93,8 @@
 }
 
 .pluginName {
+  white-space: normal;
+  overflow-wrap: anywhere;
   color: var(--vscode-foreground);
   font-size: type.$font-size-base;
   font-weight: 600;
@@ -147,7 +149,6 @@
     flex: 0 1 auto;
   }
 }
-
 
 // 主操作靠左,"更多"推到行尾,两端对齐。
 .moreAction {
@@ -208,7 +209,7 @@
 }
 
 .marketplace {
-  padding-top: 10px;
+  padding-top: 4px;
 }
 
 .marketplaceToolbar,
@@ -225,8 +226,20 @@
   justify-content: space-between;
 }
 
+.sourceChoices {
+  flex-wrap: wrap;
+}
 .marketplaceToolbar {
   flex-wrap: wrap;
+  justify-content: flex-start;
+
+  .communityUrlRow {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+  }
+  .searchBox {
+    margin-left: auto;
+  }
 }
 
 .searchBox {
@@ -306,4 +319,15 @@
 .communityUrlRow > input {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+.installSource {
+  color: var(--vscode-descriptionForeground);
+  summary {
+    cursor: pointer;
+    color: var(--vscode-textLink-foreground);
+  }
+  &[open] summary {
+    margin-bottom: var(--oa-gap-md);
+  }
 }

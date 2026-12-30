@@ -1,6 +1,7 @@
 @use "../../styles/typography" as type;
 
 .root {
+  container-type: inline-size;
   section { min-width: 0; }
   h4 { margin: 12px 0 6px; color: var(--vscode-descriptionForeground); font-size: type.$font-size-xs; font-weight: 500; }
 }
@@ -26,6 +27,11 @@
 
   dt { color: var(--vscode-descriptionForeground); font-size: type.$font-size-xs; }
   dd { min-width: 0; margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  dd > span { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  @container (max-width: 760px) {
+    grid-template-columns: minmax(0, 1fr);
+    > div { grid-template-columns: minmax(96px, 29%) minmax(0, 1fr); }
+  }
   code { white-space: pre-wrap; font-family: var(--oa-code-font); font-size: type.$font-size-xs; }
 }
 .meta{
@@ -96,3 +102,7 @@
     font-family: var(--oa-code-font);
   }
 }
+.route { grid-column: 1 / -1; }
+
+.technical{margin-top:14px;summary{cursor:pointer;margin-bottom:8px}}
+.details a,.empty a{color:var(--vscode-textLink-foreground);text-decoration:none;&:hover{text-decoration:underline}}

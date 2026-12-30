@@ -3,7 +3,7 @@
  *
  * Marks are namespaced so a browser profile can separate them from framework
  * marks. `app.bootstrap.start` is recorded in `index.tsx` before React mounts;
- * `app.ready` when the shell first has a query client; `app.route.<name>` when
+ * `app.ready` when the first backend identity is verified; `app.route.<name>` when
  * a lazy route module finishes loading; `app.calls.first-page` when the first
  * page of calls renders.
  */

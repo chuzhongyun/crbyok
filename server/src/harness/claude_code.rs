@@ -208,6 +208,8 @@ struct ClaudeSettingsJournal {
     #[serde(default)]
     applied_model_picker: bool,
     #[serde(default)]
+    last_picker: Option<Value>,
+    #[serde(default)]
     applied_picker_models: Vec<String>,
 }
 
@@ -397,6 +399,75 @@ fn inspect_paths(
     }
 }
 
+pub(super) fn refresh(spec: &ClaudeCodeApplySpec, startup: bool) -> Result<()> {
+    let _guard = CLAUDE_LOCK.lock();
+    let settings = settings_path()?;
+    let path = journal_path(CLAUDE_SETTINGS_JOURNAL_NAME)?;
+    let conflict = || Error::Config("Claude Code settings changed externally".into());
+    let mut journal = read_journal::<ClaudeSettingsJournal>(&path)?.ok_or_else(conflict)?;
+    let raw = read_optional_text(&settings)?.ok_or_else(conflict)?;
+    let root = parse_jsonc_object(Some(&raw), &settings)?;
+    let object = root.object_value().ok_or_else(conflict)?;
+    let env = object.object_value("env").ok_or_else(conflict)?;
+    let current = env.to_serde_value().ok_or_else(conflict)?;
+    if current.get("ANTHROPIC_AUTH_TOKEN").and_then(Value::as_str) != Some(&spec.token) {
+        return Err(conflict());
+    }
+    let mut dirty = false;
+    for key in [
+        "ANTHROPIC_BASE_URL",
+        "ANTHROPIC_AUTH_TOKEN",
+        "CLAUDE_CODE_MODEL_CAPABILITIES",
+    ] {
+        let previous = journal.applied_env.get(key).and_then(Option::as_deref);
+        if current.get(key).and_then(Value::as_str) != previous {
+            return Err(conflict());
+        }
+        if key == "ANTHROPIC_AUTH_TOKEN" || (key == "ANTHROPIC_BASE_URL" && !startup) {
+            continue;
+        }
+        let next = spec.env_map().remove(key).flatten();
+        if previous != next.as_deref() {
+            if let Some(v) = &next {
+                set_object_value(&env, key, &Value::String(v.clone()))
+            } else {
+                remove_object_property(&env, key)
+            }
+            journal.applied_env.insert(key.to_owned(), next);
+            dirty = true;
+        }
+    }
+    let old = object
+        .get("modelPicker")
+        .and_then(|p| p.value())
+        .and_then(|v| v.to_serde_value());
+    if journal.last_picker.is_some() && old != journal.last_picker {
+        return Err(conflict());
+    }
+    let picker = spec.model_picker_value();
+    let next = picker.as_ref().or(journal.before_model_picker.as_ref());
+    if old.as_ref() != next {
+        if let Some(v) = next {
+            set_object_value(&object, "modelPicker", v)
+        } else {
+            remove_object_property(&object, "modelPicker")
+        }
+        dirty = true;
+    }
+    journal.applied_model_picker = picker.is_some();
+    journal.last_picker = picker;
+    journal.applied_picker_models = spec
+        .model_picker_options
+        .iter()
+        .map(|v| v.model.clone())
+        .collect();
+    write_journal(&path, &journal)?;
+    if dirty {
+        atomic_write_text(&settings, &ensure_trailing_newline(root.to_string()))?;
+    }
+    Ok(())
+}
+
 fn apply_paths(
     settings: &Path,
     settings_journal_file: &Path,
@@ -447,6 +518,7 @@ fn apply_paths(
             prev.applied_env = desired_env.clone();
             prev.applied_model = spec.default_model.clone();
             prev.applied_model_picker = desired_picker.is_some();
+            prev.last_picker = desired_picker.clone();
             prev.applied_picker_models = picker_models;
             prev
         }
@@ -477,6 +549,7 @@ fn apply_paths(
                 applied_model: spec.default_model.clone(),
                 before_model_picker,
                 applied_model_picker: desired_picker.is_some(),
+                last_picker: desired_picker.clone(),
                 applied_picker_models: picker_models,
             }
         }
@@ -565,30 +638,23 @@ fn restore_paths(
                 .get("model")
                 .and_then(|prop| prop.value())
                 .and_then(|val| val.as_string_lit().and_then(|lit| lit.decoded_value().ok()));
-            fn strip_1m(id: &str) -> &str {
-                if id.len() >= 4 && id[id.len() - 4..].eq_ignore_ascii_case("[1m]") {
-                    &id[..id.len() - 4]
-                } else {
-                    id
-                }
-            }
-            let is_managed_model = current_model.as_deref().is_some_and(|cur| {
-                let cur_base = strip_1m(cur);
-                cur == applied_model
-                    || cur_base == strip_1m(applied_model)
-                    || journal
-                        .applied_picker_models
-                        .iter()
-                        .any(|m| m == cur || strip_1m(m) == cur_base)
-            });
-            if is_managed_model {
+            if current_model.as_deref() == Some(applied_model) {
                 match journal.before_model.as_ref() {
                     Some(prev) => set_object_value(&root_obj, "model", prev),
                     None => remove_object_property(&root_obj, "model"),
                 }
             }
         }
-        if journal.applied_model_picker {
+        if journal.applied_model_picker
+            && journal.last_picker.as_ref().is_none_or(|prev| {
+                root_obj
+                    .get("modelPicker")
+                    .and_then(|p| p.value())
+                    .and_then(|v| v.to_serde_value())
+                    .as_ref()
+                    == Some(prev)
+            })
+        {
             match journal.before_model_picker.as_ref() {
                 Some(prev) => set_object_value(&root_obj, "modelPicker", prev),
                 None => remove_object_property(&root_obj, "modelPicker"),
@@ -672,6 +738,14 @@ fn restore_onboarding_flag(path: &Path, journal_file: &Path) -> Result<()> {
     let root_obj = root
         .object_value()
         .ok_or_else(|| Error::Config(format!("{} must contain a JSON object", path.display())))?;
+    if root_obj
+        .get("hasCompletedOnboarding")
+        .and_then(|v| v.value())
+        .and_then(|v| v.to_serde_value())
+        != Some(Value::Bool(true))
+    {
+        return remove_if_exists(journal_file);
+    }
     match journal.before_value {
         Some(prev) => set_object_value(&root_obj, "hasCompletedOnboarding", &prev),
         None => remove_object_property(&root_obj, "hasCompletedOnboarding"),
@@ -836,9 +910,10 @@ mod tests {
             .contains("\"hasCompletedOnboarding\": true"));
 
         // Simulate user switching model via `/model` to another CR BYOK model.
-        let switched = applied.replace(
+        let switched = applied.replacen(
             "\"model\": \"Anthropic/claude-sonnet-4-5\"",
             "\"model\": \"OpenAI/gpt-5.4\"",
+            1,
         );
         std::fs::write(&settings, switched).unwrap();
         assert_eq!(
@@ -860,7 +935,7 @@ mod tests {
         assert!(restored.contains("// User custom permissions"));
         assert!(restored.contains("\"CUSTOM_FLAG\": \"1\""));
         assert!(restored.contains("https://old.example.com"));
-        assert!(restored.contains("\"model\": \"claude-sonnet-4-5\""));
+        assert!(restored.contains("\"model\": \"OpenAI/gpt-5.4\""));
         assert!(restored.contains("sk-ant-user-key"));
         assert!(restored.contains("\"ANTHROPIC_MODEL\": \"claude-opus-4-5\""));
         assert!(restored.contains("\"CLAUDE_CODE_USE_BEDROCK\": \"1\""));
@@ -868,7 +943,7 @@ mod tests {
         assert!(!restored.contains("ANTHROPIC_DEFAULT_OPUS_MODEL"));
         assert!(!restored.contains("CLAUDE_CODE_MODEL_CAPABILITIES"));
         assert!(!restored.contains("modelPicker"));
-        assert!(!restored.contains("OpenAI/gpt-5.4"));
+        assert_eq!(restored.matches("OpenAI/gpt-5.4").count(), 1);
         assert!(!onboarding.exists());
     }
 }

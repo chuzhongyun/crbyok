@@ -142,27 +142,21 @@ fn decode_text(value: &Value) -> Result<MessageContent> {
         .as_array()
         .ok_or_else(|| Error::Protocol("Cursor message content is not an array".into()))?
         .iter()
-        .map(|part| match part.get("type").and_then(Value::as_str) {
-            Some("text") => Ok(ContentPart::Text {
-                text: required_string(part, "text")?.into(),
-            }),
-            Some("image") => {
-                let mime_type = required_string(part, "mimeType")?;
-                let encoded = required_string(part, "image")?;
-                Ok(ContentPart::Image {
-                    mime_type: mime_type.into(),
-                    data: STANDARD.decode(encoded).map_err(|error| {
-                        Error::Protocol(format!("invalid Cursor image base64: {error}"))
-                    })?,
-                })
-            }
-            Some(kind) => Err(Error::Protocol(format!(
-                "unsupported Cursor message content part: {kind}"
-            ))),
-            None => Err(Error::Protocol(
-                "Cursor message content part is missing type".into(),
-            )),
-        })
+        .enumerate()
+        .map(
+            |(index, part)| match part.get("type").and_then(Value::as_str) {
+                Some("text") => Ok(ContentPart::Text {
+                    text: required_string(part, "text")?.into(),
+                }),
+                Some("image") => super::image::decode(part, index + 1),
+                Some(kind) => Err(Error::Protocol(format!(
+                    "unsupported Cursor message content part: {kind}"
+                ))),
+                None => Err(Error::Protocol(
+                    "Cursor message content part is missing type".into(),
+                )),
+            },
+        )
         .collect::<Result<Vec<_>>>()?;
     Ok(MessageContent::Parts { parts })
 }
@@ -172,6 +166,7 @@ fn decode_assistant(value: &Value, internal_id: &str) -> Result<MessageContent> 
     let mut thinking = String::new();
     let mut calls = Vec::new();
     let mut replay_state = None;
+    let mut opaque = None;
     for part in value
         .get("content")
         .and_then(Value::as_array)
@@ -185,12 +180,17 @@ fn decode_assistant(value: &Value, internal_id: &str) -> Result<MessageContent> 
             Some("reasoning") => {
                 thinking.push_str(part.get("text").and_then(Value::as_str).unwrap_or_default());
                 if let Some(signature) = part.get("signature").and_then(Value::as_str) {
-                    if replay_state.is_some() {
-                        return Err(Error::Protocol(
-                            "Cursor assistant has multiple reasoning signatures".into(),
-                        ));
+                    if let Some(encoded) = signature.strip_prefix(REPLAY_ENVELOPE_PREFIX) {
+                        if replay_state.is_some() {
+                            return Err(Error::Protocol(
+                                "multiple CR BYOK replay envelopes".into(),
+                            ));
+                        }
+                        replay_state = Some(decode_replay_state(encoded)?);
+                    } else {
+                        // Original Cursor roots retain every block. Only one state is projected.
+                        opaque.get_or_insert(signature);
                     }
-                    replay_state = Some(decode_replay_state(signature)?);
                 }
             }
             Some("tool-call") => calls.push(ToolCallContent {
@@ -207,18 +207,17 @@ fn decode_assistant(value: &Value, internal_id: &str) -> Result<MessageContent> 
         thinking,
         tool_round_id: (!calls.is_empty())
             .then(|| ToolRoundId::new(format!("{internal_id}:tool-round"))),
-        replay_state,
+        replay_state: replay_state.or_else(|| {
+            opaque.map(|value| crate::model::ProviderReplayState {
+                provider_kind: "cursor_opaque".into(),
+                value: Value::String(value.into()),
+            })
+        }),
         tool_calls: calls,
     })
 }
 
-fn decode_replay_state(signature: &str) -> Result<crate::model::ProviderReplayState> {
-    let Some(encoded) = signature.strip_prefix(REPLAY_ENVELOPE_PREFIX) else {
-        return Ok(crate::model::ProviderReplayState {
-            provider_kind: "cursor_opaque".into(),
-            value: Value::String(signature.into()),
-        });
-    };
+fn decode_replay_state(encoded: &str) -> Result<crate::model::ProviderReplayState> {
     let bytes = STANDARD.decode(encoded).map_err(|error| {
         Error::Protocol(format!("invalid CR BYOK replay envelope base64: {error}"))
     })?;
@@ -232,20 +231,37 @@ fn decode_tool_result(value: &Value) -> Result<ToolResultContent> {
         .and_then(Value::as_array)
         .and_then(|parts| parts.first())
         .ok_or_else(|| Error::Protocol("Cursor tool message has no result part".into()))?;
+    let text = part
+        .get("result")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let mut provider_parts = Vec::new();
+    if let Some(items) = part.get("experimental_content").and_then(Value::as_array) {
+        if items.iter().any(|item| item["type"] == "image") {
+            if !text.is_empty() && !items.iter().any(|item| item["type"] == "text") {
+                provider_parts.push(ContentPart::Text { text: text.into() });
+            }
+            for (i, item) in items.iter().enumerate() {
+                match item["type"].as_str() {
+                    Some("image") => provider_parts.push(super::image::decode(item, i + 1)?),
+                    Some("text") => provider_parts.push(ContentPart::Text {
+                        text: required_string(item, "text")?.into(),
+                    }),
+                    _ => {}
+                }
+            }
+        }
+    }
     Ok(ToolResultContent {
         call_id: required_string(part, "toolCallId")?.into(),
         name: required_string(part, "toolName")?.into(),
-        content: part
-            .get("result")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .into(),
+        content: text.into(),
         is_error: part
             .get("isError")
             .and_then(Value::as_bool)
             .unwrap_or(false),
         image: None,
-        provider_parts: Vec::new(),
+        provider_parts,
     })
 }
 

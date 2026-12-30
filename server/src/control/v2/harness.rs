@@ -1,13 +1,12 @@
-//! Cursor harness, CA trust, self-test, and diagnostics archive endpoints.
+//! Cursor harness, CA trust, and self-test endpoints.
 use axum::{
     extract::State,
     http::{header, HeaderMap},
-    response::Response,
     Json,
 };
 use control_api as api;
 
-use crate::control::{diagnostics, selftest, ControlService};
+use crate::control::{selftest, ControlService};
 
 use super::{
     error::{ApiJson, ApiResult},
@@ -77,11 +76,69 @@ pub(super) async fn set_auto_update(
     )))
 }
 
-pub(super) async fn restart_cursor(
+pub(super) async fn set_official_models(
     State(service): State<ControlService>,
+    ApiJson(input): ApiJson<api::SetCursorOfficialModelsRequest>,
+) -> ApiResult<Json<api::CursorHarnessStatus>> {
+    // The catalog reads this preference on every request. No proxy restart.
+    service
+        .store()
+        .set_cursor_official_models(input.mode)
+        .await?;
+    Ok(Json(mapping::harness_status(
+        service.cursor_harness().snapshot().await?,
+        service.public_tab_outage_count(),
+    )))
+}
+
+pub(super) async fn set_http2(
+    State(service): State<ControlService>,
+    ApiJson(input): ApiJson<api::SetCursorEnabledRequest>,
 ) -> ApiResult<Json<api::CursorHarnessStatus>> {
     Ok(Json(mapping::harness_status(
-        service.cursor_harness().restart_cursor().await?,
+        service
+            .cursor_harness()
+            .set_http2_preferred(input.enabled)
+            .await?,
+        service.public_tab_outage_count(),
+    )))
+}
+
+pub(super) async fn set_molten_relay(
+    State(service): State<ControlService>,
+    ApiJson(input): ApiJson<api::SetCursorEnabledRequest>,
+) -> ApiResult<Json<api::CursorHarnessStatus>> {
+    Ok(Json(mapping::harness_status(
+        service
+            .cursor_harness()
+            .set_molten_relay_enabled(input.enabled)
+            .await?,
+        service.public_tab_outage_count(),
+    )))
+}
+
+pub(super) async fn restart_cursor(
+    State(service): State<ControlService>,
+    ApiJson(input): ApiJson<api::RestartCursorRequest>,
+) -> ApiResult<Json<api::CursorHarnessStatus>> {
+    Ok(Json(mapping::harness_status(
+        service
+            .cursor_harness()
+            .restart_cursor(input.use_local_proxy)
+            .await?,
+        service.public_tab_outage_count(),
+    )))
+}
+
+pub(super) async fn switch_account(
+    State(service): State<ControlService>,
+    ApiJson(input): ApiJson<api::SwitchCursorAccountRequest>,
+) -> ApiResult<Json<api::CursorHarnessStatus>> {
+    Ok(Json(mapping::harness_status(
+        service
+            .cursor_harness()
+            .switch_account(mapping::domain_switch_cursor_account_target(input.mode))
+            .await?,
         service.public_tab_outage_count(),
     )))
 }
@@ -213,16 +270,145 @@ pub(super) async fn claude_code_test(
     Ok(Json(service.client_harnesses().test_claude_code().await?))
 }
 
+pub(super) async fn claude_desktop_status(
+    headers: HeaderMap,
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::ClaudeDesktopHarnessStatus>> {
+    Ok(Json(
+        service
+            .client_harnesses()
+            .claude_desktop_status(wants_no_cache(&headers))
+            .await?,
+    ))
+}
+
+pub(super) async fn claude_desktop_update_config(
+    State(service): State<ControlService>,
+    ApiJson(input): ApiJson<api::ClaudeDesktopHarnessConfig>,
+) -> ApiResult<Json<api::ClaudeDesktopHarnessStatus>> {
+    Ok(Json(
+        service
+            .client_harnesses()
+            .update_claude_desktop_config(input)
+            .await?,
+    ))
+}
+
+pub(super) async fn claude_desktop_set_enabled(
+    State(service): State<ControlService>,
+    ApiJson(input): ApiJson<api::SetHarnessEnabledRequest>,
+) -> ApiResult<Json<api::ClaudeDesktopHarnessStatus>> {
+    Ok(Json(
+        service
+            .client_harnesses()
+            .set_claude_desktop_enabled(input.enabled)
+            .await?,
+    ))
+}
+
+pub(super) async fn claude_desktop_test(
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::HarnessConnectivityResult>> {
+    Ok(Json(
+        service.client_harnesses().test_claude_desktop().await?,
+    ))
+}
+
+pub(super) async fn claude_desktop_l10n_status(
+    headers: HeaderMap,
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::ClaudeDesktopLocalizationStatus>> {
+    Ok(Json(
+        service
+            .client_harnesses()
+            .claude_desktop_l10n_status(wants_no_cache(&headers))
+            .await?,
+    ))
+}
+
+pub(super) async fn claude_desktop_l10n_check_update(
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::ClaudeDesktopLocalizationUpdate>> {
+    Ok(Json(
+        service
+            .client_harnesses()
+            .check_claude_desktop_l10n_update()
+            .await?,
+    ))
+}
+
+pub(super) async fn claude_desktop_l10n_install(
+    State(service): State<ControlService>,
+    ApiJson(input): ApiJson<api::InstallClaudeDesktopLocalizationRequest>,
+) -> ApiResult<Json<api::ClaudeDesktopLocalizationStatus>> {
+    Ok(Json(
+        service
+            .client_harnesses()
+            .start_claude_desktop_l10n_install(input)
+            .await?,
+    ))
+}
+
+pub(super) async fn claude_desktop_l10n_restore(
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::ClaudeDesktopLocalizationStatus>> {
+    Ok(Json(
+        service
+            .client_harnesses()
+            .start_claude_desktop_l10n_restore()
+            .await?,
+    ))
+}
+
+pub(super) async fn cursor_cli_status(
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::CursorCliHarnessStatus>> {
+    let proxy_url = service.cursor_harness().proxy_url();
+    let ca_path = service.cursor_harness().ca_certificate_path();
+    Ok(Json(
+        service
+            .client_harnesses()
+            .cursor_cli_status(proxy_url, ca_path)
+            .await?,
+    ))
+}
+
+pub(super) async fn cursor_cli_set_enabled(
+    State(service): State<ControlService>,
+    ApiJson(input): ApiJson<api::SetHarnessEnabledRequest>,
+) -> ApiResult<Json<api::CursorCliHarnessStatus>> {
+    let proxy_url = service.cursor_harness().proxy_url();
+    let ca_path = service.cursor_harness().ca_certificate_path();
+    Ok(Json(
+        service
+            .client_harnesses()
+            .set_cursor_cli_enabled(input.enabled, proxy_url, ca_path)
+            .await?,
+    ))
+}
+
+pub(super) async fn grok_cli_status(
+    State(service): State<ControlService>,
+) -> ApiResult<Json<api::GrokCliHarnessStatus>> {
+    Ok(Json(service.client_harnesses().grok_cli_status().await?))
+}
+
+pub(super) async fn grok_cli_set_enabled(
+    State(service): State<ControlService>,
+    ApiJson(input): ApiJson<api::SetHarnessEnabledRequest>,
+) -> ApiResult<Json<api::GrokCliHarnessStatus>> {
+    Ok(Json(
+        service
+            .client_harnesses()
+            .set_grok_cli_enabled(input.enabled)
+            .await?,
+    ))
+}
+
 pub(super) async fn remove_linux_ca(
     State(service): State<ControlService>,
 ) -> ApiResult<Json<api::LinuxCaTrustStatus>> {
     Ok(Json(mapping::linux_ca_status(
         service.cursor_harness().remove_linux_ca().await?,
     )))
-}
-
-pub(super) async fn download_diagnostics(
-    State(service): State<ControlService>,
-) -> ApiResult<Response> {
-    Ok(diagnostics::download(State(service)).await?)
 }

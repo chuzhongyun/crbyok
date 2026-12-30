@@ -1,25 +1,50 @@
 //! Detects, gracefully quits, and relaunches the local Cursor / Grok Build app.
 
+#[cfg(not(windows))]
 use std::time::Duration;
 
+#[cfg(not(windows))]
 use tokio::process::Command;
 
+#[cfg(not(windows))]
 use crate::{Error, Result};
 
+pub(super) mod env;
+#[cfg(any(windows, test))]
+pub(super) mod windows;
 #[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-
-#[cfg(windows)]
-fn hide_console(command: &mut Command) {
-    command.creation_flags(CREATE_NO_WINDOW);
-}
+use windows::is_platform_cursor_running;
 
 pub async fn is_cursor_running() -> bool {
     is_platform_cursor_running().await
 }
 
-pub async fn restart_cursor() -> Result<()> {
-    restart_platform_cursor().await
+pub(in crate::local_app) async fn running_cursor_pids() -> Option<Vec<u32>> {
+    if cfg!(test) {
+        return None;
+    }
+    running_platform_cursor_pids().await
+}
+
+#[cfg(not(windows))]
+pub(in crate::local_app) async fn restart_cursor_with_env(
+    proxy_env: Option<env::Environment>,
+) -> Result<()> {
+    let target = close_platform_cursor().await?;
+    launch_platform_cursor(&target, proxy_env).await
+}
+
+#[cfg(not(windows))]
+pub(in crate::local_app) async fn close_cursor() -> Result<String> {
+    close_platform_cursor().await
+}
+
+#[cfg(not(windows))]
+pub(in crate::local_app) async fn launch_cursor(
+    target: &str,
+    proxy_env: Option<env::Environment>,
+) -> Result<()> {
+    launch_platform_cursor(target, proxy_env).await
 }
 
 #[cfg(target_os = "macos")]
@@ -36,7 +61,28 @@ async fn is_platform_cursor_running() -> bool {
 }
 
 #[cfg(target_os = "macos")]
-async fn restart_platform_cursor() -> Result<()> {
+async fn running_platform_cursor_pids() -> Option<Vec<u32>> {
+    unix_process_pids(&MACOS_APP_NAMES).await
+}
+
+#[cfg(target_os = "macos")]
+fn macos_app_binary(app_name: &str) -> Option<std::path::PathBuf> {
+    let mut roots = vec![std::path::PathBuf::from("/Applications")];
+    if let Some(home) = dirs::home_dir() {
+        roots.push(home.join("Applications"));
+    }
+    roots
+        .into_iter()
+        .map(|root| {
+            root.join(format!("{app_name}.app"))
+                .join("Contents/MacOS")
+                .join(app_name)
+        })
+        .find(|path| path.is_file())
+}
+
+#[cfg(target_os = "macos")]
+async fn close_platform_cursor() -> Result<String> {
     let mut target_app: Option<&'static str> = None;
     for name in MACOS_APP_NAMES {
         if is_unix_process_running(name).await {
@@ -90,6 +136,30 @@ async fn restart_platform_cursor() -> Result<()> {
         // 4. 留出短暂缓冲让 macOS LaunchServices 与 Electron SingletonLock 彻底释放，
         //    避免立刻 `open -a` 撞上刚注销中的实例导致无响应。
         tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+
+    Ok(app_name.to_owned())
+}
+
+#[cfg(target_os = "macos")]
+async fn launch_platform_cursor(app_name: &str, proxy_env: Option<env::Environment>) -> Result<()> {
+    if let Some(vars) = proxy_env {
+        // Launch the app binary directly so Electron and Molten's launchd
+        // agent-host-daemon inherit the scoped HTTP_PROXY/HTTPS_PROXY/CA env
+        // without touching Cursor.app or global shell rc files.
+        let binary = macos_app_binary(app_name).ok_or_else(|| {
+            Error::Config(format!(
+                "未找到 {app_name}.app 可执行文件，请检查 /Applications 安装路径"
+            ))
+        })?;
+        Command::new(&binary)
+            .envs(vars)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .map_err(|error| Error::Config(format!("无法通过代理启动 {app_name}: {error}")))?;
+        return Ok(());
     }
 
     let launched = Command::new("open").args(["-a", app_name]).status().await?;
@@ -161,14 +231,51 @@ async fn is_platform_cursor_running() -> bool {
 }
 
 #[cfg(target_os = "linux")]
-async fn restart_platform_cursor() -> Result<()> {
-    let mut launch_bin = "cursor";
+async fn running_platform_cursor_pids() -> Option<Vec<u32>> {
+    unix_process_pids(&LINUX_PROCESS_NAMES).await
+}
+
+#[cfg(target_os = "linux")]
+fn linux_launch_target_for_pids(pids: &[u32]) -> Option<String> {
+    for pid in pids {
+        let proc_dir = std::path::PathBuf::from(format!("/proc/{pid}"));
+        if let Ok(raw_env) = std::fs::read(proc_dir.join("environ")) {
+            for entry in raw_env.split(|byte| *byte == 0) {
+                if let Some(value) = entry.strip_prefix(b"APPIMAGE=") {
+                    if let Ok(path) = std::str::from_utf8(value) {
+                        let trimmed = path.trim();
+                        if !trimmed.is_empty() && std::path::Path::new(trimmed).is_file() {
+                            return Some(trimmed.to_owned());
+                        }
+                    }
+                }
+            }
+        }
+        if let Ok(exe) = std::fs::read_link(proc_dir.join("exe")) {
+            if let Some(path) = exe.to_str() {
+                if !path.starts_with("/tmp/.mount_") && exe.is_file() {
+                    return Some(path.to_owned());
+                }
+            }
+        }
+    }
+    None
+}
+
+#[cfg(target_os = "linux")]
+async fn close_platform_cursor() -> Result<String> {
+    let mut launch_bin = "cursor".to_owned();
     let mut had_running = false;
+    if let Some(pids) = unix_process_pids(&LINUX_PROCESS_NAMES).await {
+        if let Some(detected) = linux_launch_target_for_pids(&pids) {
+            launch_bin = detected;
+        }
+    }
     for name in LINUX_PROCESS_NAMES {
         if is_unix_process_running(name).await {
             had_running = true;
-            if name == "grok-build" {
-                launch_bin = "grok-build";
+            if name == "grok-build" && launch_bin == "cursor" {
+                launch_bin = "grok-build".to_owned();
             }
             let _ = terminate_unix_process(name, false).await;
             if !wait_for_unix_exit(name, Duration::from_secs(5)).await {
@@ -184,7 +291,19 @@ async fn restart_platform_cursor() -> Result<()> {
     if had_running {
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
-    Command::new(launch_bin)
+    Ok(launch_bin)
+}
+
+#[cfg(target_os = "linux")]
+async fn launch_platform_cursor(
+    launch_bin: &str,
+    proxy_env: Option<env::Environment>,
+) -> Result<()> {
+    let mut command = Command::new(launch_bin);
+    if let Some(vars) = proxy_env {
+        command.envs(vars);
+    }
+    command
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -200,6 +319,30 @@ async fn is_unix_process_running(name: &str) -> bool {
         .status()
         .await
         .is_ok_and(|status| status.success())
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+async fn unix_process_pids(names: &[&str]) -> Option<Vec<u32>> {
+    let mut pids = Vec::new();
+    for name in names {
+        let output = Command::new("pgrep")
+            .args(["-x", name])
+            .output()
+            .await
+            .ok()?;
+        if output.status.success() {
+            for line in String::from_utf8_lossy(&output.stdout).lines() {
+                if let Ok(pid) = line.trim().parse::<u32>() {
+                    if !pids.contains(&pid) {
+                        pids.push(pid);
+                    }
+                }
+            }
+        } else if output.status.code() != Some(1) {
+            return None;
+        }
+    }
+    Some(pids)
 }
 
 #[cfg(target_os = "linux")]
@@ -230,90 +373,9 @@ async fn terminate_unix_process(name: &str, force: bool) -> Result<()> {
     }
 }
 
-#[cfg(target_os = "windows")]
-async fn is_platform_cursor_running() -> bool {
-    for image in ["Grok Build.exe", "Cursor.exe"] {
-        if is_windows_image_running(image).await {
-            return true;
-        }
-    }
-    false
-}
-
-#[cfg(target_os = "windows")]
-async fn is_windows_image_running(image: &str) -> bool {
-    let mut list = Command::new("tasklist");
-    hide_console(&mut list);
-    let Ok(output) = list
-        .args(["/FI", &format!("IMAGENAME eq {image}"), "/NH", "/FO", "CSV"])
-        .output()
-        .await
-    else {
-        return false;
-    };
-    output.status.success()
-        && String::from_utf8_lossy(&output.stdout)
-            .to_ascii_lowercase()
-            .contains(&image.to_ascii_lowercase())
-}
-
-#[cfg(target_os = "windows")]
-async fn restart_platform_cursor() -> Result<()> {
-    let (image, process_name, fallback_rel) = if is_windows_image_running("Grok Build.exe").await {
-        (
-            "Grok Build.exe",
-            "Grok Build",
-            "Programs\\grok-build\\Grok Build.exe",
-        )
-    } else {
-        ("Cursor.exe", "Cursor", "Programs\\cursor\\Cursor.exe")
-    };
-
-    let mut path_cmd = Command::new("powershell");
-    hide_console(&mut path_cmd);
-    let detected_path = path_cmd
-        .args([
-            "-NoProfile",
-            "-Command",
-            &format!(
-                "(Get-Process -Name '{}' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Path)",
-                process_name
-            ),
-        ])
-        .output()
-        .await
-        .ok()
-        .filter(|output| output.status.success())
-        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
-        .filter(|value| !value.is_empty());
-
-    if is_windows_image_running(image).await {
-        let mut kill = Command::new("taskkill");
-        hide_console(&mut kill);
-        let _ = kill.args(["/F", "/T", "/IM", image]).status().await;
-        tokio::time::sleep(Duration::from_millis(600)).await;
-    }
-
-    let executable = detected_path.or_else(|| {
-        std::env::var("LOCALAPPDATA")
-            .ok()
-            .map(|dir| format!("{dir}\\{fallback_rel}"))
-            .filter(|candidate| std::path::Path::new(candidate).exists())
-    });
-    let Some(executable) = executable else {
-        return Err(Error::Config(format!(
-            "could not locate {image} executable to relaunch"
-        )));
-    };
-    let mut spawn = Command::new(&executable);
-    hide_console(&mut spawn);
-    spawn
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| Error::Config(format!("failed to relaunch {executable}: {error}")))
+#[cfg(windows)]
+async fn running_platform_cursor_pids() -> Option<Vec<u32>> {
+    windows::running_session_pids().await
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
@@ -322,7 +384,20 @@ async fn is_platform_cursor_running() -> bool {
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
-async fn restart_platform_cursor() -> Result<()> {
+async fn running_platform_cursor_pids() -> Option<Vec<u32>> {
+    None
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+async fn close_platform_cursor() -> Result<String> {
+    Err(Error::Config(format!(
+        "restarting Cursor is unsupported on {}",
+        std::env::consts::OS
+    )))
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+async fn launch_platform_cursor(_target: &str, _proxy_env: Option<env::Environment>) -> Result<()> {
     Err(Error::Config(format!(
         "restarting Cursor is unsupported on {}",
         std::env::consts::OS

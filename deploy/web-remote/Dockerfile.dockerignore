@@ -1,0 +1,13 @@
+**
+!Cargo.lock
+!services/web-relay/Cargo.toml
+!services/web-relay/src/**/*.rs
+!crates/remote-web-crypto/Cargo.toml
+!crates/remote-web-crypto/src/**/*.rs
+!deploy/web-remote/scripts/healthcheck.sh
+!services/web-account/Cargo.toml
+!services/web-account/src/**/*.rs
+!services/web-account/migrations/*.sql
+!crates/web-identity/Cargo.toml
+!crates/web-identity/src/**/*.rs
+!services/web-account/build.rs

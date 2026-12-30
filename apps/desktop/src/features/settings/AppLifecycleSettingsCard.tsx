@@ -1,14 +1,13 @@
 import { useEffect, useState } from "react";
+import { useDesktopSettings, useSetDockIconMode, useSetSilentStart } from "../../api/settings";
 import type { DockIconMode } from "../../api/generated";
 import {
   hasDockVisibilitySetting,
   hasNativeAppLifecycle,
   readAutostart,
-  readDesktopSettings,
   writeAutostart,
-  writeDockIconMode,
-  writeSilentStart,
 } from "../../app/native/appLifecycle";
+import { Button } from "../../ui/Button";
 import { Select } from "../../ui/Select";
 import { Switch } from "../../ui/Switch";
 import { TitledCard } from "../../ui/TitledCard";
@@ -21,9 +20,10 @@ export function AppLifecycleSettingsCard() {
   const dockVisibilitySetting = hasDockVisibilitySetting();
   const [autostart, setAutostart] = useState(false);
   const [loadingAutostart, setLoadingAutostart] = useState(native);
-  const [silentStart, setSilentStart] = useState(false);
-  const [dockIconMode, setDockIconMode] = useState<DockIconMode>("always");
-  const [loadingDesktopSettings, setLoadingDesktopSettings] = useState(native);
+  const desktop = useDesktopSettings(native);
+  const silentStart = useSetSilentStart();
+  const dockMode = useSetDockIconMode();
+  const busy = silentStart.isPending || dockMode.isPending || desktop.isFetching;
 
   useEffect(() => {
     let disposed = false;
@@ -32,17 +32,6 @@ export function AppLifecycleSettingsCard() {
         .then((enabled) => { if (!disposed) setAutostart(enabled); })
         .catch((cause) => message(cause instanceof Error ? cause.message : String(cause)))
         .finally(() => { if (!disposed) setLoadingAutostart(false); });
-      void readDesktopSettings()
-        .then((settings) => {
-          if (disposed) return;
-          setSilentStart(settings.silent_start);
-          setDockIconMode(settings.dock_icon_mode);
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (disposed) return;
-          setLoadingDesktopSettings(false);
-        });
     }
     return () => { disposed = true; };
   }, [message, native]);
@@ -62,23 +51,17 @@ export function AppLifecycleSettingsCard() {
 
   const toggleSilentStart = async (enabled: boolean) => {
     try {
-      setLoadingDesktopSettings(true);
-      await writeSilentStart(enabled);
-      setSilentStart(enabled);
+      await silentStart.mutateAsync(enabled);
       message(enabled ? t("已开启静默启动") : t("已关闭静默启动"));
     } catch (cause) {
       message(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setLoadingDesktopSettings(false);
     }
   };
 
   const changeDockIconMode = async (mode: DockIconMode) => {
-    if (mode === dockIconMode) return;
+    if (mode === desktop.data?.dock_icon_mode) return;
     try {
-      setLoadingDesktopSettings(true);
-      await writeDockIconMode(mode);
-      setDockIconMode(mode);
+      await dockMode.mutateAsync(mode);
       message(
         mode === "always"
           ? t("已设为始终显示 Dock 栏图标")
@@ -88,8 +71,6 @@ export function AppLifecycleSettingsCard() {
       );
     } catch (cause) {
       message(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setLoadingDesktopSettings(false);
     }
   };
 
@@ -107,27 +88,34 @@ export function AppLifecycleSettingsCard() {
           onChange={(enabled) => void toggleAutostart(enabled)}
         />
       </div>
-      {autostart && <div className={styles.row}>
+      {native && !desktop.data && (autostart || dockVisibilitySetting) && (
+        <div className={styles.row}>
+          {desktop.isError
+            ? <Button size="small" onClick={() => void desktop.refetch()}>{t("重试")}</Button>
+            : <small role="status">{t("加载中…")}</small>}
+        </div>
+      )}
+      {autostart && desktop.data && <div className={styles.row}>
         <div>
           <strong>{t("静默启动")}</strong>
           <small>{t("开机启动时不显示主窗口，仅保留系统托盘图标。")}</small>
         </div>
         <Switch
-          checked={silentStart}
-          disabled={!native || loadingDesktopSettings}
+          checked={desktop.data.silent_start}
+          disabled={busy}
           label={t("静默启动")}
           onChange={(enabled) => void toggleSilentStart(enabled)}
         />
       </div>}
-      {dockVisibilitySetting && <div className={styles.row}>
+      {dockVisibilitySetting && desktop.data && <div className={styles.row}>
         <div>
           <strong>{t("在 Dock 栏显示")}</strong>
           <small>{t("控制 macOS Dock 栏与 ⌘-Tab 中的应用图标显示方式；隐藏后仍可通过菜单栏图标打开应用。")}</small>
         </div>
         <div className={styles.modeControl}>
           <Select
-            value={dockIconMode}
-            disabled={loadingDesktopSettings}
+            value={desktop.data.dock_icon_mode}
+            disabled={busy}
             ariaLabel={t("在 Dock 栏显示")}
             options={[
               { value: "always", label: t("始终显示") },

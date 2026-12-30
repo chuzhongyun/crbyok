@@ -18,6 +18,8 @@ pub struct Meta {
     pub storage_layout: u32,
     /// Random identifier recreated on every process start.
     pub backend_instance_id: String,
+    /// "recovering" and "unavailable" expose only configuration reads.
+    pub history_state: String,
 }
 
 impl Meta {
@@ -32,6 +34,7 @@ impl Meta {
             schema_hash: schema_hash().to_owned(),
             storage_layout,
             backend_instance_id: backend_instance_id.into(),
+            history_state: "ready".into(),
         }
     }
 }

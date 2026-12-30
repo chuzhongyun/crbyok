@@ -1,17 +1,30 @@
-import { lazy, type ComponentType } from "react";
+import { createElement, lazy, type ComponentType } from "react";
 import { mark, measure } from "../app/performance";
+import { ConnectedRegion } from "../shell/ConnectedRegion";
+import { RoutePlaceholder } from "../shell/RoutePlaceholder";
 
-/**
- * Splits a page into its own bundle and marks when it finished loading.
- *
- * The mark lets a profile answer the shell budget question directly: how long
- * after `app.ready` did the route the user asked for become interactive.
- */
+// Load the route concurrently with the handshake. React.lazy caches its promise.
 export function lazyPage(name: string, loader: () => Promise<{ default: ComponentType }>) {
   return lazy(async () => {
-    const module = await loader();
-    mark(`app.route.${name}.loaded`);
-    measure(`app.route.${name}`, "app.ready", `app.route.${name}.loaded`);
-    return module;
+    const route = `app.route.${name}`;
+    mark(route + ".start");
+    const { default: Page } = await loader();
+    mark(route + ".loaded");
+    measure(route + ".load", route + ".start", route + ".loaded");
+    if (performance.getEntriesByName("byok:app.ready").length) {
+      measure(route, "app.ready", route + ".loaded");
+    } else {
+      measure(route, route + ".loaded", route + ".loaded");
+    }
+    if (name === "settings") return { default: Page };
+    return {
+      default: () =>
+        createElement(ConnectedRegion, {
+          needsHistory: ["calls", "usage", "call-details"].includes(name),
+          controls: true,
+          fallback: createElement(RoutePlaceholder),
+          children: createElement(Page),
+        }),
+    };
   });
 }

@@ -45,10 +45,16 @@
   h1 {
     min-width: 0;
     margin: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
     font-size: type.$font-size-base;
     font-weight: 630;
   }
+}
+
+.error {
+  padding: 12px;
+  border-radius: var(--oa-radius-control);
+  background: var(--oa-status-danger-bg);
+  color: var(--oa-status-danger);
+  overflow-wrap: anywhere;
 }

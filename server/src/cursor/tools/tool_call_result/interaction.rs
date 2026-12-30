@@ -91,38 +91,6 @@ pub(crate) fn from_interaction(
                 }
             }
         }
-        (
-            Some(Tool::GenerateImageToolCall(tool)),
-            Some(Response::GenerateImageRequestResponse(value)),
-        ) => match value
-            .result
-            .as_ref()
-            .ok_or_else(|| missing("generate image approval"))?
-        {
-            pb::generate_image_request_response::Result::Rejected(rejected) => {
-                tool.result = Some(pb::GenerateImageResult {
-                    result: Some(pb::generate_image_result::Result::Error(
-                        pb::GenerateImageError {
-                            error: rejected.reason.clone(),
-                        },
-                    )),
-                });
-                (rejected.reason.clone(), true)
-            }
-            pb::generate_image_request_response::Result::Approved(_) => {
-                let message =
-                    "GenerateImage is not supported because no server-side image executor is configured."
-                        .to_string();
-                tool.result = Some(pb::GenerateImageResult {
-                    result: Some(pb::generate_image_result::Result::Error(
-                        pb::GenerateImageError {
-                            error: message.clone(),
-                        },
-                    )),
-                });
-                (message, true)
-            }
-        },
         (Some(Tool::McpAuthToolCall(tool)), Some(Response::McpAuthRequestResponse(value))) => {
             let server_identifier = tool
                 .args
@@ -406,55 +374,9 @@ mod tests {
         );
     }
 
-    #[test]
-    fn approved_generate_image_returns_typed_error_tool_completion() {
-        let pending = PendingInteraction {
-            call: ToolCall {
-                index: 0,
-                call_id: "gen-img-1".into(),
-                model_call_id: "model-call".into(),
-                name: "GenerateImage".into(),
-                arguments_text: r#"{"description":"a cat"}"#.into(),
-                arguments: json!({"description": "a cat"}),
-                argument_error: None,
-            },
-            started_at_ms: 1,
-        };
-        let response = pb::InteractionResponse {
-            id: 1,
-            result: Some(
-                pb::interaction_response::Result::GenerateImageRequestResponse(
-                    pb::GenerateImageRequestResponse {
-                        result: Some(pb::generate_image_request_response::Result::Approved(
-                            pb::generate_image_request_response::Approved {
-                                description: "a cat".into(),
-                            },
-                        )),
-                    },
-                ),
-            ),
-        };
-        let completion = super::from_interaction(pending, &response).unwrap();
-        assert!(completion.result().is_error);
-        assert!(completion
-            .result()
-            .content
-            .contains("no server-side image executor"));
-        let Some(pb::tool_call::Tool::GenerateImageToolCall(tool)) =
-            completion.tool_call().tool.as_ref()
-        else {
-            panic!("expected GenerateImageToolCall")
-        };
-        assert!(matches!(
-            tool.result
-                .as_ref()
-                .and_then(|result| result.result.as_ref()),
-            Some(pb::generate_image_result::Result::Error(_))
-        ));
-    }
-
     fn pending_fetch() -> PendingInteraction {
         PendingInteraction {
+            image_reply: None,
             call: ToolCall {
                 index: 0,
                 call_id: "fetch-call".into(),

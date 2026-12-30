@@ -3,5 +3,5 @@ import { Card } from "./Card";
 import styles from "./TitledCard.module.scss";
 
 export function TitledCard({ title, action, children }: { title: ReactNode; action?: ReactNode; children: ReactNode }) {
-  return <Card as="section" className={styles.root}><header className={styles.header}><div className={styles.title}>{title}</div>{action}</header>{children}</Card>;
+  return <section className={styles.root}><header className={styles.header}><h2 className={styles.title}>{title}</h2>{action}</header><Card>{children}</Card></section>;
 }

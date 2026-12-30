@@ -184,7 +184,7 @@ export function CursorSelfTestDialog({
             {report.passed ? t("已执行的检查通过") : t("自检发现问题")}
           </strong>
           <ol className={styles.checks}>
-            {report.checks.map((check, index) => (
+            {[...report.checks].sort((a, b) => Number(b.status === "failed") - Number(a.status === "failed")).map((check, index) => (
               <li key={`${check.layer}-${index}`} className={styles.check}>
                 <div className={styles.checkHeading}>
                   <strong>{selfTestLayer(check.layer)}</strong>

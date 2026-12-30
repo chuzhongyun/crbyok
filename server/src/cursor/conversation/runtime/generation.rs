@@ -9,6 +9,7 @@
 use std::sync::Arc;
 
 use tokio::sync::mpsc;
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::{
@@ -34,6 +35,7 @@ use crate::cursor::conversation::{ConversationDependencies, ConversationRegistry
 #[derive(Clone)]
 pub(super) struct RunGeneration {
     pub(super) id: u64,
+    pub(super) http_version: Option<&'static str>,
     pub(super) request: pb::AgentRunRequest,
     pub(super) superseded: CancellationToken,
     pub(super) finished: CancellationToken,
@@ -42,6 +44,8 @@ pub(super) struct RunGeneration {
     pub(super) runtime_actions: mpsc::Sender<compile::RuntimeAction>,
     pub(super) tool_runtime: CursorToolRuntime,
     pub(super) tools: ToolDispatcher,
+    pub(super) background_replay: bool,
+    pub(super) started_at: Instant,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -54,7 +58,9 @@ pub(super) async fn start_generation(
     tool_runtime_factory: &CursorToolRuntime,
     current: &mut Option<RunGeneration>,
     next_generation: &mut u64,
+    http_version: Option<&'static str>,
     request: pb::AgentRunRequest,
+    background_replay: bool,
     tasks: &TaskGroup,
 ) {
     let previous_finished = if let Some(previous) = current.take() {
@@ -73,23 +79,29 @@ pub(super) async fn start_generation(
     let (runtime_actions, runtime_action_receiver) =
         mpsc::channel::<compile::RuntimeAction>(RUNTIME_ACTION_CAPACITY);
     let tool_runtime = tool_runtime_factory.next_run();
+    let finished = CancellationToken::new();
+    let superseded = CancellationToken::new();
     let tools = ToolDispatcher::with_results(
         tool_runtime.clone(),
         results.clone(),
         dependencies.store.clone(),
         dependencies.web_cache.clone(),
         tasks.clone(),
-    );
+    )
+    .with_image_channel(handle.clone(), superseded.clone(), finished.clone());
     let generation = RunGeneration {
         id: *next_generation,
+        http_version,
         request: request.clone(),
-        superseded: CancellationToken::new(),
-        finished: CancellationToken::new(),
+        superseded,
+        finished,
         run: Arc::new(parking_lot::Mutex::new(None)),
         results,
         runtime_actions,
         tool_runtime,
         tools,
+        background_replay,
+        started_at: Instant::now(),
     };
     *next_generation = next_generation.saturating_add(1);
     *current = Some(generation.clone());

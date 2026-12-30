@@ -1,30 +1,23 @@
+import { confirmClientsIfNeeded } from "./client-selection";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { E2E_PORT, E2E_TOKEN, HARNESS_READY } from "./env";
 
 const BASE_API = `http://127.0.0.1:${E2E_PORT}/__byok-api__/api/v2`;
 const AUTH_HEADERS = { "x-byok-token": E2E_TOKEN };
 
 test.beforeEach(async ({ page }) => {
+  const notice = page.getByRole("button", { name: "我知道了", exact: true });
+  await page.addLocatorHandler(notice, () => notice.click());
   await page.route("**/__byok-api__/api/v2/harness/cursor/status", (route) =>
     route.fulfill({ status: 200, json: HARNESS_READY }),
   );
 });
 
-async function dismissOnboardingIfOpen(page: Page) {
-  const onboarding = page.getByRole("dialog", { name: "欢迎使用 CR BYOK 2.0" });
-  const appeared = await onboarding
-    .waitFor({ state: "visible", timeout: 2000 })
-    .then(() => true)
-    .catch(() => false);
-  if (appeared) {
-    await onboarding.getByRole("button", { name: "确认并开始使用" }).click();
-    await expect(onboarding).toBeHidden();
-  }
-}
+
 
 /** Minimal uncompressed ZIP writer (method 0 / STORE) with CRC-32 for 2.x portable archive E2E. */
 function crc32(buf: Buffer): number {
@@ -217,7 +210,7 @@ test("populated calls table filters, expert columns, and paginated 100+ chunk re
 
     const extRes = await request.put(`${BASE_API}/settings/external-api`, {
       headers: AUTH_HEADERS,
-      data: { enabled: true, credential: { action: "replace", value: "e2e-deep-gateway-key" } },
+      data: { enabled: true, max_body_size_mib: 32, credential: { action: "replace", value: "e2e-deep-gateway-key" } },
     });
     expect(extRes.status()).toBe(200);
 
@@ -259,15 +252,18 @@ test("populated calls table filters, expert columns, and paginated 100+ chunk re
     const sseText = await chatRes.text();
     expect(sseText).toContain("piece-124");
 
-    // 4. Open /calls in Chromium, verify populated row, simple 9-column mode, and detail chunk pagination.
-    await page.addInitScript(() => localStorage.setItem("crbyok.mode", "simple"));
+    // 4. Open /calls in Chromium, verify populated row, simple five-column mode, and detail chunk pagination.
+    await page.addInitScript(() => localStorage.setItem("crbyok.interface-mode", "simple"));
     await page.goto(`./#/calls?token=${E2E_TOKEN}`);
-    await dismissOnboardingIfOpen(page);
+    await confirmClientsIfNeeded(page);
     await expect(page.getByText("Deep Chunk Model")).toBeVisible();
-    expect(await page.getByRole("columnheader").count()).toBe(9);
+    await expect(page.getByText("模型 / 来源")).toBeVisible();
+    await expect(page.getByText("技术详情")).toHaveCount(0);
 
     // Open call details and verify bounded chunked response viewer + "加载更多分块".
-    await page.getByRole("button", { name: "详情" }).first().click();
+    const selectedCall = page.getByRole("button", { name: /Deep Chunk Model/ }).first();
+    await selectedCall.click();
+    await expect(selectedCall).toHaveAttribute("aria-current", "true");
     await expect(page.getByRole("tab", { name: "响应流" })).toBeVisible();
     await page.getByRole("tab", { name: "响应流" }).click();
 
@@ -285,6 +281,9 @@ test("populated calls table filters, expert columns, and paginated 100+ chunk re
     await loadMoreBtn.click();
     expect((await nextSlice).status()).toBe(200);
     await expect(loadMoreBtn).toBeHidden();
+    await page.getByRole("complementary").filter({ has: page.getByRole("tab", { name: "响应流" }) })
+      .getByRole("button", { name: "关闭", exact: true }).click();
+    await expect(selectedCall).not.toHaveAttribute("aria-current", "true");
   } finally {
     upstream.close();
     if (createdModelId && modelsRevision) {
@@ -302,7 +301,7 @@ test("populated calls table filters, expert columns, and paginated 100+ chunk re
     });
     await request.put(`${BASE_API}/settings/external-api`, {
       headers: AUTH_HEADERS,
-      data: { enabled: false, credential: { action: "clear" } },
+      data: { enabled: false, max_body_size_mib: 32, credential: { action: "clear" } },
     });
   }
 });
@@ -314,8 +313,10 @@ test("storage page imports a 2.x portable ZIP archive, pins conversation, and ex
   const secretText = "Hello from E2E portable archive import!";
   const zipBuffer = buildPortableArchiveZip(convId, secretText);
 
-  await page.goto(`./#/storage?token=${E2E_TOKEN}`);
-  await dismissOnboardingIfOpen(page);
+  await page.goto(`./#/settings?token=${E2E_TOKEN}`);
+  await confirmClientsIfNeeded(page);
+  await page.getByRole("button", { name: "存储与数据", exact: true }).click();
+  await page.getByRole("button", { name: "导入便携归档", exact: true }).click();
   await expect(page.getByText("便携归档导出与导入")).toBeVisible();
 
   // 1. Upload the 2.x portable ZIP archive through the real file input on StoragePage.
@@ -327,12 +328,13 @@ test("storage page imports a 2.x portable ZIP archive, pins conversation, and ex
     mimeType: "application/zip",
     buffer: zipBuffer,
   });
+  await page.getByRole("button", { name: "开始导入" }).click();
   const imported = await importRes;
   expect(imported.status()).toBe(200);
   expect(await imported.json()).toMatchObject({ conversations_imported: 1 });
 
   // 2. Imported conversation appears in the list; toggle pin protection on.
-  await expect(page.getByText(convId)).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "选择对话 " + convId })).toBeVisible();
   const pinRes = page.waitForResponse(
     (res) =>
       res.url().endsWith(`/api/v2/storage/conversations/${convId}/pin`)
@@ -343,6 +345,7 @@ test("storage page imports a 2.x portable ZIP archive, pins conversation, and ex
   await expect(page.getByRole("button", { name: "取消置顶" }).first()).toBeVisible();
 
   // 3. Export Markdown via the UI button and verify the downloaded .md file contains our message text.
+  await page.getByRole("button", { name: "预览", exact: true }).first().click();
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "导出 Markdown" }).first().click();
   const download = await downloadPromise;
@@ -351,6 +354,7 @@ test("storage page imports a 2.x portable ZIP archive, pins conversation, and ex
   const mdText = fs.readFileSync(downloadPath!, "utf8");
   expect(mdText).toContain(secretText);
 
+  await page.keyboard.press("Escape");
   // 4. Unpin conversation cleanly.
   const unpinRes = page.waitForResponse(
     (res) =>
@@ -360,4 +364,47 @@ test("storage page imports a 2.x portable ZIP archive, pins conversation, and ex
   await page.getByRole("button", { name: "取消置顶" }).first().click();
   expect((await unpinRes).status()).toBe(200);
   await expect(page.getByRole("button", { name: "置顶保护" }).first()).toBeVisible();
+});
+
+test("client filter is sent before paging and can load older matches, inspect a failed request and return to the same record", async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 558 });
+  await page.addInitScript(() => localStorage.setItem("crbyok.interface-mode", "expert"));
+  const record = {
+    call_id: "harness:codex:older", call_kind: "llm", route: "byok", display_name: "Second page",
+    created_at_ms: Date.now(), model_id: "example", provider_type: "openai", provider_url: "https://example.com",
+    status: "error", http_status: 429, error_message: "Example rate limit", detailed: true,
+    conversation_id: "conv", run_id: "run", provider_call_index: 0, message_count: 1, tool_count: 0,
+    request_type: "POST", request_url: "https://example.com", response_bytes: 0, stream_event_count: 0,
+  };
+  const first = { ...record, call_id: "harness:codex:newer", run_id:"another", display_name: "First page" };
+  let bodies = 0;
+  await page.route("**/api/v2/calls?*", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    expect(params.get("client")).toBe("codex");
+    const next=params.get("cursor")==="next";
+    return route.fulfill({ json: { items: [next ? record : first], next_cursor: next ? null : "next" } });
+  });
+  await page.route("**/api/v2/calls/*", (route) => route.fulfill({ json: record }));
+  await page.route("**/api/v2/calls/*/*", (route) => {
+    bodies++;
+    return route.fulfill({ status: 404, json: { message: "Unavailable" } });
+  });
+  await page.goto("./#/calls?client=codex&token=" + E2E_TOKEN);
+  await confirmClientsIfNeeded(page);
+  await expect(page.getByRole("button", {name:/First page/})).toBeVisible();
+  await page.getByRole("button", { name: "加载更早记录" }).click();
+  const row = page.getByRole("button", { name: /Second page/ });
+  await expect(row).toContainText("HTTP 429");
+  await page.getByText("技术详情").last().click();
+  await expect(page.getByText("TTFB").last()).toBeVisible();
+  await row.press("Enter");
+  await expect(page.getByRole("heading", { name: "Second page" })).toBeVisible();
+  expect(bodies).toBe(0);
+  await page.getByRole("tab", { name: "请求" }).click();
+  await expect(page.getByRole("button", { name: "重试" })).toBeVisible();
+  expect(bodies).toBeGreaterThan(0);
+  await expect(page.getByText("Example rate limit").first()).toBeVisible();
+  await page.getByRole("button", { name: "返回列表" }).click();
+  await expect(page).toHaveURL(/client=codex/);
+  await expect(row).toBeVisible();
 });

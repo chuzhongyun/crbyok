@@ -8,9 +8,7 @@
 }
 
 .menuSlots {
-  flex: 0 0 auto;
-  gap: 8px;
-  margin-top: 8px;
+  gap: 16px;
 }
 
 .noticeSection {
@@ -57,12 +55,12 @@
 
 .menuDismiss {
   position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 16px;
-  height: 16px;
+  top: 9px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
   padding: 0;
-  display: none;
+  display: flex;
   align-items: center;
   justify-content: center;
   color: color-mix(in srgb, var(--vscode-descriptionForeground) 42%, transparent);
@@ -76,14 +74,10 @@
   }
 }
 
-.menuSlotContainer:hover .menuDismiss {
-  display: flex;
-}
-
 .unreadDot {
   position: absolute;
   top: 5px;
-  right: 25px;
+  right: 29px;
   width: 7px;
   height: 7px;
   background: var(--vscode-errorForeground);
@@ -330,5 +324,31 @@
     &:hover {
       background: color-mix(in srgb, var(--vscode-button-background) 88%, var(--vscode-foreground));
     }
+  }
+}
+
+.bell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--nav-icon-slot);
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+
+  &:hover, &[aria-expanded="true"] {
+    color: var(--vscode-foreground);
+    background: var(--vscode-list-hoverBackground);
+  }
+  .unreadDot {
+    top: 5px;
+    right: 5px;
+    width: 6px;
+    height: 6px;
   }
 }

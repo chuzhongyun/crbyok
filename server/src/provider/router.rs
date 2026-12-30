@@ -9,7 +9,7 @@ use crate::{
     config::{ProviderConfig, ProviderKind},
     model::{ModelInvocation, ModelLatency, NewLlmCall, ProviderType},
     plugin::{PluginRegistry, ADAPTER_ID_PREFIX},
-    redaction::{RedactionAudit, RedactionDecision, RedactionEngine, RestoreMetrics},
+    redaction::{RedactionAudit, RedactionDecision, RedactionEngine, RestoreHandle},
     storage::Store,
     Error, Result,
 };
@@ -20,12 +20,13 @@ use super::{
     Provider, ProviderStream,
 };
 
+#[derive(Clone)]
 pub struct ProviderRouter {
-    store: Store,
-    plugins: PluginRegistry,
-    clients: crate::network::NetworkClients,
+    pub(super) store: Store,
+    pub(super) plugins: PluginRegistry,
+    pub(super) clients: crate::network::NetworkClients,
     redaction: RedactionEngine,
-    request_timeout: Duration,
+    pub(super) request_timeout: Duration,
     stream_idle_timeout: Duration,
 }
 
@@ -59,6 +60,65 @@ impl Provider for ProviderRouter {
         invocation: ModelInvocation,
         cancellation: CancellationToken,
     ) -> ProviderStream {
+        if invocation
+            .request
+            .model
+            .model_id
+            .starts_with(super::routing::PREFIX)
+        {
+            return super::routing::stream(
+                self.clone(),
+                invocation,
+                cancellation,
+                control_api::RouteEntry::Cursor,
+                true,
+            );
+        }
+        self.once(
+            invocation,
+            cancellation,
+            None,
+            control_api::RouteEntry::Cursor,
+        )
+    }
+    fn client_stream(
+        &self,
+        invocation: ModelInvocation,
+        cancellation: CancellationToken,
+        entry: control_api::RouteEntry,
+        streaming: bool,
+    ) -> futures_util::future::BoxFuture<'_, Result<(ProviderStream, bool)>> {
+        Box::pin(async move {
+            if invocation
+                .request
+                .model
+                .model_id
+                .starts_with(super::routing::PREFIX)
+            {
+                Ok((
+                    super::routing::stream(
+                        self.clone(),
+                        invocation,
+                        cancellation,
+                        entry,
+                        streaming,
+                    ),
+                    true,
+                ))
+            } else {
+                Ok((self.once(invocation, cancellation, None, entry), false))
+            }
+        })
+    }
+}
+impl ProviderRouter {
+    pub(super) fn once(
+        &self,
+        invocation: ModelInvocation,
+        cancellation: CancellationToken,
+        route: Option<super::routing::Grant>,
+        entry: control_api::RouteEntry,
+    ) -> ProviderStream {
         let store = self.store.clone();
         let plugins = self.plugins.clone();
         let clients = self.clients.clone();
@@ -67,13 +127,23 @@ impl Provider for ProviderRouter {
         let stream_idle_timeout = self.stream_idle_timeout;
         Box::pin(try_stream! {
             let mut selected = invocation.request.model.model_id.clone();
-            let redaction_settings = store.redaction_settings().await?;
+            let direct_client=if route.is_some()||invocation.call_id.starts_with("model-test-"){None}else{
+                use control_api::{RouteEntry as E,HarnessClient as C};
+                match entry{E::Cursor|E::GrokCli=>Some(C::Cursor),E::Codex=>Some(C::Codex),E::ClaudeCode=>Some(C::ClaudeCode),E::ClaudeDesktop=>Some(C::ClaudeDesktop),E::ExternalApi=>None}
+            };
+            let mut privacy_rerouted = false;
+            let mut redaction_settings = store.redaction_settings().await?;
+            if let Some(grant)=&route {
+                grant.apply_privacy(&mut redaction_settings);
+            }
             let target_provider_key =
                 resolve_redaction_provider_key(&store, &selected).await;
 
+            if route.as_ref().is_some_and(|g|g.require_mask) && (!redaction_settings.is_active() || target_provider_key.as_deref().is_some_and(|key| redaction_settings.is_provider_unmasked(key))) {
+                Err(Error::Config("Privacy policy changed before send".into()))?;
+            }
             let mut invocation = invocation;
             let mut redaction_audit: Option<RedactionAudit> = None;
-            let mut active_shaped_tokens: Vec<String> = Vec::new();
             let mut should_restore = false;
 
             if redaction_settings.is_active()
@@ -81,21 +151,21 @@ impl Provider for ProviderRouter {
                     .as_deref()
                     .is_some_and(|key| redaction_settings.is_provider_unmasked(key))
             {
-                match redaction
-                    .evaluate_invocation(&redaction_settings, invocation)
-                    .await
-                {
+                let mut decision=redaction.evaluate_invocation(&redaction_settings,invocation).await;
+                if route.as_ref().is_some_and(|g|g.review_sensitive) {
+                    decision=super::routing::screen(decision);
+                }
+                match decision {
                     RedactionDecision::Proceed {
                         invocation: next_invocation,
                         audit,
-                        active_shaped_tokens: shaped,
                     } => {
                         invocation = next_invocation;
-                        should_restore = audit
-                            .as_ref()
-                            .is_some_and(|a| a.total_masked > 0);
+                        // Always attach restore stream whenever redaction is active so
+                        // cross-turn placeholders and shaped fake keys are still restored
+                        // even when the current turn masks zero new secrets.
+                        should_restore = true;
                         redaction_audit = audit;
-                        active_shaped_tokens = shaped;
                     }
                     RedactionDecision::Reroute {
                         invocation: unmasked,
@@ -104,7 +174,12 @@ impl Provider for ProviderRouter {
                     } => {
                         // Fail-closed: sensitive request reroutes to the configured trusted
                         // model unmasked and NEVER falls back to the original public model.
+                        if let Some(g)=&route{
+                            if g.locked{Err(Error::Config("Cannot reroute bound tool or replay state".into()))?;}
+                            g.private_route.store(true,std::sync::atomic::Ordering::Release);
+                        }
                         invocation = unmasked;
+                        privacy_rerouted = true;
                         selected = target_model_id;
                         redaction_audit = Some(audit);
                         should_restore = false;
@@ -116,7 +191,7 @@ impl Provider for ProviderRouter {
                     } => {
                         let error = Error::Provider(reason);
                         if let Ok(recorder) = start_recorder(
-                            &store,
+                            (&store,route.as_ref().map(|g|g.request_id.as_str())),
                             &blocked_inv,
                             &selected,
                             &selected,
@@ -148,7 +223,10 @@ impl Provider for ProviderRouter {
                     // 插件模型与内置模型走完全相同的流程:资源选择与将来的
                     // 负载均衡都在插件 Provider 内部。
                     let plan = plugins.plan_model(&selected).await?;
-                    let recorder = start_recorder(&store, &invocation, &selected, &plan.model.display_name, ProviderType::Plugin, &plan.request_url, &plan.model.model_id).await?;
+                    if !privacy_rerouted && direct_client.is_some_and(|client|!plan.model.visible_for(client)){
+                        Err(Error::Config("Plugin model disabled for this client".into()))?;
+                    }
+                    let recorder = start_recorder((&store,route.as_ref().map(|g|g.request_id.as_str())), &invocation, &selected, &plan.model.display_name, ProviderType::Plugin, &plan.request_url, &plan.model.model_id).await?;
                     let guard = recorder.cancel_on_drop();
                     let mut model = invocation.request.model.clone();
                     model.display_name = Some(plan.model.display_name.clone());
@@ -158,15 +236,27 @@ impl Provider for ProviderRouter {
                     let routed = invocation.with_model(model);
                     let provider: Arc<dyn Provider> = Arc::new(NormalizedProvider::new(Arc::new(PluginModelProvider {
                         registry: plugins.clone(),
+                        grant:route.clone().filter(|_|!privacy_rerouted),
                         recorder: recorder.clone(),
                     })));
                     (recorder, guard, provider.stream(routed, cancellation.clone()))
                 } else {
                     let model = store.model(&selected).await?.ok_or_else(|| Error::Provider(format!("unknown model: {selected}")))?;
+                    if !privacy_rerouted && direct_client.is_some_and(|client|!model.visible_for(client)){
+                        Err(Error::Config("Model disabled for this client".into()))?;
+                    }
+                    if let Some(grant) = &route {
+                        if !privacy_rerouted && super::routing::destination(&model) != grant.destination {
+                            Err(Error::Config("Routing destination changed".into()))?;
+                        }
+                    }
                     let provider_type = model.provider_type();
                     let request_url = model.request_url()?;
                     let mut spec = invocation.request.model.clone();
                     model.configure(&mut spec);
+                    if route.is_some() && spec.reasoning.effort.as_deref()==Some("none") {
+                        spec.reasoning=Default::default();
+                    }
                     spec.extra_params =
                         super::request_template::render_json_strings(
                             model.extra_params(),
@@ -174,7 +264,7 @@ impl Provider for ProviderRouter {
                         );
                     spec.model_id = model.model_id.clone();
                     let routed = invocation.with_model(spec);
-                    let recorder = start_recorder(&store, &invocation, &model.id, &model.display_name, provider_type, &request_url, &model.model_id).await?;
+                    let recorder = start_recorder((&store,route.as_ref().map(|g|g.request_id.as_str())), &invocation, &model.id, &model.display_name, provider_type, &request_url, &model.model_id).await?;
                     let guard = recorder.cancel_on_drop();
                     let api_key = store.model_api_key(&model).await?;
                     let default_headers = store.default_headers_settings().await?;
@@ -198,20 +288,24 @@ impl Provider for ProviderRouter {
                     (recorder, guard, provider.stream(routed, cancellation.clone()))
                 };
 
-            let (mut stream, restore_metrics): (ProviderStream, Option<Arc<RestoreMetrics>>) =
+            let (mut stream, restore_handle): (ProviderStream, Option<RestoreHandle>) =
                 if should_restore {
-                    let (wrapped, metrics) =
-                        redaction.wrap_restore_stream(raw_stream, active_shaped_tokens);
-                    (wrapped, Some(metrics))
+                    let (wrapped, handle) = redaction.wrap_restore_stream(raw_stream);
+                    (wrapped, Some(handle))
                 } else {
                     (raw_stream, None)
                 };
             if redaction_settings.record_audit_log {
-                if let Some(audit) = redaction_audit.clone() {
-                    recorder.set_redaction(audit).await;
-                }
+                recorder
+                    .set_redaction_tracking(redaction_audit, restore_handle)
+                    .await;
             }
 
+            if let Some(grant)=&route {
+                if !privacy_rerouted{
+                    grant.check(&store,&plugins,&selected).await?;
+                }
+            }
             let stream_started = std::time::Instant::now();
             tracing::debug!(
                 model = %selected,
@@ -286,6 +380,7 @@ impl Provider for ProviderRouter {
                                     yield event;
                                 }
                                 recorder.failed(&error).await?;
+                                if privacy_rerouted { Err(Error::Provider(error.to_string()))?; }
                                 Err(error)?;
                             }
                         }
@@ -321,14 +416,6 @@ impl Provider for ProviderRouter {
                         recorder.failed(&error).await?;
                         Err::<(), _>(error)?;
                     }
-                }
-            }
-            if redaction_settings.record_audit_log {
-                if let (Some(mut audit), Some(metrics)) = (redaction_audit, restore_metrics) {
-                    let (restored, unresolved) = metrics.snapshot();
-                    audit.restored = restored;
-                    audit.unresolved = unresolved;
-                    recorder.set_redaction(audit).await;
                 }
             }
             finish_stream(&recorder, &cancellation, done).await?;
@@ -370,7 +457,7 @@ fn event_name(event: &super::ModelEvent) -> &'static str {
 }
 
 async fn start_recorder(
-    store: &Store,
+    (store, route): (&Store, Option<&str>),
     invocation: &ModelInvocation,
     model_hash: &str,
     display_name: &str,
@@ -378,7 +465,7 @@ async fn start_recorder(
     request_url: &str,
     model_id: &str,
 ) -> Result<CallRecorder> {
-    CallRecorder::start(
+    CallRecorder::start_routed(
         store.clone(),
         NewLlmCall {
             call_id: invocation.call_id.clone(),
@@ -398,6 +485,7 @@ async fn start_recorder(
             tool_count: invocation.request.prompt.tools.len(),
             detailed: false,
         },
+        route,
     )
     .await
 }
@@ -423,6 +511,7 @@ async fn finish_stream(
 
 /// 插件模型的 Provider 实现;对路由与规范化层完全等同于内置 Provider。
 struct PluginModelProvider {
+    grant: Option<super::routing::Grant>,
     registry: PluginRegistry,
     recorder: CallRecorder,
 }
@@ -433,8 +522,13 @@ impl Provider for PluginModelProvider {
         invocation: ModelInvocation,
         cancellation: CancellationToken,
     ) -> ProviderStream {
-        self.registry
-            .stream_model(invocation, cancellation, Some(self.recorder.clone()))
+        crate::plugin::invoke::stream_model(
+            self.registry.clone(),
+            invocation,
+            cancellation,
+            Some(self.recorder.clone()),
+            self.grant.clone(),
+        )
     }
 }
 
@@ -445,7 +539,9 @@ fn provider_kind(provider_type: ProviderType) -> ProviderKind {
         ProviderType::Anthropic => ProviderKind::Anthropic,
         ProviderType::Gemini => ProviderKind::Gemini,
         // 内置模型的 provider_type 只来自 ModelType,不可能是插件。
-        ProviderType::Plugin => unreachable!("plugin models never use built-in provider configs"),
+        ProviderType::OpenAiImages | ProviderType::Plugin => {
+            unreachable!("plugin models never use built-in provider configs")
+        }
     }
 }
 

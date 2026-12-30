@@ -20,7 +20,7 @@ async fn trace_producers_do_not_wait_for_sqlite_and_artifacts_stay_ordered() {
     let tasks = TaskGroup::new("trace-test");
     let traces = CursorTraceService::new(store.clone(), &tasks);
     let recorder = traces.recorder("trace-queue-order");
-    recorder.begin(Some("conversation-1"), "local_byok", Some("model-1"));
+    recorder.begin(Some("conversation-1"), "local_byok", Some("model-1"), None);
 
     tokio::time::timeout(Duration::from_secs(2), async {
         loop {
@@ -119,7 +119,7 @@ async fn shutdown_joins_the_trace_writer_without_waiting_for_the_queue_to_close(
     // The producer intentionally stays alive after shutdown starts: the writer
     // must stop on cancellation, not on the channel closing.
     let recorder = traces.recorder("trace-shutdown");
-    recorder.begin(None, "local_byok", Some("model-1"));
+    recorder.begin(None, "local_byok", Some("model-1"), None);
     tokio::time::sleep(Duration::from_millis(20)).await;
 
     let started = Instant::now();
@@ -138,7 +138,7 @@ async fn events_for_disabled_detailed_logging_are_discarded_off_path() {
     let traces = CursorTraceService::new(store.clone(), &tasks);
     let recorder = traces.recorder("trace-disabled");
 
-    recorder.begin(None, "local_byok", Some("model-1"));
+    recorder.begin(None, "local_byok", Some("model-1"), None);
     recorder.request(
         "bidi_request",
         Bytes::from_static(b"body"),
@@ -151,4 +151,35 @@ async fn events_for_disabled_detailed_logging_are_discarded_off_path() {
         .await
         .unwrap()
         .is_none());
+}
+
+#[tokio::test]
+async fn saturated_content_queue_preserves_the_terminal_slot() {
+    let (_dir, store) = fixtures::temp_store().await;
+    store.set_detailed_logging(true).await.unwrap();
+    let tasks = TaskGroup::new("saturated");
+    let service = CursorTraceService::new(store.clone(), &tasks);
+    let rec = service.recorder("busy");
+    rec.begin(None, "local_byok", None, None);
+    rec.response_started(200);
+    for _ in 0..2048 {
+        rec.response_chunk("byok_server", Bytes::from_static(b"x"));
+    }
+    service.recorder("busy").finish(None);
+    tokio::time::timeout(Duration::from_secs(8), async {
+        loop {
+            if store
+                .cursor_trace("busy")
+                .await
+                .unwrap()
+                .is_some_and(|t| t.status == "completed")
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    tasks.shutdown(Duration::from_secs(2)).await;
 }

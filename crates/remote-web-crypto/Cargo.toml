@@ -1,0 +1,22 @@
+[package]
+name = "remote-web-crypto"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+sha2 = "0.10"
+ed25519-dalek = { version = "3", features = ["zeroize"] }
+zeroize = "1"
+snow = { version = "0.10", default-features = false, features = ["default-resolver", "use-curve25519", "use-chacha20poly1305", "use-sha2", "use-getrandom"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.4", features = ["wasm_js"] }
+wasm-bindgen = "0.2.127"
+curve25519-dalek = "5"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+hex = "0.4"

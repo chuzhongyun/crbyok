@@ -1,0 +1,75 @@
+.account-center {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 30px;
+  align-items: start;
+}
+.account-center nav {
+  display: grid;
+  gap: 3px;
+  position: sticky;
+  top: 20px;
+}
+.account-center nav button {
+  background: none;
+  text-align: left;
+  border: 0;
+  justify-content: start;
+  color: var(--muted);
+}
+.account-center nav button[aria-current] {
+  background: var(--selected);
+  color: var(--link);
+  font-weight: 600;
+}
+.account-center nav button:first-child {
+  margin-bottom: 16px;
+  color: var(--ink);
+}
+.account-center > div {
+  background: var(--surface);
+  border-radius: 18px;
+  border: 1px solid var(--rule);
+  padding: clamp(18px, 3vw, 36px);
+}
+.account-center h1 {
+  font-size: 22px;
+  margin-bottom: 28px;
+}
+.account-center form {
+  max-width: 540px;
+}
+.account-center form label {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  align-items: center;
+  margin-bottom: 16px;
+}
+.account-center article,
+.account-center section > p {
+  padding: 18px 0;
+  border-top: 1px solid var(--rule);
+}
+.account-center :not(nav) > button,
+.review button {
+  margin: 4px 5px 4px 0;
+}
+.account-center h2 {
+  margin-top: 18px;
+}
+@media (max-width: 759px) {
+  .account-center {
+    display: block;
+    padding: 12px;
+  }
+  .account-center nav {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .account-center nav button {
+    padding: 6px 9px;
+    margin: 0 !important;
+  }
+}

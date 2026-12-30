@@ -22,6 +22,7 @@ pub enum TransportFinish {
 #[derive(Debug)]
 pub enum TransportCommand {
     Append {
+        http_version: Option<&'static str>,
         seqno: i64,
         message: Box<pb::AgentClientMessage>,
     },
@@ -37,5 +38,6 @@ pub enum TransportCommand {
         delivery: u64,
         accepted: bool,
     },
+    InputClosed,
     Disconnect,
 }

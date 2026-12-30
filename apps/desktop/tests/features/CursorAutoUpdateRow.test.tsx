@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiScopeProvider } from "../../src/app/ApiScope";
+import { verifyTestInstance } from "./verifiedScope";
 import { CursorAutoUpdateRow } from "../../src/features/harnesses/cursor/CursorAutoUpdateRow";
+
+const VerifiedScope = verifyTestInstance("test-auto-update");
 
 function makeStatus(overrides: Partial<Record<string, unknown>> = {}) {
   return {
@@ -29,9 +31,9 @@ function renderRow() {
   });
   return render(
     <QueryClientProvider client={client}>
-      <ApiScopeProvider instanceId="test-auto-update">
+      <VerifiedScope>
         <CursorAutoUpdateRow />
-      </ApiScopeProvider>
+      </VerifiedScope>
     </QueryClientProvider>,
   );
 }
@@ -62,6 +64,7 @@ describe("CursorAutoUpdateRow", () => {
         );
       }
       if (url.includes("/api/v2/harness/cursor/restart") && init?.method === "POST") {
+        expect(JSON.parse(String(init.body))).toEqual({ use_local_proxy: false });
         restartCalled = true;
         return new Response(
           JSON.stringify(makeStatus({ auto_update_enabled: autoUpdateEnabled, cursor_running: true })),
@@ -77,14 +80,12 @@ describe("CursorAutoUpdateRow", () => {
     const toggle = await screen.findByRole("switch", { name: "Cursor 自动更新" });
     await waitFor(() => expect(toggle).not.toBeDisabled());
     expect(toggle).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByText("允许更新")).toBeInTheDocument();
     expect(screen.getByText(/当前允许自动更新/)).toBeInTheDocument();
 
     fireEvent.click(toggle);
 
     expect(await screen.findByText("Cursor 自动更新已关闭，是否重启 Cursor？")).toBeInTheDocument();
     expect(toggle).toHaveAttribute("aria-checked", "false");
-    expect(screen.getByText("禁止更新")).toBeInTheDocument();
     expect(screen.getByText(/当前禁止自动更新/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "立即重启" }));

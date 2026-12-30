@@ -1,6 +1,6 @@
 {
   "name": "crbyok-desktop",
-  "version": "2.0.7",
+  "version": "2.0.9-beta.4",
   "description": "CR BYOK desktop management application",
   "type": "module",
   "scripts": {
@@ -15,6 +15,7 @@
     "i18n:scan": "cross-env STATIC_I18N_SCAN=true vite build",
     "build": "vite build",
     "build:demo": "npm run typecheck && npm run typecheck:node && vite build --config vite.demo.config.ts",
+    "screenshots:website": "node scripts/website-screenshots.mjs",
     "check:bundle:test": "node --test scripts/check-bundle-size.test.mjs",
     "check:bundle": "node scripts/check-bundle-size.mjs",
     "check": "npm run check:bundle:test && npm run test && npm run typecheck && npm run typecheck:node && npm run typecheck:test && npm run build && npm run check:bundle",

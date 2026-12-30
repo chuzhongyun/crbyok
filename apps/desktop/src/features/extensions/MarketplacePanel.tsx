@@ -1,3 +1,4 @@
+import { SegmentedGroup } from "../../ui/SegmentedGroup";
 import { useMemo, useState } from "react";
 import type {
   PluginDescriptor,
@@ -8,10 +9,7 @@ import type {
   RemotePluginCatalog,
   RemotePluginItem,
 } from "../../api/generated";
-import {
-  usePluginRegistrySettings,
-  useUpdatePluginRegistrySettings,
-} from "../../api/plugins";
+import { usePluginRegistrySettings, useUpdatePluginRegistrySettings } from "../../api/plugins";
 import { useI18n } from "../../i18n/store";
 import { ActionMenu, type ActionMenuItem } from "../../ui/ActionMenu";
 import { Button } from "../../ui/Button";
@@ -22,15 +20,13 @@ import { FormField, TextInput } from "../../ui/FormControls";
 import formStyles from "../../ui/FormControls.module.scss";
 import { Modal } from "../../ui/Modal";
 import { formatBytes, ProgressBar } from "../../ui/ProgressBar";
-import { SegmentedGroup } from "../../ui/SegmentedGroup";
 import { Select } from "../../ui/Select";
 import { Switch } from "../../ui/Switch";
 import { TruncatedButton } from "../../ui/TruncatedButton";
 import { useMessage } from "../../ui/message";
 import styles from "./ExtensionsPage.module.scss";
 
-const DEFAULT_COMMUNITY_REGISTRY =
-  "https://raw.githubusercontent.com/magpie-community/plugins/main/registry.json";
+const DEFAULT_COMMUNITY_REGISTRY = "https://raw.githubusercontent.com/magpie-community/plugins/main/registry.json";
 
 type SourceFilter = "all" | "builtin" | "custom" | "community";
 type StatusFilter = "all" | "update_available" | "up_to_date" | "not_installed";
@@ -91,10 +87,7 @@ export function PluginMarketplacePanel({
     [installedPlugins],
   );
 
-  const updatableItems = useMemo(
-    () => items.filter((item) => item.status === "update_available"),
-    [items],
-  );
+  const updatableItems = useMemo(() => items.filter((item) => item.status === "update_available"), [items]);
 
   const filtered = useMemo(() => {
     const query = keyword.trim().toLowerCase();
@@ -140,40 +133,29 @@ export function PluginMarketplacePanel({
     return (isZh ? item.summaryZh || item.summaryEn : item.summaryEn || item.summaryZh) ?? "";
   };
 
-  const detailInstalled = detailItem ? installedById.get(detailItem.id) ?? null : null;
+  const detailInstalled = detailItem ? (installedById.get(detailItem.id) ?? null) : null;
 
   return (
     <div className={styles.marketplace}>
       <div className={styles.marketplaceToolbar}>
-        <SegmentedGroup ariaLabel={t("筛选插件来源")}>
-          <button
-            type="button"
-            aria-pressed={sourceFilter === "all"}
-            onClick={() => setSourceFilter("all")}
-          >
-            {t("全部 ({count})", { count: items.length })}
-          </button>
-          <button
-            type="button"
-            aria-pressed={sourceFilter === "builtin"}
-            onClick={() => setSourceFilter("builtin")}
-          >
-            {t("随包附带 ({count})", { count: builtinCount })}
-          </button>
-          <button
-            type="button"
-            aria-pressed={sourceFilter === "custom"}
-            onClick={() => setSourceFilter("custom")}
-          >
-            {t("自有源 ({count})", { count: customCount })}
-          </button>
-          <button
-            type="button"
-            aria-pressed={sourceFilter === "community"}
-            onClick={() => setSourceFilter("community")}
-          >
-            {t("社区插件 ({count})", { count: communityCount })}
-          </button>
+        <SegmentedGroup ariaLabel={t("筛选插件来源")} className={styles.sourceChoices}>
+          {(
+            [
+              { value: "all", label: t("全部来源 ({count})", { count: items.length }) },
+              { value: "builtin", label: t("随包附带 ({count})", { count: builtinCount }) },
+              { value: "custom", label: t("自有源 ({count})", { count: customCount }) },
+              { value: "community", label: t("社区插件 ({count})", { count: communityCount }) },
+            ] as const
+          ).map(({ value, label }) => (
+            <button
+              type="button"
+              key={value}
+              aria-pressed={sourceFilter === value}
+              onClick={() => setSourceFilter(value)}
+            >
+              {label}
+            </button>
+          ))}
         </SegmentedGroup>
         <div className={styles.communityUrlRow}>
           <Select
@@ -209,12 +191,9 @@ export function PluginMarketplacePanel({
         </div>
       </div>
 
-      <div
-        className={styles.registryWarning}
-        style={{ borderStyle: "dashed", padding: "10px 12px", gap: 8 }}
-      >
+      <details className={styles.installSource}>
+        <summary>{t("从 npm、GitHub 或本机安装")}</summary>
         <div className={styles.communityUrlRow}>
-          <span style={{ whiteSpace: "nowrap", flexShrink: 0 }}>{t("已有想装的？")}</span>
           <TextInput
             value={directSpec}
             placeholder={t("npm 包名、GitHub 仓库 (github:owner/repo) 或本机文件夹")}
@@ -223,12 +202,7 @@ export function PluginMarketplacePanel({
               if (event.key === "Enter" && directSpec.trim()) handleDirectInstall();
             }}
           />
-          <Button
-            variant="primary"
-            size="small"
-            disabled={!directSpec.trim()}
-            onClick={handleDirectInstall}
-          >
+          <Button variant="primary" size="small" disabled={!directSpec.trim()} onClick={handleDirectInstall}>
             {t("安装")}
           </Button>
         </div>
@@ -238,7 +212,7 @@ export function PluginMarketplacePanel({
             <InstallProgressInline progress={progressByTaskId.get(task.taskId) ?? null} />
           </div>
         ))}
-      </div>
+      </details>
 
       {errors.length > 0 && (
         <div className={styles.registryWarning}>
@@ -323,14 +297,20 @@ export function PluginMarketplacePanel({
                 >
                   <RemotePluginIcon name={item.name} iconUrl={item.iconUrl} />
                   <div className={styles.pluginIdentity}>
-                    <span className={styles.pluginName}>{item.name}</span>
+                    <span className={styles.pluginName} title={item.name}>
+                      {item.name}
+                    </span>
                     <span className={styles.pluginId}>
                       {item.providers.length > 0 ? item.providers.join(" · ") : (item.packageName ?? item.id)}
                     </span>
                   </div>
                   <span
                     className={badgeClass}
-                    style={loadFailed ? { color: "var(--vscode-errorForeground)", borderColor: "var(--vscode-errorForeground)" } : undefined}
+                    style={
+                      loadFailed
+                        ? { color: "var(--vscode-errorForeground)", borderColor: "var(--vscode-errorForeground)" }
+                        : undefined
+                    }
                   >
                     {badgeText}
                   </span>
@@ -344,14 +324,16 @@ export function PluginMarketplacePanel({
                   >
                     {installed?.loadError}
                   </p>
-                ) : summary && (
-                  <p
-                    className={styles.marketSummary}
-                    style={{ cursor: "pointer" }}
-                    onClick={() => setDetailItem(item)}
-                  >
-                    {summary}
-                  </p>
+                ) : (
+                  summary && (
+                    <p
+                      className={styles.marketSummary}
+                      style={{ cursor: "pointer" }}
+                      onClick={() => setDetailItem(item)}
+                    >
+                      {summary}
+                    </p>
+                  )
                 )}
 
                 {installing ? (
@@ -384,13 +366,15 @@ export function PluginMarketplacePanel({
                         size="small"
                         variant="primary"
                         disabled={itemBusy}
-                        label={uninstalling
-                          ? t("卸载中…")
-                          : installing
-                            ? t("更新中…")
-                            : item.version
-                              ? t("更新到 v{version}", { version: item.version })
-                              : t("更新")}
+                        label={
+                          uninstalling
+                            ? t("卸载中…")
+                            : installing
+                              ? t("更新中…")
+                              : item.version
+                                ? t("更新到 v{version}", { version: item.version })
+                                : t("更新")
+                        }
                         onClick={() => handleInstallAction(item)}
                       />
                       {installed && (
@@ -442,9 +426,7 @@ export function PluginMarketplacePanel({
               <RemotePluginIcon name={detailItem.name} iconUrl={detailItem.iconUrl} />
               <div className={styles.pluginIdentity}>
                 <span className={styles.pluginName}>{detailItem.name}</span>
-                <span className={styles.pluginId}>
-                  {detailItem.packageName ?? detailItem.id}
-                </span>
+                <span className={styles.pluginId}>{detailItem.packageName ?? detailItem.id}</span>
               </div>
               <span className={styles.stateBadge}>{pluginSourceLabel(detailItem.source)}</span>
             </div>
@@ -519,10 +501,7 @@ export function PluginMarketplacePanel({
                         {detailUninstalling ? t("卸载中…") : t("配置供应商")}
                       </Button>
                     ) : (
-                      <Button
-                        disabled={detailBusy}
-                        onClick={() => handleInstallAction(detailItem)}
-                      >
+                      <Button disabled={detailBusy} onClick={() => handleInstallAction(detailItem)}>
                         {detailUninstalling ? t("卸载中…") : detailInstalling ? t("安装中…") : t("重新安装")}
                       </Button>
                     )}
@@ -553,20 +532,14 @@ export function PluginMarketplacePanel({
               pkg: confirmCommunity?.packageName ?? "",
             })}
           </p>
-          <p>
-            {t("权限说明：社区 OpenCode 插件运行时具备网络、环境变量、本地凭证与本机 CLI 访问权限。")}
-          </p>
+          <p>{t("权限说明：社区 OpenCode 插件运行时具备网络、环境变量、本地凭证与本机 CLI 访问权限。")}</p>
         </div>
       </ConfirmDialog>
     </div>
   );
 }
 
-export function InstallProgressInline({
-  progress,
-}: {
-  progress: PluginInstallProgress | null;
-}) {
+export function InstallProgressInline({ progress }: { progress: PluginInstallProgress | null }) {
   const downloaded = progress?.downloadedBytes ?? 0;
   const total = progress?.totalBytes ?? null;
   const percent = installPercent(progress);
@@ -588,9 +561,7 @@ function installPercent(progress: PluginInstallProgress | null): number {
     case "resolving":
       return 14;
     case "downloading":
-      return total && total > 0
-        ? 18 + Math.round(Math.min(1, downloaded / total) * 60)
-        : 48;
+      return total && total > 0 ? 18 + Math.round(Math.min(1, downloaded / total) * 60) : 48;
     case "verifying":
       return 82;
     case "extracting":
@@ -606,11 +577,7 @@ function installPercent(progress: PluginInstallProgress | null): number {
   }
 }
 
-function installPhaseLabel(
-  phase: PluginInstallPhase | null,
-  downloaded: number,
-  total: number | null,
-): string {
+function installPhaseLabel(phase: PluginInstallPhase | null, downloaded: number, total: number | null): string {
   switch (phase) {
     case "queued":
       return t("排队中…");
@@ -649,11 +616,7 @@ function RemotePluginIcon({ name, iconUrl }: { name: string; iconUrl?: string | 
   if (iconUrl && !failed) {
     return (
       <div className={styles.iconFrame}>
-        <img
-          src={iconUrl}
-          alt=""
-          onError={() => setFailed(true)}
-        />
+        <img src={iconUrl} alt="" onError={() => setFailed(true)} />
       </div>
     );
   }
@@ -661,13 +624,7 @@ function RemotePluginIcon({ name, iconUrl }: { name: string; iconUrl?: string | 
   return <div className={styles.iconFrame}>{initial}</div>;
 }
 
-export function PluginRegistrySettingsModal({
-  open,
-  onClose,
-}: {
-  open: boolean;
-  onClose: () => void;
-}) {
+export function PluginRegistrySettingsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const message = useMessage();
   const { data: settings } = usePluginRegistrySettings();
   const updateSettings = useUpdatePluginRegistrySettings();
@@ -676,12 +633,9 @@ export function PluginRegistrySettingsModal({
   const [communityUrl, setCommunityUrl] = useState<string | null>(null);
   const [updateCheckInterval, setUpdateCheckInterval] = useState<PluginUpdateCheckInterval | null>(null);
 
-  const effectiveCustomText =
-    customText ?? (settings?.customRegistryUrls ?? []).join("\n");
-  const effectiveCommunityEnabled =
-    communityEnabled ?? settings?.communityEnabled ?? true;
-  const effectiveCommunityUrl =
-    communityUrl ?? settings?.communityRegistryUrl ?? DEFAULT_COMMUNITY_REGISTRY;
+  const effectiveCustomText = customText ?? (settings?.customRegistryUrls ?? []).join("\n");
+  const effectiveCommunityEnabled = communityEnabled ?? settings?.communityEnabled ?? true;
+  const effectiveCommunityUrl = communityUrl ?? settings?.communityRegistryUrl ?? DEFAULT_COMMUNITY_REGISTRY;
   const effectiveUpdateCheckInterval: PluginUpdateCheckInterval =
     updateCheckInterval ?? settings?.updateCheckInterval ?? "6h";
 
@@ -731,7 +685,9 @@ export function PluginRegistrySettingsModal({
       <div className={styles.registryForm}>
         <FormField
           label={t("自有插件源列表（每行一个 URL）")}
-          hint={t("支持 Cloudflare Worker + KV 或 GitHub Raw 返回的 JSON 列表（schemaVersion: 1），用于分发你自定义的 CR BYOK 插件与更新。")}
+          hint={t(
+            "支持 Cloudflare Worker + KV 或 GitHub Raw 返回的 JSON 列表（schemaVersion: 1），用于分发你自定义的 CR BYOK 插件与更新。",
+          )}
         >
           <textarea
             className={`${formStyles.input} ${styles.urlTextarea}`}

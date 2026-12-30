@@ -19,8 +19,13 @@ let hostSequence = 0;
 // 事件与最终结果共用一条串行写队列,保证顺序。
 let writeQueue = Promise.resolve();
 
-function send(value: unknown): Promise<void> {
-  const operation = writeQueue.then(() => writer.write(encoder.encode(JSON.stringify(value) + "\n")));
+function send(value: unknown, checkImageSize = false): Promise<void> {
+  const operation = writeQueue.then(() => {
+    const frame = encoder.encode(JSON.stringify(value) + "\n");
+    // Match MAX_WORKER_FRAME_BYTES so a large PNG fails only its own request.
+    if (checkImageSize && frame.length > 8 * 1024 * 1024) throw new Error("Plugin response exceeds 8 MiB");
+    return writer.write(frame);
+  });
   writeQueue = operation.catch(() => undefined);
   return operation;
 }
@@ -161,7 +166,7 @@ async function dispatch(message: { id: string; method: string; params?: JsonValu
   controllers.set(message.id, controller);
   const params = (message.params ?? {}) as Record<string, JsonValue>;
   const defaultHeaders =
-    message.method === "provider.invoke" &&
+    (message.method === "provider.invoke" || message.method === "provider.generateImage") &&
     params.defaultHeaders !== null &&
     typeof params.defaultHeaders === "object" &&
     !Array.isArray(params.defaultHeaders)
@@ -171,6 +176,17 @@ async function dispatch(message: { id: string; method: string; params?: JsonValu
   try {
     let result: unknown;
     switch (message.method) {
+      case "provider.generateImage": {
+        const support = provider(params.providerId);
+        if (!support.generateImage) throw new Error("Plugin has no image generator");
+        result = await support.generateImage({
+          model: params.model as never,
+          resource: (params.resource ?? null) as never,
+          request: params.request as never,
+          defaultHeaders,
+        }, context);
+        break;
+      }
       case "provider.invoke": {
         const output = {
           emit: (event: ModelEvent) => void send({ type: "event", id: message.id, event }),
@@ -277,7 +293,7 @@ async function dispatch(message: { id: string; method: string; params?: JsonValu
       default:
         throw new Error(`unknown plugin method: ${message.method}`);
     }
-    await send({ type: "result", id: message.id, result: result ?? null });
+    await send({ type: "result", id: message.id, result: result ?? null }, message.method === "provider.generateImage");
   } catch (error) {
     await send({ type: "result", id: message.id, error: error instanceof Error ? error.message : String(error) });
   } finally {

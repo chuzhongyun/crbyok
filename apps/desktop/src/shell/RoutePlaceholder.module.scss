@@ -1,0 +1,48 @@
+@use "../styles/typography" as type;
+
+.chartHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 26px;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+  strong { color: var(--vscode-foreground); font-weight: 600; }
+}
+
+.chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  i {
+    flex: 1;
+    background: var(--vscode-focusBorder);
+    opacity: .45;
+  }
+  position: relative;
+  height: 180px;
+  margin-top: 10px;
+  overflow: hidden;
+  border: 1px solid var(--vscode-sideBar-border);
+  border-radius: 6px;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 44px,
+    color-mix(in srgb, var(--vscode-sideBar-border) 55%, transparent) 45px,
+    transparent 46px
+  );
+}
+
+.rows {
+  display: grid;
+  gap: 28px;
+  padding: 28px 12px;
+  i {
+    width: 65%;
+    height: 12px;
+    border-radius: 4px;
+    background: var(--vscode-list-hoverBackground);
+    &:nth-child(even) { width: 38%; }
+  }
+}

@@ -1,7 +1,13 @@
 //! Implements Windows-specific certificate authority integration.
 //! Native Windows system root-store access without external command-line tools.
 
-use std::{ffi::c_void, io, path::Path, process::Command, ptr, slice};
+use std::{
+    ffi::c_void,
+    io,
+    path::{Path, PathBuf},
+    process::Command,
+    ptr, slice,
+};
 
 use windows_sys::Win32::Security::Cryptography::{
     CertCloseStore, CertEnumCertificatesInStore, CertOpenStore, CERT_STORE_OPEN_EXISTING_FLAG,
@@ -31,13 +37,48 @@ pub(super) fn is_installed(cert: &str) -> Result<bool> {
     Ok(false)
 }
 
+/// Resolves `certutil.exe` via `%SystemRoot%` / `%WINDIR%` absolute paths first
+/// so restricted-PATH host environments do not fail with `Executable not found`.
+pub(crate) fn resolve_certutil_from_roots(roots: &[PathBuf]) -> PathBuf {
+    for root in roots {
+        if root.as_os_str().is_empty() {
+            continue;
+        }
+        for subdir in ["System32", "Sysnative"] {
+            let candidate = root.join(subdir).join("certutil.exe");
+            if candidate.is_file() {
+                return candidate;
+            }
+        }
+    }
+    PathBuf::from("certutil.exe")
+}
+
+#[cfg(not(test))]
+fn resolve_certutil() -> PathBuf {
+    let mut roots = Vec::new();
+    for var in ["SystemRoot", "SYSTEMROOT", "WINDIR", "windir"] {
+        if let Some(value) = std::env::var_os(var) {
+            let path = PathBuf::from(value);
+            if !roots.contains(&path) {
+                roots.push(path);
+            }
+        }
+    }
+    let default_root = PathBuf::from(r"C:\Windows");
+    if !roots.contains(&default_root) {
+        roots.push(default_root);
+    }
+    resolve_certutil_from_roots(&roots)
+}
+
 /// Installs the CA into the current user's Trusted Root store, triggering
 /// Windows' native confirmation dialog without requiring UAC elevation.
 #[cfg(not(test))]
 pub(super) fn install_user_root(cert_path: &Path) -> Result<()> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let status = Command::new("certutil")
+    let status = Command::new(resolve_certutil())
         .creation_flags(CREATE_NO_WINDOW)
         .args(["-user", "-addstore", "-f", "Root"])
         .arg(cert_path)

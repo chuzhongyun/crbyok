@@ -15,11 +15,12 @@ use generation::{request_with_background_completions, start_generation, RunGener
 use session::{finish_pending, runtime_action_name, TransportActorGuard};
 
 use tokio::sync::mpsc;
+use tokio::time::Instant;
 
 use crate::{
     cursor::{
         compile,
-        protocol::proto::agent::v1 as pb,
+        protocol::{events, proto::agent::v1 as pb},
         services::{blob_sync::BlobSynchronizer, context_sync::RequestContextSynchronizer},
         tools::{codec, compat, runtime::CursorToolRuntime, ClientToolEvent},
         transport::{OrderedInbox, TransportHandle},
@@ -44,6 +45,9 @@ pub(super) const RUNTIME_ACTION_CAPACITY: usize = 32;
 const CONTINUATION_IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 const BACKGROUND_CONTINUATION_TIMEOUT: std::time::Duration =
     std::time::Duration::from_secs(15 * 60);
+/// Watchdog guarding background-completion replay generations and in-flight
+/// wake deliveries so a stalled replay cannot hang the transport indefinitely.
+const REPLAY_WATCHDOG_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
 
 impl ConversationRuntime {
     pub(crate) fn spawn(
@@ -71,14 +75,24 @@ impl ConversationRuntime {
             let context_sync =
                 RequestContextSynchronizer::new(handle.clone(), dependencies.store.clone());
             let mut current = None::<RunGeneration>;
+            let mut request_http_version = None;
             let mut next_generation = 1_u64;
             let mut pending_finish = None::<(u64, TransportFinish)>;
             let mut draining = false;
+            let mut input_closed = false;
             let mut waiting_for_action = false;
             let mut waiting_for_background_completion = false;
             let mut wakes = BackgroundWakes::default();
             loop {
-                if !wakes.pending.is_empty() && wakes.in_flight.is_none() && !draining {
+                if input_closed && waiting_for_action {
+                    super::finish_success(&handle);
+                    break;
+                }
+                if !wakes.pending.is_empty()
+                    && wakes.in_flight.is_none()
+                    && !wakes.cancelled
+                    && !draining
+                {
                     if let Some(generation) = current.as_ref() {
                         if waiting_for_action {
                             let request = request_with_background_completions(
@@ -96,7 +110,9 @@ impl ConversationRuntime {
                                 &tool_runtime_factory,
                                 &mut current,
                                 &mut next_generation,
+                                request_http_version,
                                 request,
+                                true,
                                 &actor_tasks,
                             )
                             .await;
@@ -109,6 +125,7 @@ impl ConversationRuntime {
                                 id: delivery,
                                 generation: generation.id,
                                 completions: completions.clone(),
+                                started_at: Instant::now(),
                             });
                             if generation
                                 .runtime_actions
@@ -199,18 +216,96 @@ impl ConversationRuntime {
                         }
                     }
                 } else {
-                    match receiver.recv().await {
-                        Some(command) => command,
-                        None => {
-                            handle.mark_disconnected();
-                            if let Some(generation) = current.as_ref() {
-                                generation.superseded.cancel();
-                                if let Some(run) = generation.run.lock().clone() {
-                                    run.cancel();
+                    let watchdog_deadline = [
+                        wakes
+                            .in_flight
+                            .as_ref()
+                            .map(|delivery| delivery.started_at + REPLAY_WATCHDOG_TIMEOUT),
+                        current
+                            .as_ref()
+                            .filter(|generation| generation.background_replay)
+                            .map(|generation| generation.started_at + REPLAY_WATCHDOG_TIMEOUT),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .min();
+
+                    if let Some(deadline) = watchdog_deadline {
+                        tokio::select! {
+                            command = receiver.recv() => match command {
+                                Some(command) => command,
+                                None => {
+                                    handle.mark_disconnected();
+                                    if let Some(generation) = current.as_ref() {
+                                        generation.superseded.cancel();
+                                        if let Some(run) = generation.run.lock().clone() {
+                                            run.cancel();
+                                        }
+                                    }
+                                    super::finish_cancelled(&handle).ok();
+                                    break;
                                 }
+                            },
+                            _ = tokio::time::sleep_until(deadline) => {
+                                let now = Instant::now();
+                                if let Some(in_flight) = wakes.in_flight.as_ref() {
+                                    if now.saturating_duration_since(in_flight.started_at) >= REPLAY_WATCHDOG_TIMEOUT {
+                                        let gen_id = in_flight.generation;
+                                        let del_id = in_flight.id;
+                                        tracing::warn!(
+                                            request_id = handle.request_id(),
+                                            generation = gen_id,
+                                            delivery = del_id,
+                                            "background completion delivery watchdog expired after 120s"
+                                        );
+                                        wakes.delivered(gen_id, del_id, false);
+                                    }
+                                }
+                                if let Some(generation) = current.as_ref() {
+                                    if generation.background_replay
+                                        && now.saturating_duration_since(generation.started_at) >= REPLAY_WATCHDOG_TIMEOUT
+                                    {
+                                        tracing::warn!(
+                                            request_id = handle.request_id(),
+                                            generation = generation.id,
+                                            "background completion replay watchdog expired after 120s; aborting stalled replay"
+                                        );
+                                        generation.superseded.cancel();
+                                        if let Some(run) = generation.run.lock().clone() {
+                                            run.cancel();
+                                        }
+                                        for id in generation.tool_runtime.drain_running().await {
+                                            let _ = handle.emit(&codec::abort(id));
+                                        }
+                                        handle.begin_close();
+                                        pending_finish = Some((
+                                            generation.id,
+                                            TransportFinish::Failed(crate::Error::Protocol(
+                                                "background completion replay timed out after 120s".into(),
+                                            )),
+                                        ));
+                                        draining = true;
+                                        waiting_for_action = false;
+                                        waiting_for_background_completion = false;
+                                    }
+                                }
+                                continue;
                             }
-                            super::finish_cancelled(&handle).ok();
-                            break;
+                        }
+                    } else {
+                        match receiver.recv().await {
+                            Some(command) => command,
+                            None => {
+                                handle.mark_disconnected();
+                                if let Some(generation) = current.as_ref() {
+                                    generation.superseded.cancel();
+                                    if let Some(run) = generation.run.lock().clone() {
+                                        run.cancel();
+                                    }
+                                }
+                                super::finish_cancelled(&handle).ok();
+                                break;
+                            }
                         }
                     }
                 };
@@ -221,6 +316,7 @@ impl ConversationRuntime {
                         delivery,
                         accepted,
                     } => wakes.delivered(generation, delivery, accepted),
+                    TransportCommand::InputClosed => input_closed = true,
                     TransportCommand::Disconnect => {
                         handle.mark_disconnected();
                         if let Some(generation) = current.as_ref() {
@@ -278,8 +374,8 @@ impl ConversationRuntime {
                             }
                         }
                     }
-                    TransportCommand::Append { seqno, message } => {
-                        let ready = match inbox.push(seqno, *message) {
+                    TransportCommand::Append { seqno, message, http_version } => {
+                        let ready = match inbox.push(seqno, (*message, http_version)) {
                             Ok(ready) => ready,
                             Err(error) => {
                                 let error = crate::Error::Protocol(error.to_string());
@@ -292,18 +388,28 @@ impl ConversationRuntime {
                                 break;
                             }
                         };
-                        for (_seqno, message) in ready {
+                        for (_seqno, (message, http_version)) in ready {
                             {
                                 match message.message {
                                     Some(pb::agent_client_message::Message::RunRequest(
                                         request,
                                     )) => {
+                                        request_http_version = http_version;
+                                        let is_background_action = matches!(
+                                            request
+                                                .action
+                                                .as_ref()
+                                                .and_then(|action| action.action.as_ref()),
+                                            Some(pb::conversation_action::Action::BackgroundTaskCompletionAction(_))
+                                        );
                                         if let Some(pb::conversation_action::Action::BackgroundTaskCompletionAction(action)) =
                                             request.action.as_ref().and_then(|action| action.action.as_ref())
                                         {
                                             for completion in &action.completions {
                                                 wakes.remember(completion);
                                             }
+                                        } else {
+                                            wakes.clear_cancelled();
                                         }
                                         waiting_for_action = false;
                                         waiting_for_background_completion = false;
@@ -332,6 +438,10 @@ impl ConversationRuntime {
                                                     super::finish_failed(&handle, &error, settings);
                                                 return;
                                             }
+                                            registry.bind_conversation(
+                                                handle.request_id(),
+                                                conversation_id,
+                                            );
                                         }
                                         start_generation(
                                             &registry,
@@ -342,7 +452,9 @@ impl ConversationRuntime {
                                             &tool_runtime_factory,
                                             &mut current,
                                             &mut next_generation,
+                                            request_http_version,
                                             request,
+                                            is_background_action,
                                             &actor_tasks,
                                         )
                                         .await;
@@ -439,6 +551,9 @@ impl ConversationRuntime {
                                                     .take_exec(throw.id)
                                                     .await
                                                 {
+                                                    // Dropping the write receipt sender wakes the image task.
+                                                    // It alone submits the final (possibly billed) tool result.
+                                                    Some(pending) if matches!(pending.stage, crate::cursor::tools::runtime::ExecStage::ImageWrite(_)) => {}
                                                     Some(pending) => {
                                                         generation
                                                             .results
@@ -513,7 +628,7 @@ impl ConversationRuntime {
                                     // ShellCommandAction, StartPlanAction,
                                     // AsyncAskQuestionCompletionAction, BackgroundShellAction,
                                     // BackgroundSubagentAction,
-                                    // SubscriptionNotificationAction and GoalContinuationAction.
+                                    // and SubscriptionNotificationAction.
                                     // Variants whose wire behavior is not captured yet need evidence
                                     // before assigning semantics. Every unsupported runtime Action must
                                     // return an explicit Protocol Error rather than falling through silently.
@@ -522,11 +637,28 @@ impl ConversationRuntime {
                                             conversation_action,
                                         ),
                                     ) => match conversation_action.action.clone() {
+                                        Some(pb::conversation_action::Action::GoalContinuationAction(_)) => {
+                                            // A duplicate idle notification must never replace a live run.
+                                            let Some(previous) = current.as_ref() else { continue; };
+                                            if !waiting_for_action || waiting_for_background_completion
+                                                || crate::cursor::goal::active(&previous.request).is_none()
+                                            {
+                                                continue;
+                                            }
+                                            let mut request = previous.request.clone();
+                                            request.action = Some(conversation_action);
+                                            request.pre_fetched_blobs.clear();
+                                            waiting_for_action = false;
+                                            start_generation(&registry, &handle, &dependencies, &blob_sync,
+                                                &context_sync, &tool_runtime_factory, &mut current,
+                                                &mut next_generation, request_http_version, request, false, &actor_tasks).await;
+                                        }
                                         Some(
                                             pb::conversation_action::Action::UserMessageAction(
                                                 action,
                                             ),
                                         ) => {
+                                            wakes.clear_cancelled();
                                             let delivered_to_active_run = match current.as_ref() {
                                                 Some(generation)
                                                     if generation
@@ -555,7 +687,16 @@ impl ConversationRuntime {
                                             };
                                             let mut request = previous.request.clone();
                                             request.action = Some(conversation_action);
-                                            request.conversation_state = None;
+                                            // Local controls must return the existing roots verbatim.
+                                            // Ordinary runtime messages load history from the store.
+                                            if crate::cursor::goal::control_request(&request).is_none() {
+                                                request.conversation_state = request.conversation_state.take()
+                                                    .and_then(|state| state.goal_state)
+                                                    .map(|goal| pb::ConversationStateStructure {
+                                                        goal_state: Some(goal),
+                                                        ..Default::default()
+                                                    });
+                                            }
                                             request.pre_fetched_blobs.clear();
                                             waiting_for_action = false;
                                             start_generation(
@@ -567,7 +708,9 @@ impl ConversationRuntime {
                                                 &tool_runtime_factory,
                                                 &mut current,
                                                 &mut next_generation,
+                                                request_http_version,
                                                 request,
+                                                false,
                                                 &actor_tasks,
                                             )
                                             .await;
@@ -580,6 +723,8 @@ impl ConversationRuntime {
                                             wakes.push(action);
                                         }
                                         Some(pb::conversation_action::Action::CancelAction(_)) => {
+                                            wakes.cancel_pending();
+                                            registry.cancel_transport_subagents(handle.request_id());
                                             if let Some(generation) = current.as_ref() {
                                                 if let Some(run) = generation.run.lock().clone() {
                                                     run.cancel();
@@ -588,6 +733,21 @@ impl ConversationRuntime {
                                                     generation.tool_runtime.drain_running().await
                                                 {
                                                     let _ = handle.emit(&codec::abort(id));
+                                                }
+                                            }
+                                            if waiting_for_action {
+                                                if waiting_for_background_completion {
+                                                    let _ = handle.emit(&events::turn_ended(None));
+                                                }
+                                                waiting_for_action = false;
+                                                waiting_for_background_completion = false;
+                                                if let Some(generation) = current.as_ref() {
+                                                    handle.begin_close();
+                                                    pending_finish = Some((
+                                                        generation.id,
+                                                        TransportFinish::Cancelled,
+                                                    ));
+                                                    draining = true;
                                                 }
                                             }
                                         }

@@ -1,14 +1,16 @@
 <div align="center">
 
-<img src="./images/cr-byok.png" width="96" height="96" alt="CR BYOK">
+<img src="./apps/desktop/src-tauri/icons/128x128.png" width="96" height="96" alt="CR BYOK">
 
 # CR BYOK 2.0
 
-Manage API keys locally and choose models for **Cursor / Grok Build**, **Codex**, **Claude Code**, and **Claude Desktop** independently.
+**Website [crbyok.cznova.com](https://crbyok.cznova.com/)**
+
+Use your own API keys or plugin accounts in **Cursor / Grok Build**, **Codex**, **Claude Code**, and **Claude Desktop**. Choose a model for each client or share a routing group that switches models when a provider rate-limits a request.
 
 macOS · Windows · Linux  ·  Source available · Free for individual use
 
-[Website](https://crbyok.cznova.com/) · [Download](https://crbyok.cznova.com/download.html) · [Product tour](#product-tour) · [Quick start](#quick-start) · [Report an issue](https://github.com/chuzhongyun/crbyok/issues) · [简体中文](./README-CN.md)
+[Download](https://crbyok.cznova.com/download.html) · [Product tour](#product-tour) · [Quick start](#quick-start) · [Report an issue](https://github.com/chuzhongyun/crbyok/issues) · [简体中文](./README-CN.md)
 
 [![Release](https://img.shields.io/github/v/release/chuzhongyun/crbyok?style=flat-square)](https://github.com/chuzhongyun/crbyok/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/chuzhongyun/crbyok/total?style=flat-square)](https://github.com/chuzhongyun/crbyok/releases)
@@ -24,20 +26,29 @@ macOS · Windows · Linux  ·  Source available · Free for individual use
 
 [Light overview](./images/overview-en.png) · [Dark overview](./images/overview-dark-en.png)
 
-Filter by model and date to see call counts, token usage, and cache hit rate. In this example, one of the 162 calls in the past month failed. Open [Call history](#investigate-a-failed-request) to see why.
+Filter **Usage** by date and model to see call counts, token usage, and cache hit rate. One of the 162 calls in this example failed, but the request still succeeded. [Call history](#investigate-a-failed-request) shows which model took over.
 
 > These screenshots show the development build running in demo mode with sample data. The public release may have different features and layouts.
 
-CR BYOK is a desktop app built on [cursor-byok](https://github.com/leookun/cursor-byok) by [@leookun](https://github.com/leookun). Keep working in your editor or terminal. CR BYOK receives requests locally and routes them to OpenAI, Anthropic, Google Gemini, a compatible endpoint, or a provider installed through a plugin.
+CR BYOK is a desktop app built on [cursor-byok](https://github.com/leookun/cursor-byok) by [@leookun](https://github.com/leookun). Once you enable takeover, keep working in your usual editor or terminal. CR BYOK receives requests locally and routes them to OpenAI, Anthropic, Google Gemini, a compatible endpoint, or a provider installed through a plugin.
+
+Common tasks · [Check client status](#home-and-personalization) · [Find a missing model](#choose-models-for-each-client) · [Undo a change](#discover-new-models-and-undo-changes) · [Connect a local script](#use-your-models-from-local-scripts)
 
 > [!IMPORTANT]
 > Your model provider may charge for requests, including connection tests. CR BYOK is an independent project and is not affiliated with or endorsed by Cursor / Grok Build, OpenAI, or Anthropic.
 
 ## Quick Start
 
-1. **Choose your coding tool.** [Install CR BYOK](#download), select a client during setup, and confirm the disk quota. Cursor users can also set up Tab completion here.
-2. **Add a provider and models.** In **Providers & Models**, choose a [protocol](#protocol-guide) and enter your endpoint and API key, or import your local Magpie configuration. Enable a model and choose which clients can use it.
-3. **Connect and verify.** Review the settings on the client page and enable takeover. Codex and Claude Code have a **Test connection** button. For Cursor, trust the local CA certificate before enabling takeover for the first time.
+1. **Choose your clients.** [Install CR BYOK](#download) and select one or more clients. **Smart setup** reuses existing settings. **Step-by-step setup** offers extra guidance. **Quick setup** puts everything on one page. Click **Start setup**.
+2. **Connect a model source.** Choose **Existing setup** to reuse a connection. For a new provider, choose **Enter API key**, then supply the name, [protocol](#protocol-guide), endpoint, and key. Click **Fetch models**, review your selection, and click **Save provider and selected models**. For a plugin account, choose **Sign in** and follow the prompts to install and authorize the plugin.
+3. **Choose models and enable takeover.** Select models or routing groups available to all the clients you chose. You can test models here. For Cursor, follow the prompts to trust the local CA certificate. Review the changes and click **Confirm and apply**. Codex and Claude use the first selection by default. In Cursor, pick the model in the client.
+4. **Verify with a real message.** Send a message from the client and look for **Verified** in the setup guide. If you still see **Waiting for a real request**, click **Review setup** to check the client and model.
+
+To pause, click **Continue later** and return through **Resume setup** on Home. To connect another tool, choose **Add clients** in the sidebar. You can also choose **Personalization → Action preferences → Run setup again**.
+
+| Setup guide | Home |
+| :---: | :---: |
+| ![Smart setup with Codex and Claude Code selected](./images/setup-en.png) | ![Client status, usage today, and recent calls on Home](./images/home-en.png) |
 
 > [!TIP]
 > After initial setup or a Cursor upgrade, fully quit and reopen Cursor. Start a new chat and select your configured model manually. **Auto** still uses Cursor’s own service. You can [choose which official models appear](#cursor-model-visibility-and-agent-protocol).
@@ -54,58 +65,100 @@ Each client has its own takeover switch. Turning it off restores that client’s
 | **Claude Code** | CLI, IDE extension | `~/.claude/settings.json` | Default model, Opus / Sonnet / Haiku mappings, long context |
 | **Claude Desktop** | Desktop app | Separate third-party profile (3P profile) | Model mappings, connection test, optional Chinese localization |
 
-The app checks Cursor versions against the [live compatibility list](https://crbyok.cznova.com/config/protocols/cursor/compatibility.json) and uses the range bundled with the app when offline. After an upgrade, choose **Cursor → Takeover & Diagnostics → Run self-test** to check the local installation and certificate.
+The app checks Cursor versions against the [live compatibility list](https://crbyok.cznova.com/config/protocols/cursor/compatibility.json) and includes a [built-in range](./protocols/cursor/compatibility.json) for offline use. After an upgrade, choose **Cursor → Diagnostics → Run self-test** to check the local installation and certificate.
 
 ## Product tour
 
-Click an image for the full-size view. The desktop app supports English, Simplified Chinese, and Portuguese, and can follow your system theme.
+Click any screenshot to enlarge it. The app supports English, Simplified Chinese, and Portuguese, and can follow your system theme.
+
+### Home and personalization
+
+**Home** shows each client’s takeover status and the last model it used. Click a model name in **Recent calls** to inspect that call. Choose **Customize home** to pick the sections and metrics you want and set their order.
+
+Under **Personalization → Navigation**, reorder or hide sidebar items and choose which page opens on startup, including the last page you visited. When editing a provider, switch between **Overlay** and **Side by side**. Use **Find a feature** at the top of the sidebar to jump to a setting.
 
 ### Investigate a failed request
 
-In **Call history**, filter by **Failed** and select a call to inspect the error. Here, the DeepSeek V3.2 request returned **HTTP 429** because the provider rate-limited it. Open the request or response stream for more detail.
+Filter **Call history** by client, status, or model. Choose **By session** to follow a conversation, **By request** to expand the rounds within one request, or **By attempt** to see each model call, its duration, and its outcome.
+
+The two **Daily Coding** entries below belong to the same request. DeepSeek V3.2 returned **HTTP 429** after 812 ms. Claude Sonnet 4 then completed the request in 1.63 seconds. Open the failed call to see the provider error alongside the overall routing result.
 
 | Call history | Call details |
 | :---: | :---: |
-| ![Call history with client, status, model, and duration](./images/calls-en.png) | ![HTTP 429 request and provider error in the details pane](./images/call-details-en.png) |
+| ![Call history showing the group name before each model](./images/calls-en.png) | ![DeepSeek rate limit and successful fallback](./images/call-details-en.png) |
+
+### Use several models under one name
+
+In **Routing groups → New group**, add models from API providers or plugins, choose a strategy and select the clients that can use the group. Save and enable the group, then select it by name in your client. You can also add a model to a group from its settings.
+
+**Daily Coding** tries DeepSeek V3.2, Claude Sonnet 4, and a plugin’s GPT-5.2 in order. The second model succeeded, so the third was never called. Open the successful call to see the provider, outcome, and duration of each attempt.
+
+| Routing groups and member order | Model used and individual attempts |
+| :---: | :---: |
+| ![Daily Coding combines API and plugin models](./images/routing-groups-en.png) | ![Claude Sonnet 4 completed the request after DeepSeek was rate-limited](./images/route-details-en.png) |
 
 ### Choose models for each client
 
-In **Providers & Models**, filter by client, open a provider, and choose **Target Clients**. The Anthropic example shows Claude Sonnet 4 and Claude Opus 4 selected. You can also restrict an individual model to specific clients in its settings.
+In **Providers and accounts**, open a provider and choose **Models** to enable individual models. The Anthropic example has Claude Sonnet 4 and Claude Opus 4 selected. If you already use Magpie, you can import your local configuration through **Add provider**.
 
-| Providers & Models | Model settings |
+| Providers | Model selection |
 | :---: | :---: |
-| ![Providers filtered by client](./images/providers-en.png) | ![Client access for Anthropic models](./images/provider-editor-en.png) |
+| ![API and plugin providers](./images/providers-en.png) | ![Selected Anthropic models and batch testing controls](./images/provider-editor-en.png) |
+
+Open **Models** in the sidebar and filter by client, purpose, or status. The layout adjusts automatically. You can also choose **Grouped list**, **Top tabs**, or **Left directory** as shown below. Select a provider and click **Edit** next to a model to change which clients can use it.
+
+**Missing a model in your client?** Select the client, then choose **All statuses → Why models are hidden**. Under **Cursor → Model**, turning off **Show** hides the model from the list. Turning off **Use** also prevents existing conversations and routing groups from using it.
+
+| Models by provider | Routing groups in Cursor |
+| :---: | :---: |
+| ![OpenAI selected in the provider column](./images/models-en.png) | ![Cursor model page filtered to routing groups](./images/cursor-models-en.png) |
+
+### Discover new models and undo changes
+
+Open **Models → New models** to see what your providers have added. Select a provider to choose **Notify me**, **Add automatically**, or **Do not notify**. To try just a few models, select them and click **Add**. You can also ignore models by keyword or prefix.
+
+In the example below, we ignore only Anthropic’s `anthropic-preview`. Existing models stay enabled. To bring back one model, open **Ignored** and restore it. To undo the entire batch, open **Action history**, select **Preview restore**, and review the changes before confirming.
+
+| New models and ignore options | Restore preview in Action history |
+| :---: | :---: |
+| ![Ignore only the selected anthropic-preview model](./images/discovery-en.png) | ![Preview the ignore list and rules that will be restored](./images/history-en.png) |
+
+For deleted providers, models, or routing groups, check **Trash**. Restored providers start disabled. Re-enter the endpoint, credentials, and request headers before enabling them. Entries marked **Record only** cannot be undone. Set separate retention periods for action history, trash, and undo snapshots under **Personalization → Action preferences**.
 
 ### Cursor model visibility and Agent protocol
 
-Under **Cursor → Takeover & Diagnostics**, set **Official Cursor models** to **Show all**, **Hide only Auto**, **Keep only Auto**, or **Hide all**. For example, if Auto is the only official option you use on a free account, choose **Keep only Auto**. **BYOK and plugin models are unaffected.** You can keep your current account. [View the four options](./images/cursor-models-en.png)
+**Cursor → Summary** shows takeover status, client version, and certificate status. Under **Official Cursor models**, choose **Show all**, **Hide only Auto**, **Keep only Auto**, or **Hide all**. BYOK and plugin models remain available.
 
-![Cursor diagnostics with Keep only Auto selected and HTTP/2 preferred](./images/harness-cursor-en.png)
+![Cursor summary showing proxy, certificate, model visibility, and CLI settings](./images/harness-cursor-en.png)
 
-**Cursor communication protocol** applies to Agent in both the standard IDE and Agents Window. CR BYOK prefers HTTP/2 by default and respects Cursor’s setting if you disabled HTTP/2 there. Turn the switch off to use HTTP/1.1.
+Change the Agent protocol under **Cursor → Diagnostics**. This applies to both the standard IDE and Agents Window. CR BYOK prefers HTTP/2 by default and respects Cursor’s setting if you disabled HTTP/2 there. Turn the switch off to use HTTP/1.1.
 
 Wait for active tasks to finish before switching. Restart Cursor, send a message in a new Agent chat, and return here to see the protocol used by the last request. If a local Agents Window bypasses the proxy, use the proxy launch option under **Restart Cursor**.
 
 ### Configure Codex and Claude
 
-In **Codex**, choose a default model and reasoning effort. Expand the connection details to find the config file and local gateway address. In **Claude Code**, map Opus, Sonnet, and Haiku individually or let them use the default model. **Claude Desktop** has its own tab under **Claude**. Fully quit and reopen Claude Desktop after changing its takeover settings.
+In **Codex**, choose a default model and reasoning effort. Expand **Configuration and local gateway** to find the config file and gateway address. In **Claude Code**, map Opus, Sonnet, and Haiku individually or let them follow the default model.
 
 | Codex | Claude Code |
 | :---: | :---: |
 | ![Codex default model and reasoning effort](./images/harness-codex-en.png) | ![Claude Code model mappings](./images/harness-claude-code-en.png) |
 
+**Claude Desktop** has its own model mappings. Fully quit and reopen Claude Desktop after changing takeover settings. If you installed the Chinese language pack, **Check for updates** compares versions and prompts you to install only when a newer version is available.
+
+![Claude Desktop model mapping, installed language pack, and update check](./images/harness-claude-desktop-en.png)
+
 ### Manage plugins and paired phones
 
-- **Plugin marketplace** lets you browse by source or installation status. You can also install from npm, GitHub, a local folder, or a ZIP archive.
-- In **Remote control**, enable **Mobile app**, display the pairing QR code, scan it with your phone, and verify the safety code. When you enable remote access for Cursor, paired phones can read conversations, send messages, and browse workspace files.
+- **Plugins → Marketplace** shows bundled, custom, and community sources. You can also install from npm, GitHub, a local folder, or a ZIP archive.
+- In **Remote control → Devices & pairing**, enable the mobile app, scan the QR code, and verify the safety code. Choose which clients to share under **Client access**. The device list shows the connection type and latency and lets you revoke pairing.
 
 | Plugin marketplace | Phone pairing |
 | :---: | :---: |
-| ![Browse and install provider plugins](./images/plugin-marketplace-en.png) | ![Desktop pairing controls and client permissions](./images/remote-en.png) |
+| ![Marketplace sources and installation options](./images/plugin-marketplace-en.png) | ![Paired demo phone with a direct LAN connection and unpair action](./images/remote-en.png) |
 
 ### Check what was redacted
 
-In **System settings → Privacy**, enable outbound redaction and choose whether to mask credentials, personal data, or custom terms. CR BYOK replaces matches locally before sending the request and restores placeholders that appear in the reply.
+In **Settings → Privacy & redaction**, enable outbound redaction and choose whether to mask credentials, personal data, or custom terms. CR BYOK replaces matches locally before sending the request and restores placeholders that appear in the reply.
 
 Enable **Record redaction audit log** to see counts by category in the **Privacy Redaction** tab of a call. In this example, CR BYOK masked nine values in the request and restored three in the reply.
 
@@ -113,10 +166,13 @@ Enable **Record redaction audit log** to see counts by category in the **Privacy
 | :---: | :---: |
 | ![Sensitive data types, custom terms, and rules](./images/redaction-settings-en.png) | ![Redactions and restorations for a single request](./images/redaction-audit-en.png) |
 
+### Use your models from local scripts
+
+Open **API service** in the sidebar, set a separate API key, turn on **Enable external API**, and save. Use the displayed **Base URL** and that key in your local tool to call configured models, including plugin models. The gateway supports OpenAI Chat Completions, OpenAI Responses, and Anthropic Messages. To change the listening port, choose **Port settings**.
+
 <details>
 <summary>More settings and advanced options</summary>
 
-- **External API** exposes local OpenAI- and Anthropic-compatible endpoints so scripts and other tools can use your providers.
 - **Default request headers** include Claude Code and Codex presets for system and session information. Provider-specific headers take precedence.
 - **Providers and plugins** support custom icons, per-model reasoning settings, account quotas, and account masking.
 - **Privacy redaction** can use the optional local AstrLink Guard model to help detect sensitive information.
@@ -125,27 +181,34 @@ Enable **Record redaction audit log** to see counts by category in the **Privacy
 
 ## Download
 
-Desktop beta **`v2.0.9-beta.3`**
+Desktop beta **`v2.0.9-beta.4`**
 
-> **About recent source updates**
+> **Resuming source code updates**
 >
-> The `v2.0.9-beta.x` series is still in testing. Source updates are temporarily less frequent while we focus on fixing long-standing issues and running regression tests.
+> Starting with **`v2.0.9-beta.4`**, we’ll resume publishing CR BYOK’s source code on GitHub.
+>
+> We paused source updates after `v2.0.7` and originally planned to resume with `v2.1.0` once the remote control feature was ready. We’ve decided to resume sooner so the community can help shape the feature while it’s still in development.
+>
+> We welcome pull requests to improve remote control. If you have ideas for where CR BYOK should go next, please share them in [GitHub Issues](https://github.com/chuzhongyun/crbyok/issues).
 
-[All v2.0.9-beta.3 downloads](https://github.com/chuzhongyun/crbyok/releases/tag/v2.0.9-beta.3) · [SHA256SUMS.txt checksums](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.3/SHA256SUMS.txt)
+[All v2.0.9-beta.4 downloads](https://github.com/chuzhongyun/crbyok/releases/tag/v2.0.9-beta.4) · [SHA256SUMS.txt checksums](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.4/SHA256SUMS.txt)
 
 | Platform | Architecture / Distro | Format | Download |
 | --- | --- | --- | --- |
-| **macOS** | Apple Silicon (ARM64) | Disk Image (`.dmg`) | [crbyok-2.0.9-beta.3-macos-arm64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.3/crbyok-2.0.9-beta.3-macos-arm64.dmg) |
-| **macOS** | Intel (x64) | Disk Image (`.dmg`) | [crbyok-2.0.9-beta.3-macos-amd64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.3/crbyok-2.0.9-beta.3-macos-amd64.dmg) |
-| **Windows** | x64 (Recommended) | Installer (`.exe`) | [CR.BYOK_2.0.9-beta.3_x64-setup.exe](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.3/CR.BYOK_2.0.9-beta.3_x64-setup.exe) |
-| **Windows** | x64 (Portable) | Archive (`.zip`) | [crbyok-2.0.9-beta.3-windows-amd64.zip](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.3/crbyok-2.0.9-beta.3-windows-amd64.zip) |
+| **macOS** | Apple Silicon (ARM64) | Disk Image (`.dmg`) | [crbyok-2.0.9-beta.4-macos-arm64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.4/crbyok-2.0.9-beta.4-macos-arm64.dmg) |
+| **macOS** | Intel (x64) | Disk Image (`.dmg`) | [crbyok-2.0.9-beta.4-macos-amd64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.4/crbyok-2.0.9-beta.4-macos-amd64.dmg) |
+| **Windows** | x64 (Recommended) | Installer (`.exe`) | [CR.BYOK_2.0.9-beta.4_x64-setup.exe](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.4/CR.BYOK_2.0.9-beta.4_x64-setup.exe) |
+| **Windows** | x64 (Portable) | Archive (`.zip`) | [crbyok-2.0.9-beta.4-windows-amd64.zip](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.4/crbyok-2.0.9-beta.4-windows-amd64.zip) |
+| **Linux** | x64 Universal | `.AppImage` | [CR.BYOK_2.0.9-beta.4_amd64.AppImage](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.4/CR.BYOK_2.0.9-beta.4_amd64.AppImage) |
+| **Linux** | Debian / Ubuntu (x64) | `.deb` | [CR.BYOK_2.0.9-beta.4_amd64.deb](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.4/CR.BYOK_2.0.9-beta.4_amd64.deb) |
+| **Linux** | Fedora / RHEL (x64) | `.rpm` | [CR.BYOK-2.0.9-beta.4-1.x86_64.rpm](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.4/CR.BYOK-2.0.9-beta.4-1.x86_64.rpm) |
 | **iOS** | iOS 14.0+ (ARM64) | Remote control app (unsigned IPA) | [crbyok-2.0.9-beta.3-ios-arm64-unsigned.ipa](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.3/crbyok-2.0.9-beta.3-ios-arm64-unsigned.ipa) |
 
-> **Linux** packages are available in [v2.0.7](https://github.com/chuzhongyun/crbyok/releases/tag/v2.0.7). This beta covers Windows, macOS, and the iOS companion app.
+> **iOS version note** — The remote control app hasn’t changed since `v2.0.9-beta.1`, so we’re still using the IPA published with `v2.0.9-beta.3`. **If you already have the app installed, you don’t need to download or install it again.**
 
-> On macOS, open the `.dmg` and drag `CR BYOK.app` into `Applications` (`.tar.gz` archives are also available on [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/tag/v2.0.9-beta.3)).
+> On macOS, open the `.dmg` and drag `CR BYOK.app` into `Applications` (`.tar.gz` archives are also available on [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/tag/v2.0.9-beta.4)).
 
-> **iOS** — Sign and install the IPA with AltStore, SideStore, or Sideloadly. On the desktop, open **Remote control**, enable **Mobile app**, and scan the pairing QR code with your phone. Check the safety code on both devices before confirming.
+> **First-time iOS installation** — Sign and install the IPA with AltStore, SideStore, or Sideloadly. On the desktop, open **Remote control**, enable **Mobile app**, and scan the pairing QR code with your phone. See the [mobile guide](./apps/mobile/README.md).
 
 ## Protocol Guide
 
@@ -171,20 +234,20 @@ Open **Cursor → Features** to set up each task separately.
 
 ## Storage and migration
 
-Go to **System settings → Storage** to check disk usage, change the runtime quota, and configure automatic cleanup. Cleanup skips pinned conversations and conversations that are still running.
+Go to **Settings → Storage & data** to check disk usage, change the runtime quota, and configure automatic cleanup. Cleanup skips pinned conversations and conversations that are still running.
 
 To move to another computer, export just your models and settings or include conversations and attachments in a full portable archive. Saved API keys and passwords are excluded, so enter them again after import. You can also export individual conversations as Markdown.
 
-![Storage quota, cleanup controls, and portable archive options](./images/storage-en.png)
+![Storage usage, runtime quota, and cleanup controls](./images/storage-en.png)
 
 ## Good to Know
 
 - **Local-first privacy:** The desktop app manages model settings, history, and encrypted credentials locally. You can redact sensitive data before sending requests to your chosen provider.
-- **Isolated per-client takeover:** Enabling or disabling takeover for **Cursor**, **Codex**, or **Claude Code** is completely independent and cleanly restores your original local settings when turned off.
-- **Cursor auto-update control:** Toggle Cursor's automatic updates independently under **Cursor → Takeover & Diagnostics** without affecting proxy takeover.
+- **Independent takeover** lets you connect Cursor, Codex, Claude Code, and Claude Desktop separately. Turning off takeover restores that client’s original settings.
+- **Cursor auto-update control:** Toggle Cursor's automatic updates independently under **Cursor → Summary** without affecting proxy takeover.
 - **Isolated 2.0 data directory:** 2.0 keeps its own data directory and never reads, modifies, or deletes legacy 1.x data.
 - **Lightweight mode** takes effect after you restart CR BYOK. It keeps new conversations and call records in memory only. The desktop app still writes daily startup logs locally and keeps up to 15 files.
-- **Diagnostic logs** are available under System settings → Advanced → Runtime mode and diagnostics. You can export runtime status and filtered startup events offline. Raw local logs may contain private information. Review the file list and processed note before confirming any upload. Leave out secrets and conversation text. On macOS and Windows, you can include recognized CR BYOK fault summaries from the past seven days. Original reports stay local. Confirmed reports go to `crbyok.cznova.com` for troubleshooting. The service rate-limits by network address and schedules deletion after 14 days. Share the eight-character code when requesting help.
+- **Diagnostic logs** are available under Settings → Runtime & diagnostics. You can export runtime status and filtered startup events offline. Raw local logs may contain private information. Review the file list and processed note before confirming any upload. Leave out secrets and conversation text. On macOS and Windows, you can include recognized CR BYOK fault summaries from the past seven days. Original reports stay local. Confirmed reports go to `crbyok.cznova.com` for troubleshooting. The service rate-limits by network address and schedules deletion after 14 days. Share the eight-character code when requesting help.
 
 ## Local Development
 

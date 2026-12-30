@@ -12,7 +12,7 @@ use crate::{
     cursor::{
         checkpoint::CheckpointBuilder,
         compile,
-        protocol::proto::agent::v1 as pb,
+        protocol::{events, proto::agent::v1 as pb},
         services::{blob_sync::BlobSynchronizer, context_sync::RequestContextSynchronizer},
         tools::tool_call_result::ToolResultReceiver,
         transport::TransportHandle,
@@ -55,6 +55,19 @@ pub(super) fn spawn_run_request(
             return;
         }
 
+        if handle.parent().is_none() && request.subagent_type_name.is_none() {
+            if let Some(command) = crate::cursor::goal::control_request(&request) {
+                let finish = goal_control(&handle, &request, command)
+                    .unwrap_or_else(|error| RunFinish::Transport(TransportFinish::Failed(error)));
+                let _ = handle
+                    .command(TransportCommand::RunFinished {
+                        generation: generation.id,
+                        finish,
+                    })
+                    .await;
+                return;
+            }
+        }
         let mut checkpoint = CheckpointBuilder::new(
             dependencies.store.clone(),
             blob_sync.clone(),
@@ -69,6 +82,7 @@ pub(super) fn spawn_run_request(
         {
             checkpoint.record_background_completions(action);
         }
+        let parent_model = registry.parent_model(&handle, &request);
         let prepared = tokio::select! {
             biased;
             _ = generation.superseded.cancelled() => return,
@@ -77,11 +91,13 @@ pub(super) fn spawn_run_request(
                 &request,
                 compile::PrepareDependencies {
                     compiler: &dependencies.compiler,
+                    plugins: dependencies.plugins.as_ref(),
                     store: &dependencies.store,
                     checkpoint: &checkpoint,
                     blob_sync: &blob_sync,
                     context_sync: &context_sync,
                     local_rules_dir: dependencies.local_rules_dir.as_deref(),
+                    parent_model: parent_model.as_ref(),
                 },
             ) => prepared,
         };
@@ -91,6 +107,7 @@ pub(super) fn spawn_run_request(
                 if generation.superseded.is_cancelled() {
                     return;
                 }
+                crate::cursor::transport::inference_event("prepare_failed", handle.request_id());
                 tracing::error!(
                     kind = %error.kind(),
                     request_id = handle.request_id(),
@@ -106,6 +123,12 @@ pub(super) fn spawn_run_request(
                 return;
             }
         };
+        prepared.cursor_http_version = generation.http_version.map(str::to_owned);
+        registry.record_transport_model(
+            &handle,
+            prepared.conversation_id.as_str(),
+            prepared.model.clone(),
+        );
         checkpoint.configure(
             prepared.model.model_id.clone(),
             prepared.model.context_window_tokens,
@@ -143,8 +166,12 @@ pub(super) fn spawn_run_request(
                 )
                 .await
             {
-                CommandResult::Applied | CommandResult::Duplicate => {
+                CommandResult::Applied | CommandResult::Duplicate | CommandResult::StaleTarget => {
                     if !generation.superseded.is_cancelled() {
+                        // Cursor's agent client treats a stream closing without
+                        // `interactionUpdate.turnEnded` as a dropped transport and
+                        // retries with exponential backoff, blocking follow-up turns.
+                        let _ = handle.emit(&events::turn_ended(None));
                         let _ = handle
                             .command(TransportCommand::RunFinished {
                                 generation: generation.id,
@@ -172,17 +199,6 @@ pub(super) fn spawn_run_request(
                 CommandResult::RunEnded => {
                     prepared.initial_messages.clear();
                 }
-                CommandResult::StaleTarget => {
-                    if !generation.superseded.is_cancelled() {
-                        let _ = handle
-                            .command(TransportCommand::RunFinished {
-                                generation: generation.id,
-                                finish: RunFinish::Transport(TransportFinish::Success),
-                            })
-                            .await;
-                    }
-                    return;
-                }
             }
         }
         let pending = registry.take_pending(&prepared.conversation_id).await;
@@ -205,6 +221,9 @@ pub(super) fn spawn_run_request(
             return;
         }
 
+        if handle.parent().is_none() && request.subagent_type_name.is_none() {
+            checkpoint.begin_goal(&request, &prepared.conversation_id.to_string());
+        }
         let run_id = prepared.run_id.clone();
         let conversation_id = prepared.conversation_id.clone();
         let (port, core, run_handle) = crate::run::channel(run_id.clone(), 256);
@@ -257,6 +276,15 @@ pub(super) fn spawn_run_request(
             }
         };
         let _ = core_run.await;
+        if !generation.superseded.is_cancelled() {
+            let stage = match &finish {
+                RunFinish::TurnCompleted { .. } => "completed",
+                RunFinish::Transport(TransportFinish::Failed(_)) => "failed",
+                RunFinish::Transport(TransportFinish::Cancelled) => "cancelled",
+                RunFinish::Transport(TransportFinish::Success) => "transport_end",
+            };
+            crate::cursor::transport::inference_event(stage, handle.request_id());
+        }
         registry.release(&conversation_id, &run_id).await;
         if generation
             .run
@@ -275,4 +303,39 @@ pub(super) fn spawn_run_request(
                 .await;
         }
     });
+}
+
+/// Control commands are local: do not start a provider request or rewrite history.
+fn goal_control(
+    handle: &TransportHandle,
+    request: &pb::AgentRunRequest,
+    command: crate::cursor::goal::Command<'_>,
+) -> crate::Result<RunFinish> {
+    use crate::cursor::{events, goal, tools::runtime::now_ms};
+    let mut state = request.conversation_state.clone().unwrap_or_default();
+    let clearing = command == goal::Command::Clear && state.goal_state.is_some();
+    goal::control(command, &mut state.goal_state, now_ms());
+    let text = match state.goal_state.as_ref() {
+        Some(goal) => format!("Goal {:?} · {}", goal.status(), goal.objective),
+        None if clearing => "Goal cleared".into(),
+        None => "/goal <objective>".into(),
+    };
+    handle.emit(&pb::AgentServerMessage {
+        message: Some(
+            pb::agent_server_message::Message::ConversationCheckpointUpdate(state.clone()),
+        ),
+        ..Default::default()
+    })?;
+    handle.emit(&events::server_interaction(
+        pb::interaction_update::Message::TextDelta(pb::TextDeltaUpdate {
+            text: text.clone(),
+            is_server_notice: true,
+        }),
+    ))?;
+    handle.emit(&events::turn_ended(None))?;
+    Ok(RunFinish::TurnCompleted {
+        background_pending: false,
+        conversation_state: Box::new(state),
+        final_text: text,
+    })
 }

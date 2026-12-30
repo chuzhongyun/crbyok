@@ -11,15 +11,9 @@ import { applyTheme, isThemeId, watchSystemTheme, type ThemeId } from "../design
 export type InterfaceMode = "simple" | "expert";
 export type UpdateMode = "auto" | "manual" | "off";
 export type AccountDisplayMode = "partial" | "full" | "blur";
-export type CursorDisplayNameMode = "cursor" | "grok_build" | "both";
+export type CursorDisplayNameMode = "cursor" | "grok_build";
 
 export function formatCursorDisplayName(mode: CursorDisplayNameMode): string {
-  if (mode === "grok_build") return "Grok Build";
-  if (mode === "both") return "Cursor / Grok Build";
-  return "Cursor";
-}
-
-export function formatCursorShortDisplayName(mode: CursorDisplayNameMode): string {
   return mode === "grok_build" ? "Grok Build" : "Cursor";
 }
 
@@ -77,7 +71,7 @@ function savedAccountDisplayMode(): AccountDisplayMode {
 function savedCursorDisplayNameMode(): CursorDisplayNameMode {
   try {
     const saved = localStorage.getItem(CURSOR_DISPLAY_NAME_KEY);
-    return saved === "grok_build" || saved === "both" ? saved : "cursor";
+    return saved === "grok_build" ? "grok_build" : "cursor";
   } catch {
     return "cursor";
   }
