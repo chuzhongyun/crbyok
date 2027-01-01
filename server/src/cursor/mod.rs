@@ -3,6 +3,7 @@
 pub mod checkpoint;
 pub mod compile;
 pub mod conversation;
+pub(crate) mod diagnostics;
 pub mod events;
 mod goal;
 pub mod prompting;

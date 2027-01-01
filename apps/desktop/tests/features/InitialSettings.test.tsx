@@ -107,7 +107,18 @@ describe("InitialSettings", () => {
 
     expect(await screen.findByText("官方直连（推荐）")).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(screen.getByRole("button", { name: label }));
-    if (client !== "cursor") expect(screen.queryByText("官方直连（推荐）")).toBeNull();
+    if (client === "cursor") {
+      fireEvent.click(screen.getByRole("button", { name: "使用公益服务" }));
+      const hint = screen.getByText("TAB 补全服务").nextElementSibling!;
+      fireEvent.pointerMove(hint, { pointerType: "mouse", buttons: 0 });
+      expect(await screen.findByRole("tooltip")).toHaveTextContent("https://crbyok-tab.cznova.com/");
+      fireEvent.pointerLeave(hint);
+      fireEvent.click(screen.getByRole("button", { name: "自定义" }));
+      expect(screen.getByPlaceholderText("https://crbyok-tab.cznova.com/")).toHaveValue("");
+      fireEvent.click(screen.getByText("官方直连（推荐）"));
+    } else {
+      expect(screen.queryByText("官方直连（推荐）")).toBeNull();
+    }
     const input = screen.getByLabelText("确认磁盘配额（GiB）");
     fireEvent.change(input, { target: { value: "8" } });
     fireEvent.click(screen.getByRole("button", { name: "保存配置" }));

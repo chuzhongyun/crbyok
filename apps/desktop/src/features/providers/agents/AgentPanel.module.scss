@@ -1,0 +1,117 @@
+@use "../../../styles/typography" as type;
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  min-width: 0;
+  font-size: type.$font-size-base;
+  line-height: 1.55;
+
+  textarea {
+    resize: none;
+    font: inherit;
+    padding: 10px;
+    color: var(--vscode-input-foreground);
+    background: var(--vscode-input-background);
+    border: 1px solid var(--oa-divider);
+    border-radius: var(--oa-radius-control);
+    &:focus { outline: 1px solid var(--vscode-focusBorder); }
+  }
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.note {
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+}
+
+.error { color: var(--vscode-errorForeground); }
+
+.thread {
+  height: clamp(120px, calc(100vh - 480px), 640px);
+  border-block: 1px solid var(--oa-divider);
+
+  > .note { margin-top: 12px; }
+}
+
+.turn {
+  display: grid;
+  gap: 8px;
+  padding-block: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.question {
+  justify-self: end;
+  max-width: 90%;
+  padding: 8px 12px;
+  border-radius: var(--oa-card-radius);
+  background: var(--vscode-editor-inactiveSelectionBackground, var(--oa-divider));
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+  color: var(--vscode-descriptionForeground);
+  font-size: type.$font-size-xs;
+
+  &::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  &[data-account="authorized"]::before { background: var(--oa-status-success); }
+  &[data-account="expired"] { color: var(--vscode-errorForeground); }
+}
+
+.model {
+  min-width: 0;
+  flex: 1 1 130px;
+  max-width: 250px;
+  margin-left: auto;
+  button { width: 100%; }
+}
+
+.effort {
+  min-width: 0;
+  flex: 0 1 110px;
+  button { width: 100%; }
+}
+
+.accounts {
+  overflow-y: auto;
+  min-width: 0;
+}
+
+.profile {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 40px;
+
+  > span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.panel + .panel { margin-top: 12px; }

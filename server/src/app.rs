@@ -129,6 +129,7 @@ impl App {
         )?
         .with_redaction(redaction)
         .with_remote_host_rpc(remote_host_rpc.clone());
+        control.capture = registry.diagnostics.clone();
         control.startup = Some(startup.clone());
         let harness = control.cursor_harness().clone();
         let client_harnesses = control.client_harnesses().clone();
@@ -279,6 +280,10 @@ impl App {
     /// Handle the desktop shell keeps to re-mint a session after it expires.
     pub fn control_auth_handle(&self) -> control::ControlAuth {
         self.control_auth.clone()
+    }
+
+    pub fn desktop_plugins(&self) -> Option<PluginRegistry> {
+        self.registry.plugins().cloned()
     }
 
     pub fn store(&self) -> Store {
@@ -702,5 +707,37 @@ mod auth_tests {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
+
+        // The live Cursor router and authenticated diagnostics must see the
+        // same capture, even when a packet fails before model selection.
+        app.startup.cursor.cancel();
+        app.startup.clients.cancel();
+        app.startup.remote.cancel();
+        let capture = |action: &str| {
+            app.router.clone().oneshot(
+                Request::post("/__byok-api__/api/v2/diagnostics/capture")
+                    .header(header::HOST, &host)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header("x-byok-token", "merged-route-test-token")
+                    .body(Body::from(serde_json::json!({"action":action}).to_string()))
+                    .unwrap(),
+            )
+        };
+        assert_eq!(capture("start").await.unwrap().status(), StatusCode::OK);
+        let packet = Request::post("/aiserver.v1.BidiService/BidiAppend")
+            .header(header::HOST, &host)
+            .header(header::CONTENT_TYPE, "application/proto")
+            .body(Body::from(vec![0xff]))
+            .unwrap();
+        let _ = app.router.clone().oneshot(packet).await.unwrap();
+        let result = capture("stop").await.unwrap();
+        assert_eq!(result.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(result.into_body(), 4096)
+            .await
+            .unwrap();
+        let summary: control_api::DiagnosticsCapture = serde_json::from_slice(&bytes).unwrap();
+        assert!(summary
+            .findings
+            .contains(&control_api::CursorFinding::ProtocolError));
     }
 }

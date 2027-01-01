@@ -87,7 +87,13 @@ impl ProxyRuntime {
         let address = listener.local_addr()?;
         let (stop, done) = oneshot::channel();
         let authority = RcgenAuthority::new(ca.issuer, 1_000, aws_lc_rs::default_provider());
-        registry.observe_agent_http(None);
+        registry.reset_agent_http();
+        if tokio::task::spawn_blocking(super::compatibility::installed_needs_http1)
+            .await
+            .unwrap_or(false)
+        {
+            registry.request_http1("legacy_client");
+        }
         let runs = crate::tasks::TaskGroup::new("cursor.http2");
         let proxy = Proxy::builder()
             .with_listener(listener)
@@ -178,6 +184,17 @@ impl HttpHandler for CursorRelay {
         );
         let cursor_host = is_cursor_host(original.host().unwrap_or_default());
         if cursor_host
+            && (locally_routed || inference_rpc(original.path()).is_some())
+            && super::needs_http1(
+                request
+                    .headers()
+                    .get("x-cursor-client-version")
+                    .and_then(|v| v.to_str().ok()),
+            )
+        {
+            self.run.request_http1("legacy_client");
+        }
+        if cursor_host
             && original.scheme_str() == Some("https")
             && original.port_u16().is_none_or(|p| p == 443)
             && original
@@ -197,7 +214,10 @@ impl HttpHandler for CursorRelay {
                     hudsucker::hyper::Version::HTTP_2 => "2",
                     _ => "other",
                 };
-                if locally_routed && matches!(rpc, "RunSSE" | "BidiAppend") {
+                if matches!(rpc, "RunInference" | "RunInferenceSSE" | "RunInferencePoll") {
+                    self.run.request_http1("local_loop");
+                }
+                if locally_routed && matches!(rpc, "RunSSE" | "RunPoll" | "BidiAppend") {
                     request.headers_mut().remove(CLIENT_HTTP_HEADER);
                     if let Some(version) = client_http_version(request.version()) {
                         self.run.observe_http(version);
@@ -214,6 +234,7 @@ impl HttpHandler for CursorRelay {
                 } else {
                     "passthrough"
                 };
+                self.run.observe_proxy(None, rpc, http, dispatch);
                 tracing::info!(%rpc, %http, %dispatch, "Cursor inference proxy");
             }
         }
@@ -263,7 +284,10 @@ fn inference_rpc(path: &str) -> Option<&'static str> {
         p if p == routes::BIDI_APPEND.path => Some("BidiAppend"),
         p if p == routes::RUN_SSE.path => Some("RunSSE"),
         p if p == crate::cursor::protocol::routes::RUN.path => Some("Run"),
-        "/agent.v1.AgentService/RunPoll" => Some("RunPoll"),
+        p if p == routes::RUN_POLL.path => Some("RunPoll"),
+        "/aiserver.v1.InferenceService/RunInference" => Some("RunInference"),
+        "/aiserver.v1.InferenceService/RunInferenceSSE" => Some("RunInferenceSSE"),
+        "/aiserver.v1.InferenceService/RunInferencePoll" => Some("RunInferencePoll"),
         p if p.starts_with("/agent.v1.AgentService/Run") => Some("other"),
         _ => None,
     }
@@ -271,12 +295,22 @@ fn inference_rpc(path: &str) -> Option<&'static str> {
 
 #[test]
 fn inference_observation_does_not_change_routes() {
+    for rpc in ["RunInference", "RunInferenceSSE", "RunInferencePoll"] {
+        let path = format!("/aiserver.v1.InferenceService/{rpc}");
+        assert_eq!(inference_rpc(&path), Some(rpc));
+        assert!(!should_route_locally(
+            &axum::http::Method::POST,
+            &path,
+            false,
+            false
+        ));
+    }
     for rpc in ["Run", "RunPoll", "RunSSE"] {
         let path = format!("/agent.v1.AgentService/{rpc}");
         assert_eq!(inference_rpc(&path), Some(rpc));
         assert_eq!(
             should_route_locally(&axum::http::Method::POST, &path, false, false),
-            rpc == "RunSSE"
+            matches!(rpc, "RunSSE" | "RunPoll")
         );
     }
     assert_eq!(

@@ -40,7 +40,7 @@ pub async fn stream(registry: &TransportRegistry, request_id: &str) -> Result<Re
     Ok(response)
 }
 
-fn local_body_stream(
+pub(super) fn local_body_stream(
     mut receiver: mpsc::Receiver<Bytes>,
     handle: TransportHandle,
     trace: Option<CursorTraceRecorder>,
@@ -137,6 +137,16 @@ pub async fn upstream(
     if let Some(trace) = &trace {
         trace.response_started(parts.status.as_u16());
     }
+    registry.diagnostics.record(
+        Some(&request_id),
+        crate::cursor::diagnostics::Observation::Upstream {
+            status: parts.status.as_u16(),
+        },
+    );
+    let mut stats = super::run::response::Stats::start(
+        crate::cursor::transport::inference_flow(&request_id),
+        std::time::Instant::now(),
+    );
     let guard = UpstreamRunGuard {
         registry,
         request_id,
@@ -150,16 +160,19 @@ pub async fn upstream(
         while let Some(chunk) = body.next().await {
             match chunk {
                 Ok(chunk) => {
+                    stats.observe(&chunk);
                     trace.chunk(&chunk);
                     yield Ok::<Bytes, axum::Error>(chunk);
                 }
                 Err(error) => {
+                    _guard.registry.diagnostics.stage(&_guard.request_id, "upstream_interrupted");
                     trace.finish(Some(error.to_string()));
                     yield Err(error);
                     return;
                 }
             }
         }
+        _guard.registry.diagnostics.stage(&_guard.request_id, stats.stage());
         trace.finish(None);
     };
     Response::from_parts(parts, Body::from_stream(stream))

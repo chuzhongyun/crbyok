@@ -58,6 +58,19 @@ const sampleCall: CallSummary = {
 };
 
 describe("CallTable", () => {
+  it("omits synthetic transport fields and absent measurements from Agent expert rows", () => {
+    preferences.setMode("expert");
+    const call = { ...sampleCall, call_id: "acp:panel:codex:1", ttfb_ms: null, total_tokens: null };
+    render(<CallTable calls={[call]} onDetails={vi.fn()} />);
+    fireEvent.click(screen.getByText("技术详情"));
+    expect(screen.getByText("App Server")).toBeVisible();
+    expect(screen.getByText("Reasoning Token").nextElementSibling).toHaveTextContent("0");
+    for (const label of ["HTTP", "Fast", "TTFB", "Total Token", "Call Index", "Error Message", "-"]) {
+      expect(screen.queryByText(label)).toBeNull();
+    }
+    preferences.setMode("simple");
+  });
+
   it("prefixes a routed plugin model with its group and keeps the plugin source", () => {
     const call: CallSummary = {
       ...sampleCall, route: "plugin", provider_type: "plugin",

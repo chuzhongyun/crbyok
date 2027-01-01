@@ -238,6 +238,7 @@ mod tests {
             commands,
             Arc::new(OutputHub::default()),
             CursorTraceRecorder::detached(),
+            Default::default(),
         );
         let mut output = handle.subscribe();
         let sync = BlobSynchronizer::new("review".into(), store.clone(), handle);

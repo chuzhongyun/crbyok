@@ -47,6 +47,8 @@ pub struct ResourceDefinition {
     #[serde(default)]
     pub actions: Vec<ResourceActionDefinition>,
     pub can_refresh: bool,
+    #[serde(default)]
+    pub refresh_before_use: bool,
     pub can_remove: bool,
     #[serde(default)]
     pub default_max_concurrency: Option<u32>,
@@ -132,6 +134,10 @@ pub const FORM_ADD_METHOD: &str = "form";
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginDescriptor {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor_acp: Option<bool>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hidden_cursor_models: Vec<String>,
     pub id: String,
     pub name: String,
     pub default_name: String,

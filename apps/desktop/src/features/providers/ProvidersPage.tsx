@@ -1,3 +1,4 @@
+import { delegatesToAgent, isAgent } from "./agents/plugin";
 import { useDraftGuard, usePageTab, useDestination, useReturnState } from "../../routes/useDestination";
 import { Tabs } from "../../ui/Tabs";
 import { localChat } from "./presets";
@@ -14,6 +15,7 @@ import { controlApi } from "../../api/client";
 import type {
   HarnessClient,
   PluginDescriptor,
+  PluginSettingsRequest,
   ProviderModelInput,
   ProviderModelUpdateInput,
 } from "../../api/generated";
@@ -197,11 +199,12 @@ export function ProvidersPage() {
   const filteredPlugins = useMemo(() => {
     const needle = providerQuery.trim().toLocaleLowerCase();
     return plugins.filter((plugin) => {
-      if (
-        clientFilter !== "all" &&
-        !matchesClientFilter(normalizeHarnessClients(plugin.enabledClients), clientFilter, claudeSubFilter)
-      ) {
-        return false;
+      if (clientFilter !== "all") {
+        if (isAgent(plugin)) {
+          if (clientFilter !== "cursor" || !(plugin.cursorAcp || delegatesToAgent(plugin))) return false;
+        } else if (!matchesClientFilter(normalizeHarnessClients(plugin.enabledClients), clientFilter, claudeSubFilter)) {
+          return false;
+        }
       }
       if (!needle) return true;
       return (
@@ -398,11 +401,11 @@ export function ProvidersPage() {
     }
   };
 
-  const togglePluginEnabled = async (plugin: PluginDescriptor, enabled: boolean) => {
+  const updatePlugin = async (plugin: PluginDescriptor, patch: PluginSettingsRequest) => {
     if (togglingPluginId) return;
     setTogglingPluginId(plugin.id);
     try {
-      await controlApi.pluginsUpdateSettings(plugin.id, { enabled });
+      await controlApi.pluginsUpdateSettings(plugin.id, patch);
       await refreshPlugin(plugin.id, { includeCatalog: true });
     } catch (cause) {
       message(errorText(cause), { duration: 5000 });
@@ -410,6 +413,8 @@ export function ProvidersPage() {
       setTogglingPluginId(null);
     }
   };
+
+  const togglePluginEnabled = (plugin: PluginDescriptor, enabled: boolean) => updatePlugin(plugin, { enabled });
 
   const confirmDeleteProvider = async () => {
     if (!deletingProvider || cannotDelete) return;

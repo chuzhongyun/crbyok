@@ -11,11 +11,12 @@ mod settings;
 
 pub use account::{CursorAccountMode, SwitchCursorAccountTarget};
 pub use ca::{CaManager, LinuxCaTrustStatus, LoadedCa};
+pub(crate) use compatibility::needs_http1;
 pub use compatibility::CursorCompatibility;
 pub use molten_relay::MoltenRelayState;
 pub(crate) use process::is_cursor_running;
 #[cfg(windows)]
-pub(crate) use process::windows::observed_proxy_connection;
+pub(crate) use process::windows::proxy_sample;
 pub(crate) use process_lock::ServerProcessLock;
 pub use proxy::ProxyRuntime;
 
@@ -89,6 +90,7 @@ pub struct CursorHarnessStatus {
     pub auto_update_enabled: bool,
     pub official_models: control_api::CursorOfficialModels,
     pub http2_preferred: bool,
+    pub http1_fallback: bool,
     pub last_agent_http_version: Option<String>,
     pub agent_busy: bool,
     pub molten_relay_enabled: bool,

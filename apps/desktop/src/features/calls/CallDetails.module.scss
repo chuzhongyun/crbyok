@@ -24,6 +24,7 @@
     padding: 8px 10px;
     background: var(--vscode-editorWidget-background);
   }
+  > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
 
   dt { color: var(--vscode-descriptionForeground); font-size: type.$font-size-xs; }
   dd { min-width: 0; margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }

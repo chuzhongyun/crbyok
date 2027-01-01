@@ -76,6 +76,14 @@ impl PluginCatalog {
         &self.definition_loader
     }
 
+    pub(super) fn agent_installed(&self, kind: super::agent::Kind) -> bool {
+        let dir = self.installed_root.join(kind.directory());
+        (kind != super::agent::Kind::Codex || trusted_codex(&dir))
+            && dir.join(MANIFEST_FILE_NAME).is_file()
+            && load_static_plugin(&dir, &self.app_version, true)
+                .is_ok_and(|p| p.manifest.id == kind.id() && p.source == PluginSourceKind::Builtin)
+    }
+
     pub(crate) fn installed_root(&self) -> &Path {
         &self.installed_root
     }
@@ -250,6 +258,12 @@ fn load_static_plugin(
     )))
 }
 
+fn trusted_codex(directory: &Path) -> bool {
+    builtin::CODEX_PLAN.iter().all(|(file, source)| {
+        std::fs::read(directory.join(file)).is_ok_and(|bytes| bytes == source.as_bytes())
+    })
+}
+
 async fn load_plugin(
     directory: &Path,
     loader: &PluginDefinitionLoader,
@@ -259,12 +273,24 @@ async fn load_plugin(
 ) -> Result<PluginEntry> {
     let info = load_static_plugin(directory, app_version, is_installed_root)?;
     let entry = directory.join(&info.manifest.entry).canonicalize()?;
-    let loaded = match loader.load(executable, directory, &entry, info.kind).await {
-        Ok(definition) => match validate_definition(&info.manifest.id, &definition) {
-            Ok(()) => Ok(definition),
+    // The desktop owns ACP stdio. Never load a worker or expose a routable provider.
+    let loaded = if info.manifest.id == builtin::CODEX_PLAN_ID && !trusted_codex(directory) {
+        Err(Error::Config(
+            "Update the built-in Codex App Server plugin".into(),
+        ))
+    } else if info.manifest.id == builtin::ANTIGRAVITY_ACP_ID {
+        Ok(PluginModuleDefinition {
+            providers: vec![],
+            resources: vec![],
+        })
+    } else {
+        match loader.load(executable, directory, &entry, info.kind).await {
+            Ok(definition) => match validate_definition(&info.manifest.id, &definition) {
+                Ok(()) => Ok(definition),
+                Err(error) => Err(error),
+            },
             Err(error) => Err(error),
-        },
-        Err(error) => Err(error),
+        }
     };
     match loaded {
         Ok(definition) => Ok(PluginEntry {
@@ -340,7 +366,16 @@ fn validate_localized_text(value: &serde_json::Value, label: &str) -> Result<()>
 }
 
 fn validate_definition(plugin_id: &str, definition: &PluginModuleDefinition) -> Result<()> {
-    if definition.providers.is_empty() {
+    if plugin_id == builtin::CODEX_PLAN_ID {
+        if !definition.providers.is_empty()
+            || definition.resources.len() != 1
+            || definition.resources[0].resource_type != "chatgpt-plan"
+        {
+            return Err(Error::Config(
+                "Update the built-in Codex App Server plugin".into(),
+            ));
+        }
+    } else if definition.providers.is_empty() {
         return Err(Error::Config(format!(
             "plugin '{plugin_id}' must define at least one provider"
         )));
@@ -489,5 +524,25 @@ mod tests {
             app_version: env!("CARGO_PKG_VERSION").into(),
         };
         assert!(!catalog.manifests().is_empty());
+    }
+
+    #[tokio::test]
+    async fn antigravity_is_bundled_without_a_worker_or_routable_models() {
+        let root = tempfile::tempdir().unwrap();
+        builtin::install_one(root.path(), builtin::ANTIGRAVITY_ACP_ID).unwrap();
+        let loader = PluginDefinitionLoader::for_test(root.path()).unwrap();
+        let entry = load_plugin(
+            &root.path().join("antigravity-acp"),
+            &loader,
+            Path::new("no-deno"),
+            "2.0.9-beta.4",
+            true,
+        )
+        .await
+        .unwrap();
+        assert_eq!(entry.source, PluginSourceKind::Builtin);
+        assert!(entry.load_error.is_none());
+        assert!(entry.definition.providers.is_empty());
+        assert!(entry.definition.resources.is_empty());
     }
 }

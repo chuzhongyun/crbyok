@@ -4,6 +4,10 @@ fn main() {
         "backend_status",
         "retry_backend",
         "refresh_control_session",
+        "antigravity_accounts",
+        "agent_status",
+        "agent_connect",
+        "agent_action",
         "check_portable_update",
         "install_portable_update",
     ]);

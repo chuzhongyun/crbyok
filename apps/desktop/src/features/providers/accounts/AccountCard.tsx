@@ -13,6 +13,7 @@ import { QuotaMetrics } from "./QuotaMetrics";
 import styles from "./AccountPool.module.scss";
 
 export function AccountCard({
+  manual = false,
   item,
   locale,
   defaultMaxConcurrency,
@@ -28,6 +29,7 @@ export function AccountCard({
   onOpenCustomConcurrency,
   onDelete,
 }: {
+  manual?: boolean;
   item: PluginResourceView;
   locale: string;
   defaultMaxConcurrency: number | null;
@@ -69,23 +71,23 @@ export function AccountCard({
             </span>
           )}
           <StateLabel state={item.state} />
-          <ConcurrencyMenu
+          {!manual && <ConcurrencyMenu
             overrideValue={item.maxConcurrency ?? null}
             defaultLimit={defaultMaxConcurrency}
             disabled={disabled}
             onUpdateSettings={onUpdateSettings}
             onOpenCustom={onOpenCustomConcurrency}
-          />
+          />}
         </div>
 
         <div className={styles.actions}>
           <Button
             size="small"
             variant={isPreferred ? "primary" : undefined}
-            disabled={disabled}
+            disabled={disabled || (manual && (isPreferred || item.state.status !== "ready"))}
             onClick={() => onUpdateSettings({ preferred: !isPreferred })}
           >
-            {isPreferred ? t("首选") : t("设为首选")}
+            {manual ? (isPreferred ? t("当前账号") : t("切换到此账号")) : isPreferred ? t("首选") : t("设为首选")}
           </Button>
           {actions.map((action) => (
             <Button

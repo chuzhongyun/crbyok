@@ -148,6 +148,8 @@ export type OAuth2AuthorizationCodeAddMethod = {
       redirectUri: string;
       state: string;
       codeChallenge: string;
+      hostId: string;
+      resource: ResourceSnapshot | null;
     },
     context: PluginContext,
   ): Promise<OAuth2AuthorizationCodeBegin>;
@@ -157,6 +159,7 @@ export type OAuth2AuthorizationCodeAddMethod = {
       code: string;
       redirectUri: string;
       codeVerifier: string;
+      clientId: string | null;
     },
     context: PluginContext,
   ): Promise<ResourceDraft[]>;
@@ -222,6 +225,8 @@ export type ResourceSupport = {
   type: string;
   displayName: LocalizedText;
   defaultMaxConcurrency?: number;
+  /** Serialize refresh and persist rotating credentials before listing models or streaming. */
+  refreshBeforeUse?: boolean;
   add?: ResourceAddMethod[];
   import?: ResourceImportSupport;
   present(resource: ResourceSnapshot): ResourceView;

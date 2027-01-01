@@ -280,6 +280,9 @@ impl RunEngine {
                 };
                 let cycle_cancellation = cancellation.child_token();
                 let cycle_events = client.events.clone();
+                if let Some(observe) = &client.on_model_attempt {
+                    observe();
+                }
                 let (stream, routed) = if retries == 0 {
                     match self
                         .provider

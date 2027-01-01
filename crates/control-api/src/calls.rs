@@ -52,9 +52,19 @@ pub struct CallListQuery {
     pub to_ms: Option<i64>,
 }
 
-/// One provider call as shown in a list.
+/// Payloads still available when inspecting an individual Agent call.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AgentCallDetails {
+    pub request: bool,
+    pub response: bool,
+    pub cursor_trace: bool,
+}
+
+/// One provider call as shown in a list or inspector.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct CallSummary {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_details: Option<AgentCallDetails>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub routing: Option<crate::RouteTrace>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

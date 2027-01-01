@@ -31,6 +31,7 @@ pub struct TransportHandle {
     conversation_id: Arc<OnceLock<String>>,
     parent: Arc<OnceLock<TransportParent>>,
     trace: CursorTraceRecorder,
+    pub(crate) diagnostics: crate::cursor::diagnostics::Recorder,
     lifecycle: TransportLifecycle,
     disconnect: CancellationToken,
 }
@@ -41,6 +42,7 @@ impl TransportHandle {
         commands: mpsc::Sender<TransportCommand>,
         output: Arc<OutputHub>,
         trace: CursorTraceRecorder,
+        diagnostics: crate::cursor::diagnostics::Recorder,
     ) -> Self {
         Self {
             request_id,
@@ -49,6 +51,7 @@ impl TransportHandle {
             conversation_id: Arc::new(OnceLock::new()),
             parent: Arc::new(OnceLock::new()),
             trace,
+            diagnostics,
             lifecycle: TransportLifecycle::new(),
             disconnect: CancellationToken::new(),
         }

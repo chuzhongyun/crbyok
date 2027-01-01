@@ -228,6 +228,7 @@ export function CallsPage() {
               { value: "claude_code", label: "Claude Code" },
               { value: "claude_desktop", label: "Claude Desktop" },
               { value: "codex", label: "Codex" },
+              { value: "acp_panel", label: "CR BYOK · Agent" },
               { value: "external_api", label: t("外部 API") },
               { value: "model_test", label: t("模型测试") },
             ]}

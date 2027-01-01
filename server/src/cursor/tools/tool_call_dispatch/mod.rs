@@ -55,6 +55,10 @@ pub(super) async fn start(
         return local::subagents_disabled(call);
     }
 
+    if super::agents::matches(call) {
+        return super::agents::start(runtime, results, call, context, tasks);
+    }
+
     let normalized_call = normalize_block_until_ms(call)?;
     let call = normalized_call.as_ref().unwrap_or(call);
 

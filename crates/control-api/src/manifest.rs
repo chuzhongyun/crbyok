@@ -188,6 +188,10 @@ pub fn schemas() -> Vec<Dto> {
             schema: dto::<providers::ProviderReachability>,
         },
         Dto {
+            name: "AgentCallDetails",
+            schema: dto::<calls::AgentCallDetails>,
+        },
+        Dto {
             name: "CallSummary",
             schema: dto::<calls::CallSummary>,
         },
@@ -247,6 +251,14 @@ pub fn schemas() -> Vec<Dto> {
         Dto {
             name: "Overview",
             schema: dto::<overview::Overview>,
+        },
+        Dto {
+            name: "DiagnosticsCaptureInput",
+            schema: dto::<crate::DiagnosticsCaptureInput>,
+        },
+        Dto {
+            name: "DiagnosticsCapture",
+            schema: dto::<crate::DiagnosticsCapture>,
         },
         Dto {
             name: "DiagnosticsPreviewInput",
@@ -549,6 +561,14 @@ pub fn schemas() -> Vec<Dto> {
         Dto {
             name: "PluginResourceActionResult",
             schema: dto::<plugins::PluginResourceActionResult>,
+        },
+        Dto {
+            name: "PluginAgentModel",
+            schema: dto::<plugins::PluginAgentModel>,
+        },
+        Dto {
+            name: "PluginAgentModels",
+            schema: dto::<plugins::PluginAgentModels>,
         },
         Dto {
             name: "PluginModelSyncResult",
@@ -1591,6 +1611,16 @@ Operation {
             if_match: false,
         },
         Operation {
+ name: "diagnosticsCaptureGet", method: Method::Get,path:"/diagnostics/capture",
+ summary:"Read the current local Cursor diagnostic window.",topic:ChangeTopic::Settings,path_params:&[],query:None,
+ body:None,response:Some("DiagnosticsCapture"), nullable_response:false,if_match:false,
+ },
+ Operation {
+ name: "diagnosticsCaptureUpdate",method: Method::Post,path:"/diagnostics/capture",
+ summary:"Start, stop or discard local Cursor diagnostics.",topic:ChangeTopic::Settings,path_params:&[],query:None,
+ body:Some("DiagnosticsCaptureInput"),response:Some("DiagnosticsCapture"),nullable_response:false,if_match:false,
+ },
+        Operation {
  name: "diagnosticsPreview",method: Method::Post,path:"/diagnostics/preview",
  summary:"Prepare a local diagnostic snapshot.",topic:ChangeTopic::Settings,path_params:&[],query:None,
  body:Some("DiagnosticsPreviewInput"), response:Some("DiagnosticsPreview"),nullable_response:false,if_match:false,
@@ -2102,6 +2132,19 @@ Operation {
             query: None,
             body: Some("PluginResourceSettingsRequest"),
             response: None,
+            nullable_response: false,
+            if_match: false,
+        },
+        Operation {
+            name: "pluginsAgentModels",
+            method: Method::Get,
+            path: "/plugins/{plugin_id}/agent-models",
+            summary: "List the active official agent's models for Cursor display settings.",
+            topic: ChangeTopic::Plugins,
+            path_params: PLUGIN_PARAM,
+            query: None,
+            body: None,
+            response: Some("PluginAgentModels"),
             nullable_response: false,
             if_match: false,
         },

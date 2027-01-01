@@ -1,6 +1,6 @@
 //! Bidirectional Connect Run. The proxy owns the RPC, the conversation actor owns turns.
 mod input;
-mod response;
+pub(super) mod response;
 #[cfg(test)]
 mod tests;
 
@@ -43,6 +43,27 @@ impl AgentRun {
         }
     }
 
+    pub(crate) fn observe_proxy(
+        &self,
+        id: Option<&str>,
+        rpc: &'static str,
+        http: &'static str,
+        dispatch: &'static str,
+    ) {
+        self.registry.diagnostics.record(
+            id,
+            crate::cursor::diagnostics::Observation::Proxy {
+                rpc,
+                http,
+                dispatch,
+            },
+        );
+    }
+
+    pub(crate) fn request_http1(&self, reason: &'static str) {
+        self.registry.request_http1(reason);
+    }
+
     pub(crate) fn observe_http(&self, version: &'static str) {
         self.registry.observe_agent_http(Some(version));
     }
@@ -54,12 +75,13 @@ impl AgentRun {
             self.observe_http(version);
         }
         let id = format!("h2-{}", uuid::Uuid::new_v4());
+        self.observe_proxy(Some(&id), "Run", "2", "direct");
         let flow = crate::cursor::transport::inference_flow(&id);
         tracing::info!(
+            rpc = %"Run",
+            http = %"2",
+            dispatch = %"direct",
             flow,
-            rpc = "Run",
-            http = "2",
-            dispatch = "direct",
             "Cursor inference proxy"
         );
         let headers = &parts.headers;
@@ -77,11 +99,14 @@ impl AgentRun {
             || value("connect-protocol-version").is_some_and(|v| v != "1")
             || value("connect-content-encoding").is_some_and(|v| v != "identity" && v != "gzip")
         {
+            self.registry.diagnostics.stage(&id, "run_rejected");
+            self.request_http1("unsupported_run_encoding");
             let mut res = Response::new(Body::empty());
             *res.status_mut() = StatusCode::UNSUPPORTED_MEDIA_TYPE;
             return res;
         }
         let Some(slot) = self.registry.try_run_slot() else {
+            self.registry.diagnostics.stage(&id, "capacity");
             return failure(Error::PayloadTooLarge(0));
         };
         let mut input = Input::new(
@@ -92,25 +117,34 @@ impl AgentRun {
         );
         let stop = self.tasks.cancellation();
         let local = tokio::select! {
-            _=stop.cancelled()=>return failure(Error::Cancelled),
-            outcome=tokio::time::timeout(WAIT,input.select(&self.registry))=>match outcome{
-                Ok(Ok(local))=>local,
-                Ok(Err(err))=>return failure(err),
-                Err(_)=>return failure(Error::Protocol("Run selection timed out".into())),
+            _ = stop.cancelled() => return failure(Error::Cancelled),
+            outcome = tokio::time::timeout(WAIT, input.select(&self.registry)) => match outcome {
+                Ok(Ok(local)) => local,
+                Ok(Err(err)) => return failure(err),
+                Err(_) => {
+                    self.registry.diagnostics.stage(&id, "run_timeout");
+                    self.request_http1("run_handshake_timeout");
+                    return failure(Error::Protocol("Run selection timed out".into()));
+                }
             }
         };
-        crate::cursor::transport::inference_event(
-            if local { "h2_byok" } else { "h2_official" },
-            &id,
-        );
+        self.registry
+            .diagnostics
+            .inference_event(if local { "h2_byok" } else { "h2_official" }, &id);
         let mut response = if local {
             let parent = match handlers::parent_headers(headers) {
                 Ok(p) => p,
-                Err(e) => return failure(e),
+                Err(e) => {
+                    self.registry.diagnostics.stage(&id, "invalid_parent");
+                    return failure(e);
+                }
             };
             let handle = match self.registry.get_or_create(&id).await {
                 Ok(h) => h,
-                Err(e) => return failure(e),
+                Err(e) => {
+                    self.registry.diagnostics.stage(&id, "append_failed");
+                    return failure(e);
+                }
             };
             let trace = self.registry.trace(&id);
             trace.begin(
@@ -165,6 +199,14 @@ impl AgentRun {
                         Error::PayloadTooLarge(_) => "capacity",
                         _ => "interrupted",
                     };
+                    registry.diagnostics.stage(
+                        &id,
+                        if matches!(err, Error::Cancelled) {
+                            "cancelled"
+                        } else {
+                            "local_interrupted"
+                        },
+                    );
                     tracing::info!(flow, reason, "Cursor local Run aborted");
                     handle.mark_disconnected();
                     handle.disconnect().await;
@@ -177,11 +219,17 @@ impl AgentRun {
             Response::new(body)
         } else {
             return tokio::select! {
-                _=stop.cancelled()=>failure(Error::Cancelled),
-                result=tokio::time::timeout(WAIT,self.official(parts,input,slot))=>match result{
-                    Ok(Ok(response))=>response,
-                    Ok(Err(e))=>failure(e),
-                    Err(_)=>failure(Error::Protocol("Cursor upstream handshake timed out".into())),
+                _ = stop.cancelled() => failure(Error::Cancelled),
+                result = tokio::time::timeout(WAIT, self.official(parts, input, slot)) => match result {
+                    Ok(Ok(response)) => response,
+                    Ok(Err(e)) => {
+                        self.registry.diagnostics.stage(&id, "upstream_failed");
+                        failure(e)
+                    }
+                    Err(_) => {
+                        self.registry.diagnostics.stage(&id, "upstream_unavailable");
+                        failure(Error::Protocol("Cursor upstream handshake timed out".into()))
+                    }
                 }
             };
         };
@@ -220,6 +268,8 @@ impl AgentRun {
         let cancel = self.tasks.cancellation().child_token();
         let guard = cancel.clone().drop_guard();
         let flow = input.flow;
+        let id = input.first().request_id.clone();
+        let recorder = registry.diagnostics.clone();
         let mut stats = response::Stats::new(&input);
         let body = reqwest::Body::wrap_stream(async_stream::stream! {
             loop {
@@ -246,6 +296,12 @@ impl AgentRun {
             return Err(Error::Protocol("Cursor upstream requires HTTP/2".into()));
         }
         let status = upstream.status();
+        recorder.record(
+            Some(&id),
+            crate::cursor::diagnostics::Observation::Upstream {
+                status: status.as_u16(),
+            },
+        );
         tracing::info!(
             flow,
             upstream_http = "2",
@@ -264,6 +320,7 @@ impl AgentRun {
             let download = async {
                 while let Some(chunk) = stream.next().await {
                     let Ok(chunk) = chunk else {
+                        recorder.stage(&id, "upstream_interrupted");
                         tracing::warn!(flow, "Cursor official Run interrupted");
                         return;
                     };
@@ -273,6 +330,9 @@ impl AgentRun {
                     if tx.send(chunk).await.is_err() {
                         return;
                     }
+                }
+                if status == StatusCode::OK {
+                    recorder.stage(&id, stats.stage());
                 }
                 if status == StatusCode::OK && !stats.complete() {
                     tracing::warn!(

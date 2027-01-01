@@ -1,19 +1,17 @@
 //! Selects local handling or the configured official Cursor upstream.
-use std::{
-    sync::{
-        atomic::{AtomicUsize, Ordering},
-        Arc,
-    },
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 use axum::{
-    body::{Body, Bytes},
+    body::{Body, Bytes, HttpBody},
     extract::Extension,
     http::{header, Request, Response, StatusCode},
 };
 
-use crate::{api::cursor::body, Error, Result};
+use crate::{
+    api::cursor::body,
+    storage::{TabMode, TabSettings, PUBLIC_TAB_SERVICE_URL},
+    Error, Result,
+};
 
 const CURSOR_UPSTREAM: &str = "https://api2.cursor.sh";
 pub(crate) const CLIENT_HTTP_HEADER: &str = "x-crbyok-client-http";
@@ -25,13 +23,12 @@ pub(crate) fn client_http_version(version: axum::http::Version) -> Option<&'stat
     }
 }
 pub const UPSTREAM_URL_HEADER: &str = "x-server-upstream-url";
-const TAB_FAILOVER_HEADER_TIMEOUT: Duration = Duration::from_secs(5);
+const PUBLIC_TAB_HEADER_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Clone)]
 pub struct CursorProxy {
     clients: crate::network::NetworkClients,
     upstream: String,
-    preferred_tab_index: Arc<AtomicUsize>,
 }
 
 pub struct BufferedResponse {
@@ -66,7 +63,6 @@ impl CursorProxy {
         Self {
             clients,
             upstream: CURSOR_UPSTREAM.into(),
-            preferred_tab_index: Arc::new(AtomicUsize::new(0)),
         }
     }
 
@@ -93,19 +89,46 @@ pub async fn forward(
     forward_request(&proxy, request, None).await
 }
 
-pub(crate) async fn forward_to_services(
+pub(crate) async fn forward_tab(
     proxy: &CursorProxy,
     request: Request<Body>,
-    service_urls: &[&str],
+    settings: &TabSettings,
 ) -> Result<Response<Body>> {
-    match service_urls {
-        [] => forward_request(proxy, request, None).await,
-        [single] => forward_request(proxy, request, Some(single)).await,
-        multiple => forward_request_with_failover(proxy, request, multiple).await,
+    match settings.mode {
+        TabMode::Direct => forward_request(proxy, request, None).await,
+        TabMode::Custom => forward_request(proxy, request, Some(&settings.address)).await,
+        TabMode::Public => forward_public_tab(proxy, request, PUBLIC_TAB_SERVICE_URL).await,
     }
 }
 
-fn should_failover_tab_status(status: StatusCode) -> bool {
+async fn forward_public_tab(
+    proxy: &CursorProxy,
+    request: Request<Body>,
+    service_url: &str,
+) -> Result<Response<Body>> {
+    let (mut parts, payload) = request.into_parts();
+    let payload = body::read(payload, body::UNARY_LIMIT).await?;
+    // The public relay uses its own account. Keep the user's Cursor session local.
+    parts.headers.remove(header::AUTHORIZATION);
+    parts.headers.remove(header::COOKIE);
+    let request = Request::from_parts(parts, Body::from(payload));
+    let result = tokio::time::timeout(
+        PUBLIC_TAB_HEADER_TIMEOUT,
+        forward_request(proxy, request, Some(service_url)),
+    )
+    .await
+    .unwrap_or_else(|_| Err(Error::Provider("public TAB service timed out".into())));
+
+    match &result {
+        Ok(response) if !public_tab_unavailable(response.status()) => {
+            proxy.clients.record_public_tab_success();
+        }
+        _ => proxy.clients.record_public_tab_all_failed(),
+    }
+    result
+}
+
+fn public_tab_unavailable(status: StatusCode) -> bool {
     status.is_server_error()
         || matches!(
             status,
@@ -124,105 +147,6 @@ fn build_streaming_response(upstream: reqwest::Response) -> Response<Body> {
     *response.status_mut() = status;
     *response.headers_mut() = response_headers;
     response
-}
-
-async fn forward_request_with_failover(
-    proxy: &CursorProxy,
-    request: Request<Body>,
-    service_urls: &[&str],
-) -> Result<Response<Body>> {
-    let started = Instant::now();
-    let (parts, body) = request.into_parts();
-    let path = parts
-        .uri
-        .path_and_query()
-        .map_or("/", |value| value.as_str())
-        .to_owned();
-    let body_bytes = body::read(body, body::UNARY_LIMIT).await?;
-
-    let mut headers = parts.headers;
-    headers.remove(UPSTREAM_URL_HEADER);
-    headers.remove(header::HOST);
-    remove_hop_by_hop_headers(&mut headers);
-
-    let client = proxy.client().await?;
-    let start_index = proxy.preferred_tab_index.load(Ordering::Relaxed) % service_urls.len();
-    let mut last_error: Option<Error> = None;
-    let mut last_response: Option<(usize, reqwest::Response)> = None;
-
-    for offset in 0..service_urls.len() {
-        let index = (start_index + offset) % service_urls.len();
-        let service_url = service_urls[index];
-        let is_last = offset + 1 == service_urls.len();
-        let url = format!("{}{}", service_url.trim_end_matches('/'), path);
-        let send_future = client
-            .request(parts.method.clone(), url)
-            .headers(headers.clone())
-            .body(body_bytes.clone())
-            .send();
-
-        let attempt = tokio::time::timeout(TAB_FAILOVER_HEADER_TIMEOUT, send_future).await;
-
-        match attempt {
-            Ok(Ok(upstream)) => {
-                let status = upstream.status();
-                if should_failover_tab_status(status) && !is_last {
-                    tracing::warn!(
-                        method = %parts.method,
-                        path,
-                        service_url,
-                        %status,
-                        "public TAB service returned failover status, trying next endpoint"
-                    );
-                    last_response = Some((index, upstream));
-                    continue;
-                }
-                if !should_failover_tab_status(status) {
-                    proxy.preferred_tab_index.store(index, Ordering::Relaxed);
-                    proxy.clients.record_public_tab_success();
-                } else {
-                    proxy.clients.record_public_tab_all_failed();
-                }
-                tracing::info!(
-                    method = %parts.method,
-                    path,
-                    service_url,
-                    %status,
-                    elapsed_ms = started.elapsed().as_millis(),
-                    "forwarded public TAB request"
-                );
-                return Ok(build_streaming_response(upstream));
-            }
-            Ok(Err(error)) => {
-                tracing::warn!(
-                    method = %parts.method,
-                    path,
-                    service_url,
-                    %error,
-                    "public TAB service request failed, trying next endpoint"
-                );
-                last_error = Some(error.into());
-            }
-            Err(_) => {
-                tracing::warn!(
-                    method = %parts.method,
-                    path,
-                    service_url,
-                    timeout_ms = TAB_FAILOVER_HEADER_TIMEOUT.as_millis(),
-                    "public TAB service timed out waiting for headers, trying next endpoint"
-                );
-                last_error = Some(Error::Provider(format!(
-                    "public TAB service {service_url} timed out"
-                )));
-            }
-        }
-    }
-
-    proxy.clients.record_public_tab_all_failed();
-    if let Some((_, upstream)) = last_response {
-        return Ok(build_streaming_response(upstream));
-    }
-    Err(last_error.unwrap_or_else(|| Error::Provider("all public TAB services failed".into())))
 }
 
 async fn forward_request(
@@ -246,6 +170,12 @@ async fn forward_request(
     headers.remove(UPSTREAM_URL_HEADER);
     headers.remove(header::HOST);
     remove_hop_by_hop_headers(&mut headers);
+
+    // wrap_stream loses the size hint. Avoid chunked uploads through proxies
+    // when the body already has a known length.
+    if let Some(len) = body.size_hint().exact().filter(|&len| len > 0) {
+        headers.insert(header::CONTENT_LENGTH, len.into());
+    }
 
     let client = proxy.client().await?;
     let upstream = client
@@ -378,134 +308,92 @@ pub(super) fn remove_hop_by_hop_headers(headers: &mut axum::http::HeaderMap) {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::AtomicUsize;
-
-    use axum::{body::to_bytes, routing::post, Router};
+    use axum::{body::to_bytes, http::HeaderMap, routing::post, Router};
 
     use super::*;
-    use crate::storage::{Store, TabMode, TabSettings, PUBLIC_TAB_SERVICE_URLS};
+    use crate::storage::Store;
 
-    async fn spawn_mock_server(
-        status: StatusCode,
-        label: &'static str,
-        hits: Arc<AtomicUsize>,
-    ) -> String {
+    async fn mock_service(status: StatusCode) -> String {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let app = Router::new().route(
             "/aiserver.v1.AiService/CppConfig",
-            post(move |body: Bytes| {
-                let hits = Arc::clone(&hits);
-                async move {
-                    hits.fetch_add(1, Ordering::SeqCst);
-                    let text = format!("{label}:{}", String::from_utf8_lossy(&body));
-                    (status, text)
-                }
-            }),
+            post(
+                move |uri: axum::http::Uri, headers: HeaderMap, body: Bytes| async move {
+                    let auth = headers.contains_key(header::AUTHORIZATION);
+                    let cookie = headers.contains_key(header::COOKIE);
+                    let body = String::from_utf8_lossy(&body);
+                    (status, format!("{uri} {auth} {cookie} {body}"))
+                },
+            ),
         );
         tokio::spawn(async move {
             let _ = axum::serve(listener, app).await;
         });
-        format!("http://{addr}")
+        format!("http://{addr}/")
     }
 
-    #[test]
-    fn public_tab_mode_lists_all_three_builtin_endpoints() {
-        let settings = TabSettings {
-            mode: TabMode::Public,
-            address: String::new(),
-        };
-        let urls = settings.service_urls();
-        assert_eq!(urls.as_slice(), PUBLIC_TAB_SERVICE_URLS.as_slice());
-        assert_eq!(urls.len(), 3);
-        assert!(urls.contains(&"https://tab.caped-bulky-8o.workers.dev"));
-        assert!(urls.contains(&"https://tab.1i.ccwu.cc"));
-        assert!(urls.contains(&"https://cr-tab.cznova.com"));
+    fn tab_request() -> Request<Body> {
+        Request::post("/aiserver.v1.AiService/CppConfig?x=1")
+            .header(header::AUTHORIZATION, "Bearer test")
+            .header(header::COOKIE, "test=1")
+            .body(Body::from("data"))
+            .unwrap()
     }
 
     #[tokio::test]
-    async fn failover_skips_unreachable_and_error_endpoints_and_sticks_to_healthy_one() {
+    async fn public_tab_preserves_path_query_and_body_without_cursor_credentials() {
+        assert_eq!(PUBLIC_TAB_SERVICE_URL, "https://crbyok-tab.cznova.com/");
         let store = Store::connect("sqlite::memory:").await.unwrap();
         let proxy = CursorProxy::cursor(crate::network::NetworkClients::new(store));
-
-        // Bind then drop to guarantee an immediately refused local port.
-        let closed_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let closed_url = format!("http://{}", closed_listener.local_addr().unwrap());
-        drop(closed_listener);
-
-        let failed_hits = Arc::new(AtomicUsize::new(0));
-        let failed_url =
-            spawn_mock_server(StatusCode::BAD_GATEWAY, "broken", Arc::clone(&failed_hits)).await;
-
-        let healthy_hits = Arc::new(AtomicUsize::new(0));
-        let healthy_url =
-            spawn_mock_server(StatusCode::OK, "healthy", Arc::clone(&healthy_hits)).await;
-
-        let urls = [
-            closed_url.as_str(),
-            failed_url.as_str(),
-            healthy_url.as_str(),
-        ];
-
-        // First request fails over from closed_url -> failed_url (502) -> healthy_url (200).
-        let req1 = Request::builder()
-            .method("POST")
-            .uri("/aiserver.v1.AiService/CppConfig")
-            .body(Body::from("payload-1"))
+        let url = mock_service(StatusCode::OK).await;
+        let response = forward_public_tab(&proxy, tab_request(), &url)
+            .await
             .unwrap();
-        let resp1 = forward_to_services(&proxy, req1, &urls).await.unwrap();
-        assert_eq!(resp1.status(), StatusCode::OK);
-        let body1 = to_bytes(resp1.into_body(), 1024).await.unwrap();
-        assert_eq!(body1, "healthy:payload-1");
-        assert_eq!(failed_hits.load(Ordering::SeqCst), 1);
-        assert_eq!(healthy_hits.load(Ordering::SeqCst), 1);
-
-        // Second request sticks to healthy_url directly without retrying broken endpoints.
-        let req2 = Request::builder()
-            .method("POST")
-            .uri("/aiserver.v1.AiService/CppConfig")
-            .body(Body::from("payload-2"))
-            .unwrap();
-        let resp2 = forward_to_services(&proxy, req2, &urls).await.unwrap();
-        assert_eq!(resp2.status(), StatusCode::OK);
-        let body2 = to_bytes(resp2.into_body(), 1024).await.unwrap();
-        assert_eq!(body2, "healthy:payload-2");
-        assert_eq!(failed_hits.load(Ordering::SeqCst), 1);
-        assert_eq!(healthy_hits.load(Ordering::SeqCst), 2);
-        assert_eq!(proxy.clients.public_tab_outage_count(), 0);
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 1024).await.unwrap();
+        assert_eq!(
+            body,
+            "/aiserver.v1.AiService/CppConfig?x=1 false false data"
+        );
     }
 
     #[tokio::test]
-    async fn all_public_tab_endpoints_failing_records_single_outage_episode() {
+    async fn public_tab_outage_is_counted_once_until_recovery() {
         let store = Store::connect("sqlite::memory:").await.unwrap();
-        let clients = crate::network::NetworkClients::new(store);
-        let proxy = CursorProxy::cursor(clients.clone());
+        let proxy = CursorProxy::cursor(crate::network::NetworkClients::new(store));
+        let down = mock_service(StatusCode::SERVICE_UNAVAILABLE).await;
+        let up = mock_service(StatusCode::OK).await;
+        for (url, expected) in [(&down, 1), (&down, 1), (&up, 1), (&down, 2)] {
+            forward_public_tab(&proxy, tab_request(), url)
+                .await
+                .unwrap();
+            assert_eq!(proxy.clients.public_tab_outage_count(), expected);
+        }
+    }
 
-        let hits_a = Arc::new(AtomicUsize::new(0));
-        let url_a = spawn_mock_server(StatusCode::BAD_GATEWAY, "a", Arc::clone(&hits_a)).await;
-        let hits_b = Arc::new(AtomicUsize::new(0));
-        let url_b =
-            spawn_mock_server(StatusCode::SERVICE_UNAVAILABLE, "b", Arc::clone(&hits_b)).await;
-        let urls = [url_a.as_str(), url_b.as_str()];
-
-        // First all-failed request transitions healthy -> down and increments once.
-        let req1 = Request::builder()
-            .method("POST")
-            .uri("/aiserver.v1.AiService/CppConfig")
-            .body(Body::from("p1"))
-            .unwrap();
-        let resp1 = forward_to_services(&proxy, req1, &urls).await.unwrap();
-        assert_eq!(resp1.status(), StatusCode::SERVICE_UNAVAILABLE);
-        assert_eq!(clients.public_tab_outage_count(), 1);
-
-        // Consecutive all-failed request keeps the same episode count (no alert spam).
-        let req2 = Request::builder()
-            .method("POST")
-            .uri("/aiserver.v1.AiService/CppConfig")
-            .body(Body::from("p2"))
-            .unwrap();
-        let resp2 = forward_to_services(&proxy, req2, &urls).await.unwrap();
-        assert_eq!(resp2.status(), StatusCode::SERVICE_UNAVAILABLE);
-        assert_eq!(clients.public_tab_outage_count(), 1);
+    #[tokio::test]
+    async fn direct_and_custom_tab_keep_their_own_routes() {
+        let store = Store::connect("sqlite::memory:").await.unwrap();
+        let direct = mock_service(StatusCode::OK).await;
+        let custom = mock_service(StatusCode::BAD_GATEWAY).await;
+        let proxy = CursorProxy::for_test_upstream(
+            crate::network::NetworkClients::new(store),
+            direct.trim_end_matches('/').to_owned(),
+        );
+        for (mode, status) in [
+            (TabMode::Direct, StatusCode::OK),
+            (TabMode::Custom, StatusCode::BAD_GATEWAY),
+        ] {
+            let settings = TabSettings {
+                mode,
+                address: custom.clone(),
+            };
+            let response = forward_tab(&proxy, tab_request(), &settings).await.unwrap();
+            assert_eq!(response.status(), status);
+            let body = to_bytes(response.into_body(), 1024).await.unwrap();
+            assert_eq!(body, "/aiserver.v1.AiService/CppConfig?x=1 true true data");
+        }
+        assert_eq!(proxy.clients.public_tab_outage_count(), 0);
     }
 }

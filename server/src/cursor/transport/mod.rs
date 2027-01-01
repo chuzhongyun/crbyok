@@ -14,9 +14,12 @@ pub use registry::*;
 
 /// Correlate stages within this server process without emitting the request ID.
 /// The diagnostics exporter renumbers these keys separately for each report.
-pub(crate) fn inference_event(stage: &'static str, request_id: &str) {
-    let flow = inference_flow(request_id);
-    tracing::info!(%stage, flow, "Cursor inference stage");
+impl crate::cursor::diagnostics::Recorder {
+    pub(crate) fn inference_event(&self, stage: &'static str, request_id: &str) {
+        self.stage(request_id, stage);
+        let flow = inference_flow(request_id);
+        tracing::info!(%stage, flow, "Cursor inference stage");
+    }
 }
 
 pub(crate) fn inference_flow(request_id: &str) -> u64 {

@@ -7,7 +7,7 @@
   line-height: 1.5;
 
   ul { margin: 0; padding-left: 20px; }
-  small { text-align: right; }
+  > small { text-align: right; }
   textarea, .note {
     display: block;
     width: 100%;

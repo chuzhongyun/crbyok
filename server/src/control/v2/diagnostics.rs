@@ -15,6 +15,7 @@ use control_api::*;
 pub(super) fn router() -> Router<ControlService> {
     Router::new()
         .route("/diagnostics", get(download))
+        .route("/diagnostics/capture", get(capture).post(update_capture))
         .route("/diagnostics/preview", post(preview))
         .route("/diagnostics/upload", post(upload))
         .route("/diagnostics/cancel", post(cancel))
@@ -48,6 +49,25 @@ impl From<Failure> for ApiError {
 // JSON extractor messages may echo user-supplied content in the request log.
 fn invalid(_: JsonRejection) -> Failure {
     Failure(400, "invalid_input", None)
+}
+async fn capture(State(service): State<ControlService>) -> Json<DiagnosticsCapture> {
+    Json(service.capture.report().capture)
+}
+async fn update_capture(
+    State(service): State<ControlService>,
+    body: Result<Json<DiagnosticsCaptureInput>, JsonRejection>,
+) -> ApiResult<Json<DiagnosticsCapture>> {
+    let action = body.map_err(invalid)?.0.action;
+    #[cfg(windows)]
+    let start = matches!(action, CaptureAction::Start);
+    if !service.capture.change(action) {
+        return Err(Failure(409, "capture_state", None).into());
+    }
+    #[cfg(windows)]
+    if start {
+        service.capture.monitor(service.cursor_harness().clone());
+    }
+    Ok(capture(State(service)).await)
 }
 async fn download(service: State<ControlService>) -> ApiResult<Response> {
     Ok(diagnostics::download(service).await?)

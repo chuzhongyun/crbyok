@@ -1,0 +1,11 @@
+{
+  "apiVersion": 1,
+  "id": "dev.crbyok.codex-plan",
+  "name": "Codex · Sign in with ChatGPT",
+  "version": "0.1.0",
+  "author": "CR BYOK",
+  "minAppVersion": "2.0.9-beta.4",
+  "icon": "assets/codex.svg",
+  "entry": "main.ts",
+  "permissions": { "network": ["auth.openai.com"] }
+}

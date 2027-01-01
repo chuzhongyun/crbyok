@@ -1,3 +1,9 @@
+import { useAccountDisplayMode } from "../../app/preferences";
+import { maskAccountDisplay } from "../../ui/accountMask";
+import { AgentPanel } from "./agents/AgentPanel";
+import { AgentModelsPanel } from "./agents/AgentModelsPanel";
+import { AntigravityAccounts } from "./agents/AntigravityAccounts";
+import { delegatesToAgent, isAgent } from "./agents/plugin";
 import { Tabs } from "../../ui/Tabs";
 import { useDraftGuard, usePageTab } from "../../routes/useDestination";
 import { useEffect, useMemo, useState } from "react";
@@ -55,6 +61,10 @@ export function PluginProviderDetailView({
   const { data: detailedPlugin } = usePlugin(fallbackPlugin.id);
   const { data: detectedBrowsers = [] } = usePluginBrowsers();
   const plugin = detailedPlugin ?? fallbackPlugin;
+  const codex = plugin.source === "builtin" && plugin.id === "dev.crbyok.codex-plan";
+  const displayMode = useAccountDisplayMode();
+  const accounts = codex ? plugin.resources.find((r) => r.type === "chatgpt-plan")?.resources ?? [] : [];
+  const current = accounts.find((item) => item.preferred && item.state.status === "ready");
 
   const [settingsId, setSettingsId] = useState<string | null>(null);
   const settingsProvider = plugin.providers.find((item) => item.id === settingsId);
@@ -247,6 +257,43 @@ export function PluginProviderDetailView({
     );
   }
 
+  const agentControls = {
+    enabled: plugin.enabled ?? true,
+    cursorAcp: plugin.cursorAcp ?? false,
+    delegation: delegatesToAgent(plugin),
+    busy: busyKey !== null,
+    onCursorAcp: (cursorAcp: boolean) => void run("agent-list", () =>
+      controlApi.pluginsUpdateSettings(plugin.id, { cursorAcp }), { includeCatalog: true }),
+    onDelegate: (allow: boolean) => void run("agent-delegate", () =>
+      controlApi.pluginsUpdateSettings(plugin.id, { enabledClients: allow ? ["cursor"] : [] }), { includeCatalog: true }),
+  };
+  const agentModelsTab = {
+    value: "models",
+    label: t("模型管理"),
+    content: (
+      <AgentModelsPanel
+        plugin={plugin}
+        busy={busyKey !== null}
+        onOpenAccounts={() => setTab("accounts")}
+        onChange={(hiddenCursorModels) => void run("agent-models", () =>
+          controlApi.pluginsUpdateSettings(plugin.id, { hiddenCursorModels }), { includeCatalog: true })}
+      />
+    ),
+  };
+  if (isAgent(plugin) && !codex) {
+    return (
+      <Tabs value={tab} onChange={setTab} items={[
+        {
+          value: "accounts",
+          label: t("插件账号"),
+          keepMounted: true,
+          content: <AntigravityAccounts {...agentControls} />,
+        },
+        agentModelsTab,
+      ]} />
+    );
+  }
+
   return (
     <>
       <Tabs
@@ -260,7 +307,35 @@ export function PluginProviderDetailView({
                   label: t("插件账号"),
                   keepMounted: true,
                   content: (
-                    <>
+                    <div className={styles.pluginSettingsStack}>
+                      {codex && accounts.length > 0 && (
+                        <Card className={styles.panelBody}>
+                          <FormField
+                            label={t("当前 ChatGPT 账号")}
+                            hint={t("新增账号不会切换当前账号。切换会结束正在运行的任务和独立对话，Cursor 下次提问时会带上部分历史。")}
+                          >
+                            <Select
+                              ariaLabel={t("当前 ChatGPT 账号")}
+                              disabled={busyKey !== null}
+                              value={current?.id ?? ""}
+                              triggerLabel={current ? undefined : t("选择账号")}
+                              options={accounts.filter((item) => item.state.status === "ready").map((item) => ({
+                                value: item.id, label: maskAccountDisplay(item.displayName, displayMode),
+                              }))}
+                              onChange={(id) => {
+                                if (!id || id === current?.id) return;
+                                void run(`settings:${id}`, async () => {
+                                  await controlApi.pluginsUpdateResourceSettings(plugin.id, "chatgpt-plan", id, { preferred: true });
+                                }, { includeCatalog: true });
+                              }}
+                            />
+                            {!current && <span>{t("请先登录 ChatGPT 并选择当前账号。")}</span>}
+                          </FormField>
+                        </Card>
+                      )}
+                      {codex && current && (
+                        <AgentPanel key={current.id} kind="codex" {...agentControls} />
+                      )}
                       {plugin.resources.map((resource) => (
                         <AccountPoolSection
                           key={resource.type}
@@ -295,12 +370,12 @@ export function PluginProviderDetailView({
                           }
                         />
                       ))}
-                    </>
+                    </div>
                   ),
                 },
               ]
             : []),
-          ...(plugin.providers.length
+          ...(codex ? [agentModelsTab] : plugin.providers.length
             ? [
                 {
                   value: "models",
@@ -387,7 +462,7 @@ export function PluginProviderDetailView({
                       </div>
                     </FormField>
 
-                    <FormField
+                    {!codex && <FormField
                       label={t("开放给客户端")}
                       hint={t("控制该插件已启用模型向哪些客户端分发；变更后会自动同步已接管客户端的模型列表。")}
                     >
@@ -396,7 +471,7 @@ export function PluginProviderDetailView({
                         disabled={busyKey !== null}
                         onChange={saveEnabledClients}
                       />
-                    </FormField>
+                    </FormField>}
 
                     <FormField
                       label={t("登录浏览器")}

@@ -439,14 +439,17 @@ impl Store {
                 FROM llm_calls c
                 LEFT JOIN route_requests t ON t.id=c.route_request_id
                 WHERE c.created_at_ms>=? AND c.created_at_ms<?
+                 AND c.call_id NOT GLOB 'acp:panel:*'
                  AND c.run_id NOT GLOB 'external-api:*'
                  AND c.run_id NOT GLOB 'harness:grok-cli:*'
                  AND c.run_id NOT GLOB 'model-test-*' AND c.call_id NOT GLOB 'model-test-*'
                  AND COALESCE(json_extract(t.trace_json,'$.test'),0)=0
              )
              SELECT a.client, MAX(printf('%020d', a.created_at_ms)||a.call_id) AS latest,
-                COUNT(DISTINCT CASE WHEN r.parent_run_id IS NULL AND r.run_id IS NOT NULL THEN r.run_id END) AS messages,
-                SUM(r.run_id IS NULL) AS missing
+                COUNT(DISTINCT CASE
+                    WHEN a.call_id GLOB 'acp:cursor:*' THEN a.run_id
+                    WHEN a.call_id NOT GLOB 'acp:delegate:*' AND r.parent_run_id IS NULL THEN r.run_id END) AS messages,
+                SUM(r.run_id IS NULL AND a.call_id NOT GLOB 'acp:*') AS missing
              FROM activity a LEFT JOIN runs r ON a.client='cursor' AND r.run_id=a.run_id
               AND r.conversation_id=a.conversation_id GROUP BY a.client"
         ).bind(start).bind(end).fetch_all(&self.pool).await?;
@@ -513,6 +516,18 @@ impl Store {
             .await?
             .map(summary_from_row)
             .transpose()
+    }
+
+    // Byte counters survive detail cleanup. Check the indexed rows without loading payloads.
+    pub(crate) async fn llm_call_payloads_present(&self, call_id: &str) -> Result<(bool, bool)> {
+        Ok(sqlx::query_as(
+            "SELECT EXISTS(SELECT 1 FROM llm_call_requests WHERE call_id = ?),
+                    EXISTS(SELECT 1 FROM llm_call_response_chunks WHERE call_id = ?)",
+        )
+        .bind(call_id)
+        .bind(call_id)
+        .fetch_one(&self.pool)
+        .await?)
     }
 
     pub async fn llm_call_request(&self, call_id: &str) -> Result<Option<LlmCallRequest>> {

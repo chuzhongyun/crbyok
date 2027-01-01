@@ -46,7 +46,10 @@ pub(super) async fn collect_for(
         control_api::RouteEntry::Codex => Some(HarnessClient::Codex),
         control_api::RouteEntry::ClaudeCode => Some(HarnessClient::ClaudeCode),
         control_api::RouteEntry::ClaudeDesktop => Some(HarnessClient::ClaudeDesktop),
-        control_api::RouteEntry::ExternalApi => None,
+        control_api::RouteEntry::ExternalApi => {
+            models.retain(|model| crate::plugin::allowed_for_external_api(&model.internal_id));
+            None
+        }
     };
     let mut shown = HashSet::new();
     if let Some(client) = client {

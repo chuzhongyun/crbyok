@@ -4,7 +4,7 @@ import { usePreferences } from "../../app/preferences";
 import type { DataTableColumn } from "../../ui/DataTable";
 import { Icon } from "../../ui/Icon";
 import { VirtualList } from "../../ui/VirtualList";
-import { callModelLabel, resolveCallClient } from "./callSource";
+import { agentCallFields, callKindLabel, callModelLabel, resolveCallClient } from "./callSource";
 import styles from "./CallTable.module.scss";
 
 const value = (input: string | number | null | undefined) => input ?? "-";
@@ -65,7 +65,7 @@ export function CallTable({
           {
             key: "call_kind",
             header: t("调用类型"),
-            render: (call) => (call.call_kind === "cursor_official" ? t("Cursor 官方") : "LLM"),
+            render: callKindLabel,
           },
           { key: "finish_reason", header: "Finish Reason", render: (call) => value(call.finish_reason) },
           { key: "ttfb", header: "TTFB", render: (call) => milliseconds(call.ttfb_ms) },
@@ -131,6 +131,7 @@ export function CallTable({
       >
         {(batch) => {
           const call = batch[0];
+          const agent = mode === "expert" && call.call_id.startsWith("acp:") ? agentCallFields(call) : null;
           const rounds = groupCalls(batch, "round");
           const duration =
             batch.length === 1
@@ -231,7 +232,12 @@ export function CallTable({
                 <details className={styles.extra}>
                   <summary>{t("技术详情")}</summary>
                   <dl>
-                    {expertColumns.map((field) => (
+                    {(agent
+                      ? [...agent.summary, ...agent.technical].map(([header, value]) => ({
+                          key: header, header, render: () => value,
+                        }))
+                      : expertColumns
+                    ).map((field) => (
                       <div key={field.key}>
                         <dt>{field.header}</dt>
                         <dd>{field.render(call)}</dd>

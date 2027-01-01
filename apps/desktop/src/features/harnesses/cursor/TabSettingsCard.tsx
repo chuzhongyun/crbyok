@@ -2,7 +2,7 @@ import {useDraftGuard} from "../../../routes/useDestination";
 import { FeatureRow } from "./FeatureRow";
 import { useEffect, useState } from "react";
 import type { TabMode, TabSettings } from "../../../api/generated";
-import { useSetTabSettings, useTabSettings } from "../../../api/settings";
+import { PUBLIC_TAB_SERVICE_URL, useSetTabSettings, useTabSettings } from "../../../api/settings";
 import { Button } from "../../../ui/Button";
 import { TextInput } from "../../../ui/FormControls";
 import { Select } from "../../../ui/Select";
@@ -53,7 +53,11 @@ export function TabSettingsCard() {
   if (!editing) {
     return (
       <FeatureRow label={t("Tab 补全")} disabled={!settings} onOpen={edit}
-        description={settings?.mode === "custom" && <code className={styles.codePath}>{settings.address}</code>}>
+        description={settings && settings.mode !== "direct" && (
+          <code className={styles.codePath}>
+            {settings.mode === "public" ? PUBLIC_TAB_SERVICE_URL : settings.address}
+          </code>
+        )}>
         <span>{settings ? modeLabel(settings.mode) : t("加载中…")}</span>
       </FeatureRow>
     );
@@ -95,7 +99,7 @@ export function TabSettingsCard() {
           <div className={styles.rowControl}>
             <TextInput
               value={draft.address}
-              placeholder="https://cr-tab.cznova.com"
+              placeholder={PUBLIC_TAB_SERVICE_URL}
               aria-label={t("TAB 服务地址")}
               onChange={(event) => setDraft({ ...draft, address: event.target.value })}
               onKeyDown={(event) => { if (event.key === "Enter") void save(); }}

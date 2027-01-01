@@ -10,7 +10,7 @@ import { useProviderCatalog } from "../../api/providers";
 import { providerPage, pluginPage } from "../../routes/destinations";
 import { useDestination } from "../../routes/useDestination";
 import { CallDetails } from "./CallDetails";
-import { callModelLabel, resolveCallClient, resolveCallSource } from "./callSource";
+import { callModelLabel, parsePluginId, resolveCallClient, resolveCallSource } from "./callSource";
 import { TitledCard } from "../../ui/TitledCard";
 import styles from "./CallDetailsPage.module.scss";
 import { ScrollableContent } from "../../ui/ScrollableContent";
@@ -35,7 +35,8 @@ export function CallInspector({ callId, onClose }: { callId: string; onClose?: (
   const { providers } = useProviderCatalog();
   const hash = summary.data?.model_hash;
   const provider = hash && providers.find((p) => p.models.some((m) => m.id === hash));
-  const plugin = hash && plugins.find((p) => p.providers.some((c) => c.models.some((m) => m.id === hash)));
+  const pluginId = summary.data && parsePluginId(summary.data);
+  const plugin = plugins.find((p) => p.id === pluginId || (hash && p.providers.some((c) => c.models.some((m) => m.id === hash))));
   const error = summary.error;
   const panel =
     tab === "request" ? request : tab === "response" ? response : tab === "cursor-trace" ? trace : null;

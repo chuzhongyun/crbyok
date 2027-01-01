@@ -132,6 +132,7 @@ pub struct CursorHarnessStatus {
     pub auto_update_enabled: bool,
     pub official_models: CursorOfficialModels,
     pub http2_preferred: bool,
+    pub http1_fallback: bool,
     pub last_agent_http_version: Option<String>,
     pub agent_busy: bool,
     #[serde(default)]

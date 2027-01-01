@@ -1,7 +1,11 @@
 import { controlApi, downloadControlV2Resource } from "./client";
-import type { DiagnosticsPreviewInput, DiagnosticsCancelAction } from "./generated";
+import type { CaptureAction, DiagnosticsPreviewInput, DiagnosticsCancelAction } from "./generated";
 
 // Explicit, ephemeral calls. Never cache notes or queue offline uploads.
+export function diagnosticCapture(action?: CaptureAction) {
+  return action ? controlApi.diagnosticsCaptureUpdate({ action }) : controlApi.diagnosticsCaptureGet();
+}
+
 export function downloadDiagnostics() {
   return downloadControlV2Resource("/diagnostics", "crbyok-diagnostics.zip");
 }

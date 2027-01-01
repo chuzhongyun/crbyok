@@ -18,8 +18,21 @@ fn powershell(script: &'static str) -> Command {
     let mut command = Command::new("powershell.exe");
     #[cfg(windows)]
     command.creation_flags(0x0800_0000);
+    // Default hosts run inside Cursor. Beta can run an independent Node
+    // process that survives the last window. Never select arbitrary node.exe.
+    const AGENTS: &str = r#"
+function Get-CursorAgents {
+    Get-CimInstance Win32_Process -Filter "SessionId=$session AND (Name='node.exe' OR Name='Cursor.exe' OR Name='Grok Build.exe')" -Property ProcessId,CommandLine |
+        Where-Object {
+            $_.CommandLine -match '[\\/]cursor-agent-host[\\/]dist[\\/]agent-host-daemon[\\/]dist[\\/]bin[\\/]daemon\.cjs(?=["\s]|$)' -or
+            $_.CommandLine -match '(?:^|\s)--process-title(?:=|\s+)"?grok-agents"?(?=\s|$)'
+        } |
+        Select-Object -ExpandProperty ProcessId
+}
+"#;
     command
-        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .args(["-NoProfile", "-NonInteractive", "-Command"])
+        .arg(format!("{AGENTS}\n{script}"))
         .kill_on_drop(true);
     command
 }
@@ -73,20 +86,36 @@ $session = (Get-Process -Id $PID).SessionId
 
 /// Passive snapshot only. No process IDs, addresses or paths leave PowerShell.
 #[cfg(windows)]
-pub(crate) async fn observed_proxy_connection(port: u16) -> bool {
+pub(crate) async fn proxy_sample(port: u16) -> &'static str {
     const OBSERVE: &str = r#"
 $ErrorActionPreference = 'Stop'
 $session = (Get-Process -Id $PID).SessionId
 $apps = @(Get-Process -Name 'Cursor','Grok Build' -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $session })
-if (!$apps.Count) { exit 1 }
-$connections = @(Get-NetTCPConnection -State Established -RemoteAddress '127.0.0.1' -RemotePort ([uint16]$env:CRBYOK_SAMPLE_PORT) -OwningProcess $apps.Id)
-if ($connections.Count) { exit 0 }
-exit 1
+$owners = @(Get-CursorAgents)
+if (!$owners.Count -and !$apps.Count) { exit 10 }
+$connections = @(Get-NetTCPConnection -ErrorAction Stop | Where-Object { $_.State -eq 'Established' -and $_.RemoteAddress -eq '127.0.0.1' -and $_.RemotePort -eq [uint16]$env:CRBYOK_SAMPLE_PORT } | Select-Object -ExpandProperty OwningProcess)
+if ($owners.Count) {
+    if (@($owners | Where-Object { $connections -contains $_ }).Count) { exit 11 }
+    exit 12
+}
+if (@($apps | Where-Object { $connections -contains $_.Id }).Count) { exit 13 }
+exit 14
 "#;
     let mut sample = powershell(OBSERVE);
     sample.env("CRBYOK_SAMPLE_PORT", port.to_string());
-    matches!(tokio::time::timeout(Duration::from_secs(4), sample.output()).await,
-        Ok(Ok(output)) if output.status.success())
+    match tokio::time::timeout(Duration::from_secs(4), sample.output())
+        .await
+        .ok()
+        .and_then(|result| result.ok())
+        .and_then(|output| output.status.code())
+    {
+        Some(10) => "cursor_not_running",
+        Some(11) => "agent_connected",
+        Some(12) => "agent_no_connection_observed",
+        Some(13) => "cursor_connected",
+        Some(14) => "cursor_no_connection_observed",
+        _ => "unknown",
+    }
 }
 
 // Pass only static code. Never interpolate an executable path into PowerShell.
@@ -97,8 +126,12 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $session = (Get-Process -Id $PID).SessionId
 $apps = @(Get-CimInstance Win32_Process -Filter "SessionId=$session AND (Name='Cursor.exe' OR Name='Grok Build.exe')" -Property ProcessId,ParentProcessId,ExecutablePath)
-if (!$apps.Count) { exit 0 }
-$roots = @($apps | Where-Object { $_.ParentProcessId -notin $apps.ProcessId })
+$agents = @(Get-CursorAgents)
+if (!$apps.Count) {
+    if ($agents.Count) { exit 3 }
+    exit 0
+}
+$roots = @($apps | Where-Object { $_.ParentProcessId -notin $apps.ProcessId -and $_.ProcessId -notin $agents })
 if ($roots.Count -ne 1 -or !$roots[0].ExecutablePath) { exit 2 }
 $path = $roots[0].ExecutablePath
 if (@($apps | Where-Object { $_.ExecutablePath -and $_.ExecutablePath -ne $path }).Count) { exit 2 }
@@ -109,6 +142,7 @@ do {
     if ($timer.Elapsed.TotalSeconds -ge 10) { exit 3 }
     Start-Sleep -Milliseconds 200
     $remaining = @(Get-Process -Name 'Cursor','Grok Build' -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $session })
+    if (!$remaining.Count) { $remaining = @(Get-CursorAgents) }
 } while ($remaining.Count)
 [Console]::WriteLine($path)
 exit 0
@@ -157,7 +191,9 @@ pub(in crate::local_app) async fn close_cursor() -> Result<PathBuf> {
     let output = tokio::time::timeout(Duration::from_secs(15), command.output())
         .await
         .map_err(|_| exit_timeout())??;
-    executable(output.status.code(), &output.stdout)
+    let path = executable(output.status.code(), &output.stdout)?;
+    super::super::compatibility::remember_executable(&path);
+    Ok(path)
 }
 
 fn launch_command(path: &Path, env: Environment) -> Command {
@@ -204,17 +240,20 @@ mod tests {
         let vars: std::collections::HashMap<_, _> = command
             .as_std()
             .get_envs()
-            .map(|(k, v)| (k.to_str().unwrap(), v.unwrap().to_str().unwrap()))
+            // Windows folds environment keys case-insensitively.
+            .map(|(k, v)| {
+                (
+                    k.to_str().unwrap().to_ascii_uppercase(),
+                    v.unwrap().to_str().unwrap(),
+                )
+            })
             .collect();
         assert_eq!(vars["NO_PROXY"], "internal,LOCALHOST,::1,127.0.0.1");
-        assert_eq!(vars["no_proxy"], "internal,LOCALHOST,::1,127.0.0.1");
         assert_eq!(vars["HTTP_PROXY"], URL);
-        assert_eq!(vars["http_proxy"], URL);
         assert_eq!(vars["HTTPS_PROXY"], URL);
-        assert_eq!(vars["https_proxy"], URL);
         assert_eq!(vars["NODE_USE_ENV_PROXY"], "1");
         assert_eq!(vars["NODE_EXTRA_CA_CERTS"], CA);
-        assert_eq!(vars.len(), 8);
+        assert_eq!(vars.len(), 5);
         assert_eq!(std::env::var_os("HTTPS_PROXY"), before);
         assert_eq!(
             launch_command(Path::new("Cursor.exe"), vec![])

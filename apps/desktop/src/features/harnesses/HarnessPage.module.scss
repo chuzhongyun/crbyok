@@ -89,6 +89,16 @@
   }
 }
 
+label.row,
+.row label {
+  -webkit-app-region: no-drag;
+}
+
+label.row:has([role="switch"]:enabled),
+.row:has([role="switch"]:enabled) label {
+  cursor: pointer;
+}
+
 .rowLabel {
   flex: 1 1 0;
   min-width: 0;

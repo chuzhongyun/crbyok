@@ -99,6 +99,7 @@ function buildStatus(overrides: Partial<CursorHarnessStatus> = {}): CursorHarnes
     auto_update_enabled: true,
     official_models: "show_all",
     http2_preferred: true,
+    http1_fallback: false,
     last_agent_http_version: null,
     agent_busy: false,
     molten_relay_enabled: false,

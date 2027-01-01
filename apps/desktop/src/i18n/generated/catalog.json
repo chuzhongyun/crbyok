@@ -36,7 +36,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 476,
+          "line": 499,
           "column": 27
         }
       ]
@@ -139,7 +139,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 48,
+          "line": 63,
           "column": 87
         }
       ]
@@ -151,7 +151,7 @@
       "refs": [
         {
           "file": "features/providers/models/ModelChipSelector.tsx",
-          "line": 150,
+          "line": 151,
           "column": 20
         },
         {
@@ -273,7 +273,7 @@
       "refs": [
         {
           "file": "features/providers/ProviderList.tsx",
-          "line": 59,
+          "line": 60,
           "column": 30
         }
       ]
@@ -285,7 +285,7 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/CursorMoltenRelayRow.tsx",
-          "line": 204,
+          "line": 206,
           "column": 70
         }
       ]
@@ -321,7 +321,7 @@
       "refs": [
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 19,
+          "line": 20,
           "column": 9
         }
       ]
@@ -372,7 +372,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountPoolSection.tsx",
-          "line": 245,
+          "line": 246,
           "column": 18
         }
       ]
@@ -444,12 +444,12 @@
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 602,
-          "column": 20
+          "line": 606,
+          "column": 18
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 893,
+          "line": 900,
           "column": 27
         },
         {
@@ -562,7 +562,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 170,
+          "line": 173,
           "column": 32
         }
       ]
@@ -586,7 +586,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 519,
+          "line": 542,
           "column": 21
         }
       ]
@@ -666,7 +666,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 243,
+          "line": 244,
           "column": 44
         },
         {
@@ -725,7 +725,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 404,
+          "line": 424,
           "column": 52
         }
       ]
@@ -766,13 +766,18 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 97,
+          "line": 108,
           "column": 12
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 147,
+          "line": 158,
           "column": 12
+        },
+        {
+          "file": "features/calls/callSource.ts",
+          "line": 46,
+          "column": 8
         },
         {
           "file": "features/models/ModelSettingsModal.tsx",
@@ -867,7 +872,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 821,
+          "line": 835,
           "column": 14
         }
       ]
@@ -930,7 +935,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 743,
+          "line": 772,
           "column": 38
         }
       ]
@@ -969,7 +974,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 700,
+          "line": 714,
           "column": 23
         }
       ]
@@ -1096,6 +1101,18 @@
         }
       ]
     },
+    "07b3c52220e5dfb1": {
+      "source": "此账号名称已被使用。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AntigravityAccounts.tsx",
+          "line": 25,
+          "column": 30
+        }
+      ]
+    },
     "07c657ed4747126e": {
       "source": "Anthropic 额外参数",
       "kind": "text",
@@ -1108,7 +1125,7 @@
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 975,
+          "line": 983,
           "column": 73
         }
       ]
@@ -1149,7 +1166,7 @@
         },
         {
           "file": "features/providers/models/ModelChipSelector.tsx",
-          "line": 107,
+          "line": 108,
           "column": 16
         },
         {
@@ -1181,8 +1198,8 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 647,
-          "column": 18
+          "line": 653,
+          "column": 49
         }
       ]
     },
@@ -1193,7 +1210,7 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/CursorMoltenRelayRow.tsx",
-          "line": 120,
+          "line": 121,
           "column": 17
         }
       ]
@@ -1217,7 +1234,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 258,
+          "line": 277,
           "column": 19
         }
       ]
@@ -1263,21 +1280,6 @@
         }
       ]
     },
-    "0966fd7751e626a3": {
-      "source": "已读取 {logs} 份启动日志，保留 {events} 条已识别事件。",
-      "kind": "template",
-      "placeholders": [
-        "logs",
-        "events"
-      ],
-      "refs": [
-        {
-          "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 127,
-          "column": 16
-        }
-      ]
-    },
     "096ca0b6467e68f2": {
       "source": "移除用户 CA 配置？",
       "kind": "text",
@@ -1297,7 +1299,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 982,
+          "line": 990,
           "column": 21
         }
       ]
@@ -1335,7 +1337,7 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/CursorProtocolRow.tsx",
-          "line": 39,
+          "line": 41,
           "column": 17
         }
       ]
@@ -1347,7 +1349,7 @@
       "refs": [
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 403,
+          "line": 478,
           "column": 29
         }
       ]
@@ -1362,8 +1364,8 @@
       "refs": [
         {
           "file": "features/providers/ProviderList.tsx",
-          "line": 133,
-          "column": 26
+          "line": 137,
+          "column": 30
         }
       ]
     },
@@ -1377,7 +1379,7 @@
       "refs": [
         {
           "file": "features/providers/models/ModelChipSelector.tsx",
-          "line": 95,
+          "line": 96,
           "column": 14
         }
       ]
@@ -1413,12 +1415,12 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 242,
+          "line": 243,
           "column": 35
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 166,
+          "line": 185,
           "column": 38
         },
         {
@@ -1464,6 +1466,18 @@
         }
       ]
     },
+    "0bd4f9ddc12615a2": {
+      "source": "Google 未登录",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 71,
+          "column": 16
+        }
+      ]
+    },
     "0bf624aaa3a4b641": {
       "source": "为当前用户配置 Cursor 的本地 CA，无需管理员权限；更改后需要重启 Cursor。",
       "kind": "text",
@@ -1493,7 +1507,7 @@
         },
         {
           "file": "features/harnesses/cursor/TabSettingsCard.tsx",
-          "line": 66,
+          "line": 70,
           "column": 20
         }
       ]
@@ -1507,6 +1521,18 @@
           "file": "routes/useDestination.tsx",
           "line": 125,
           "column": 21
+        }
+      ]
+    },
+    "0c3795f963e4c18a": {
+      "source": "退出登录失败，请重新连接后再试。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 25,
+          "column": 27
         }
       ]
     },
@@ -1534,12 +1560,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 152,
+          "line": 163,
           "column": 68
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 172,
+          "line": 183,
           "column": 49
         },
         {
@@ -1619,7 +1645,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 357,
+          "line": 377,
           "column": 24
         }
       ]
@@ -1631,8 +1657,20 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 242,
+          "line": 245,
           "column": 70
+        }
+      ]
+    },
+    "0d0cbac2eee54113": {
+      "source": "重命名",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AntigravityAccounts.tsx",
+          "line": 110,
+          "column": 93
         }
       ]
     },
@@ -1701,7 +1739,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 170,
+          "line": 181,
           "column": 6
         },
         {
@@ -1779,6 +1817,20 @@
         }
       ]
     },
+    "0dc99102b9e64b2c": {
+      "source": "该供应商插件来自 GitHub 仓库 {repo}，未经审核。请确认你信任该作者。",
+      "kind": "template",
+      "placeholders": [
+        "repo"
+      ],
+      "refs": [
+        {
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 562,
+          "column": 17
+        }
+      ]
+    },
     "0ddaade789f74828": {
       "source": "恢复真实账号？",
       "kind": "text",
@@ -1788,6 +1840,18 @@
           "file": "features/harnesses/cursor/CursorAccountRow.tsx",
           "line": 54,
           "column": 20
+        }
+      ]
+    },
+    "0df52fa78ed5b96d": {
+      "source": "Cursor 模型列表 · 子 Agent",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/plugin.ts",
+          "line": 13,
+          "column": 43
         }
       ]
     },
@@ -1877,12 +1941,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetailsPage.tsx",
-          "line": 84,
+          "line": 85,
           "column": 24
         },
         {
           "file": "features/calls/CallDetailsPage.tsx",
-          "line": 119,
+          "line": 120,
           "column": 64
         }
       ]
@@ -1991,7 +2055,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 687,
+          "line": 716,
           "column": 18
         }
       ]
@@ -2015,7 +2079,7 @@
       "refs": [
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 20,
+          "line": 21,
           "column": 38
         }
       ]
@@ -2183,7 +2247,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 610,
+          "line": 639,
           "column": 14
         }
       ]
@@ -2292,7 +2356,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 714,
+          "line": 743,
           "column": 18
         }
       ]
@@ -2437,7 +2501,7 @@
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 980,
+          "line": 988,
           "column": 36
         }
       ]
@@ -2553,7 +2617,7 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/CursorProtocolRow.tsx",
-          "line": 40,
+          "line": 42,
           "column": 17
         }
       ]
@@ -2667,6 +2731,21 @@
         }
       ]
     },
+    "13d49765e6872a7a": {
+      "source": "读取了 {logs} 份日志，包含 {events} 条诊断事件。",
+      "kind": "template",
+      "placeholders": [
+        "logs",
+        "events"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/DiagnosticsUploadModal.tsx",
+          "line": 129,
+          "column": 16
+        }
+      ]
+    },
     "13d61fea9f174905": {
       "source": "预览",
       "kind": "text",
@@ -2676,6 +2755,18 @@
           "file": "features/settings/StorageSettingsSection.tsx",
           "line": 556,
           "column": 14
+        }
+      ]
+    },
+    "13f41d1066f6f134": {
+      "source": "正在回复…",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 90,
+          "column": 13
         }
       ]
     },
@@ -2811,7 +2902,7 @@
       "refs": [
         {
           "file": "features/settings/RuntimeModeCard.tsx",
-          "line": 114,
+          "line": 118,
           "column": 61
         }
       ]
@@ -2850,6 +2941,23 @@
         }
       ]
     },
+    "1523c8893a290817": {
+      "source": "登录 Google",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 78,
+          "column": 16
+        },
+        {
+          "file": "features/providers/agents/AntigravityAccounts.tsx",
+          "line": 126,
+          "column": 32
+        }
+      ]
+    },
     "1523d88a94fa4cf4": {
       "source": "供应商已删除",
       "kind": "text",
@@ -2857,7 +2965,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 433,
+          "line": 438,
           "column": 15
         }
       ]
@@ -2961,7 +3069,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 169,
+          "line": 188,
           "column": 48
         }
       ]
@@ -3014,7 +3122,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 515,
+          "line": 538,
           "column": 17
         }
       ]
@@ -3055,6 +3163,18 @@
         }
       ]
     },
+    "1655dee20ef405f3": {
+      "source": "Google 账号",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AntigravityAccounts.tsx",
+          "line": 99,
+          "column": 18
+        }
+      ]
+    },
     "168e845a86bc3703": {
       "source": "添加模型",
       "kind": "text",
@@ -3082,7 +3202,7 @@
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 467,
+          "line": 472,
           "column": 45
         },
         {
@@ -3194,6 +3314,23 @@
           "file": "features/routing-groups/GroupCard.tsx",
           "line": 125,
           "column": 53
+        }
+      ]
+    },
+    "1773eba6d3a4e38d": {
+      "source": "CLI 校验失败，已阻止运行。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 21,
+          "column": 29
+        },
+        {
+          "file": "features/providers/agents/AntigravityAccounts.tsx",
+          "line": 29,
+          "column": 29
         }
       ]
     },
@@ -3310,7 +3447,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 541,
+          "line": 544,
           "column": 18
         }
       ]
@@ -3358,7 +3495,7 @@
       "refs": [
         {
           "file": "features/providers/models/ModelChipSelector.tsx",
-          "line": 227,
+          "line": 225,
           "column": 21
         }
       ]
@@ -3375,6 +3512,18 @@
         }
       ]
     },
+    "188b1638785dbde4": {
+      "source": "Google 授权已失效",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 72,
+          "column": 14
+        }
+      ]
+    },
     "18cc9d5510f567e9": {
       "source": "导出诊断包",
       "kind": "text",
@@ -3382,7 +3531,7 @@
       "refs": [
         {
           "file": "features/settings/RuntimeModeCard.tsx",
-          "line": 119,
+          "line": 123,
           "column": 60
         }
       ]
@@ -3396,18 +3545,6 @@
           "file": "features/history/recover.ts",
           "line": 97,
           "column": 15
-        }
-      ]
-    },
-    "1932ad3a9656ee1f": {
-      "source": "搜索插件名称、提供商或包名…",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 177,
-          "column": 28
         }
       ]
     },
@@ -3435,7 +3572,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountCard.tsx",
-          "line": 97,
+          "line": 99,
           "column": 48
         }
       ]
@@ -3447,32 +3584,32 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 378,
+          "line": 381,
           "column": 24
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 280,
+          "line": 299,
           "column": 70
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 360,
+          "line": 379,
           "column": 70
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 401,
+          "line": 420,
           "column": 70
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 482,
+          "line": 508,
           "column": 78
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 505,
+          "line": 531,
           "column": 78
         },
         {
@@ -3499,6 +3636,18 @@
         }
       ]
     },
+    "19779e66852f82fc": {
+      "source": "账号名称",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AntigravityAccounts.tsx",
+          "line": 123,
+          "column": 32
+        }
+      ]
+    },
     "199641ba5417cca2": {
       "source": "历史恢复中，配置只读",
       "kind": "text",
@@ -3507,20 +3656,6 @@
         {
           "file": "shell/ConnectionStatus.tsx",
           "line": 24,
-          "column": 9
-        }
-      ]
-    },
-    "19a348e2b7e66c66": {
-      "source": "内置公益 TAB 节点当前均超时或不可用，可在「{client} → 功能」中切换直连或自定义服务。",
-      "kind": "template",
-      "placeholders": [
-        "client"
-      ],
-      "refs": [
-        {
-          "file": "shell/ConnectedNavigation.tsx",
-          "line": 133,
           "column": 9
         }
       ]
@@ -3607,7 +3742,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 604,
+          "line": 633,
           "column": 14
         }
       ]
@@ -3622,7 +3757,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 207,
+          "line": 210,
           "column": 15
         },
         {
@@ -3651,7 +3786,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 468,
+          "line": 491,
           "column": 19
         }
       ]
@@ -3701,7 +3836,7 @@
       "refs": [
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 100,
+          "line": 110,
           "column": 45
         }
       ]
@@ -3784,7 +3919,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 469,
+          "line": 474,
           "column": 29
         }
       ]
@@ -3810,6 +3945,23 @@
           "file": "features/remote/RemoteControlPage.tsx",
           "line": 310,
           "column": 35
+        }
+      ]
+    },
+    "1b7d1e80083c391f": {
+      "source": "当前 ChatGPT 账号",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/PluginProviderDetailView.tsx",
+          "line": 314,
+          "column": 36
+        },
+        {
+          "file": "features/providers/PluginProviderDetailView.tsx",
+          "line": 318,
+          "column": 42
         }
       ]
     },
@@ -3854,6 +4006,23 @@
         }
       ]
     },
+    "1bb1e785ad5a8608": {
+      "source": "当前账号",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/accounts/AccountCard.tsx",
+          "line": 90,
+          "column": 38
+        },
+        {
+          "file": "features/providers/agents/AntigravityAccounts.tsx",
+          "line": 113,
+          "column": 87
+        }
+      ]
+    },
     "1bebb9a4e1da8cff": {
       "source": "退出虚拟账号？",
       "kind": "text",
@@ -3875,7 +4044,7 @@
       "refs": [
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 18,
+          "line": 19,
           "column": 9
         }
       ]
@@ -3889,6 +4058,20 @@
           "file": "features/routing-groups/routing.ts",
           "line": 104,
           "column": 49
+        }
+      ]
+    },
+    "1c3136bc9f730927": {
+      "source": "结束原因：{reason}",
+      "kind": "template",
+      "placeholders": [
+        "reason"
+      ],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 169,
+          "column": 92
         }
       ]
     },
@@ -4019,7 +4202,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 699,
+          "line": 713,
           "column": 16
         }
       ]
@@ -4055,7 +4238,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 504,
+          "line": 527,
           "column": 16
         }
       ]
@@ -4079,7 +4262,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 194,
+          "line": 195,
           "column": 43
         }
       ]
@@ -4091,7 +4274,7 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/CursorMoltenRelayRow.tsx",
-          "line": 214,
+          "line": 216,
           "column": 15
         }
       ]
@@ -4115,7 +4298,7 @@
       "refs": [
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 95,
+          "line": 105,
           "column": 43
         }
       ]
@@ -4206,7 +4389,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 144,
+          "line": 162,
           "column": 38
         }
       ]
@@ -4302,7 +4485,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 350,
+          "line": 353,
           "column": 9
         }
       ]
@@ -4365,7 +4548,7 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/CursorMoltenRelayRow.tsx",
-          "line": 109,
+          "line": 110,
           "column": 19
         }
       ]
@@ -4377,7 +4560,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 219,
+          "line": 238,
           "column": 20
         }
       ]
@@ -4461,7 +4644,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 145,
+          "line": 163,
           "column": 42
         }
       ]
@@ -4539,6 +4722,18 @@
         }
       ]
     },
+    "20b0eee381666690": {
+      "source": "诊断包包含脱敏日志、运行状态和 Cursor 诊断结果。只有确认上传后才会发送。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/RuntimeModeCard.tsx",
+          "line": 113,
+          "column": 21
+        }
+      ]
+    },
     "20b44bc791ae5a18": {
       "source": "配置已写入，完全退出并重启 Claude Desktop 后生效。",
       "kind": "text",
@@ -4560,6 +4755,30 @@
           "file": "features/routing-groups/routing.ts",
           "line": 44,
           "column": 12
+        }
+      ]
+    },
+    "212014d82b5fe993": {
+      "source": "本次 Cursor 诊断",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 75,
+          "column": 61
+        }
+      ]
+    },
+    "212681da29d671eb": {
+      "source": "若 Agents Window 缓存启用了本地循环，本次将临时关闭它。普通启动或关闭接管时恢复，保留已有的手动设置。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/harnesses/cursor/CursorRestartDialog.tsx",
+          "line": 53,
+          "column": 17
         }
       ]
     },
@@ -4630,7 +4849,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetailsPage.tsx",
-          "line": 64,
+          "line": 65,
           "column": 29
         },
         {
@@ -4772,7 +4991,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 386,
+          "line": 389,
           "column": 22
         }
       ]
@@ -4904,6 +5123,18 @@
         }
       ]
     },
+    "23ef8c29e6ed6fee": {
+      "source": "授权新账号或工作区",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 433,
+          "column": 35
+        }
+      ]
+    },
     "23f566b68c167c81": {
       "source": "在 Beta Agents Window 连接 SSH / WSL 时也能使用本地模型（远端无需设置）；会临时修改本机 Cursor 文件，后续可在「实验性功能」随时关闭恢复。",
       "kind": "text",
@@ -4925,7 +5156,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 795,
+          "line": 809,
           "column": 19
         }
       ]
@@ -4951,6 +5182,18 @@
           "file": "features/settings/StorageSettingsSection.tsx",
           "line": 1208,
           "column": 17
+        }
+      ]
+    },
+    "246f032f6f88be95": {
+      "source": "刷新 Cursor 模型列表后选择 Codex。官方 CLI 会将本轮消息、所选文件和代码文本发给 OpenAI。切入或恢复时还会发送部分历史对话，切到其他模型时也会带上此前的对话。模型可用性以实际调用为准。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 142,
+          "column": 18
         }
       ]
     },
@@ -5077,6 +5320,18 @@
         }
       ]
     },
+    "2565d07be42f1fd6": {
+      "source": "桌面助手 · Cursor 子 Agent",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/plugin.ts",
+          "line": 14,
+          "column": 21
+        }
+      ]
+    },
     "25746a90b189e256": {
       "source": "添加示例规则",
       "kind": "text",
@@ -5096,7 +5351,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 227,
+          "line": 246,
           "column": 18
         }
       ]
@@ -5137,7 +5392,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 253,
+          "line": 267,
           "column": 78
         },
         {
@@ -5202,7 +5457,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 238,
+          "line": 241,
           "column": 41
         }
       ]
@@ -5267,7 +5522,7 @@
       "refs": [
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 133,
+          "line": 135,
           "column": 48
         }
       ]
@@ -5302,13 +5557,23 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/providers/agents/AgentModelsPanel.tsx",
+          "line": 64,
+          "column": 62
+        },
+        {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 260,
+          "line": 288,
+          "column": 18
+        },
+        {
+          "file": "features/providers/PluginProviderDetailView.tsx",
+          "line": 307,
           "column": 26
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 749,
+          "line": 756,
           "column": 22
         },
         {
@@ -5371,7 +5636,7 @@
       "refs": [
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 94,
+          "line": 104,
           "column": 27
         }
       ]
@@ -5385,7 +5650,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 195,
+          "line": 196,
           "column": 22
         },
         {
@@ -5416,7 +5681,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 469,
+          "line": 472,
           "column": 48
         }
       ]
@@ -5452,7 +5717,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 469,
+          "line": 472,
           "column": 34
         }
       ]
@@ -5476,7 +5741,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 244,
+          "line": 245,
           "column": 40
         },
         {
@@ -5549,7 +5814,7 @@
         },
         {
           "file": "features/harnesses/cursor/CursorMoltenRelayRow.tsx",
-          "line": 131,
+          "line": 132,
           "column": 31
         }
       ]
@@ -5576,7 +5841,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 918,
+          "line": 926,
           "column": 12
         }
       ]
@@ -5630,7 +5895,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 443,
+          "line": 469,
           "column": 20
         }
       ]
@@ -5770,12 +6035,12 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/CursorMoltenRelayRow.tsx",
-          "line": 146,
+          "line": 147,
           "column": 20
         },
         {
           "file": "features/harnesses/cursor/CursorMoltenRelayRow.tsx",
-          "line": 187,
+          "line": 189,
           "column": 20
         },
         {
@@ -5859,8 +6124,8 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountCard.tsx",
-          "line": 88,
-          "column": 28
+          "line": 90,
+          "column": 79
         }
       ]
     },
@@ -5914,6 +6179,18 @@
           "file": "features/harnesses/cursor/CursorOfficialModelsRow.tsx",
           "line": 40,
           "column": 19
+        }
+      ]
+    },
+    "2ba914e63ead7a70": {
+      "source": "当前模型不支持所选推理强度，请重新连接后选择。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 30,
+          "column": 27
         }
       ]
     },
@@ -6041,7 +6318,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 518,
+          "line": 541,
           "column": 21
         }
       ]
@@ -6053,7 +6330,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 781,
+          "line": 795,
           "column": 72
         },
         {
@@ -6088,7 +6365,7 @@
         },
         {
           "file": "features/harnesses/cursor/CursorMoltenRelayRow.tsx",
-          "line": 203,
+          "line": 205,
           "column": 22
         },
         {
@@ -6108,7 +6385,7 @@
         },
         {
           "file": "features/harnesses/cursor/TabSettingsCard.tsx",
-          "line": 82,
+          "line": 86,
           "column": 78
         },
         {
@@ -6122,13 +6399,23 @@
           "column": 24
         },
         {
-          "file": "features/providers/ProvidersPage.tsx",
-          "line": 617,
-          "column": 18
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 192,
+          "column": 90
+        },
+        {
+          "file": "features/providers/agents/AntigravityAccounts.tsx",
+          "line": 129,
+          "column": 90
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 911,
+          "line": 621,
+          "column": 16
+        },
+        {
+          "file": "features/providers/ProvidersPage.tsx",
+          "line": 919,
           "column": 21
         },
         {
@@ -6158,7 +6445,7 @@
         },
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 114,
+          "line": 115,
           "column": 64
         },
         {
@@ -6228,7 +6515,7 @@
         },
         {
           "file": "ui/Modal.tsx",
-          "line": 69,
+          "line": 82,
           "column": 16
         }
       ]
@@ -6300,6 +6587,18 @@
         }
       ]
     },
+    "2d5663393dd764e5": {
+      "source": "已选择 ChatGPT 账号",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 70,
+          "column": 25
+        }
+      ]
+    },
     "2d59f600964f301c": {
       "source": "正在校验完整性…",
       "kind": "text",
@@ -6307,7 +6606,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 598,
+          "line": 627,
           "column": 14
         }
       ]
@@ -6343,12 +6642,12 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 460,
+          "line": 486,
           "column": 21
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 535,
+          "line": 564,
           "column": 15
         }
       ]
@@ -6384,7 +6683,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 172,
+          "line": 183,
           "column": 6
         },
         {
@@ -6401,8 +6700,8 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountCard.tsx",
-          "line": 88,
-          "column": 38
+          "line": 90,
+          "column": 89
         }
       ]
     },
@@ -6415,7 +6714,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 992,
+          "line": 1000,
           "column": 21
         }
       ]
@@ -6451,7 +6750,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 144,
+          "line": 155,
           "column": 6
         }
       ]
@@ -6468,17 +6767,17 @@
         },
         {
           "file": "features/providers/accounts/AccountCard.tsx",
-          "line": 106,
+          "line": 108,
           "column": 14
         },
         {
           "file": "features/providers/ProviderList.tsx",
-          "line": 88,
+          "line": 89,
           "column": 22
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 912,
+          "line": 920,
           "column": 22
         },
         {
@@ -6505,8 +6804,8 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 610,
-          "column": 90
+          "line": 614,
+          "column": 88
         },
         {
           "file": "features/routing-groups/RoutingGroupsPage.tsx",
@@ -6539,7 +6838,7 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/CursorProtocolRow.tsx",
-          "line": 47,
+          "line": 49,
           "column": 18
         }
       ]
@@ -6575,7 +6874,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountCard.tsx",
-          "line": 127,
+          "line": 129,
           "column": 10
         }
       ]
@@ -6616,17 +6915,17 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 686,
+          "line": 700,
           "column": 19
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 376,
+          "line": 395,
           "column": 35
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 490,
+          "line": 516,
           "column": 90
         }
       ]
@@ -6723,7 +7022,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 338,
+          "line": 358,
           "column": 14
         }
       ]
@@ -6735,7 +7034,7 @@
       "refs": [
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 116,
+          "line": 117,
           "column": 75
         }
       ]
@@ -6771,7 +7070,7 @@
       "refs": [
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 135,
+          "line": 145,
           "column": 17
         }
       ]
@@ -6807,18 +7106,18 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 113,
+          "line": 116,
           "column": 15
         },
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 337,
-          "column": 19
+          "line": 343,
+          "column": 57
         },
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 399,
-          "column": 17
+          "line": 405,
+          "column": 55
         }
       ]
     },
@@ -6860,8 +7159,20 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 674,
-          "column": 71
+          "line": 680,
+          "column": 93
+        }
+      ]
+    },
+    "333923ff30b8141b": {
+      "source": "已返回模型目录，但未观察到推理请求。请检查 Agent Host 的代理连接和协议。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 58,
+          "column": 33
         }
       ]
     },
@@ -6971,7 +7282,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 163,
+          "line": 182,
           "column": 24
         }
       ]
@@ -6988,7 +7299,7 @@
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 283,
+          "line": 286,
           "column": 87
         },
         {
@@ -7058,7 +7369,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 542,
+          "line": 545,
           "column": 16
         }
       ]
@@ -7111,6 +7422,18 @@
         }
       ]
     },
+    "35e0d5d89c20fa2a": {
+      "source": "请求链路不完整，无法确定失败位置。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 67,
+          "column": 31
+        }
+      ]
+    },
     "35ef2c090a2c69d8": {
       "source": "当前供应商未向 {client} 开放",
       "kind": "template",
@@ -7132,7 +7455,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 494,
+          "line": 497,
           "column": 16
         },
         {
@@ -7142,8 +7465,8 @@
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 674,
-          "column": 18
+          "line": 678,
+          "column": 16
         },
         {
           "file": "shell/directory.ts",
@@ -7213,6 +7536,18 @@
           "file": "shell/ConnectedNavigation.tsx",
           "line": 163,
           "column": 23
+        }
+      ]
+    },
+    "36b7d6854053c9f2": {
+      "source": "无法更新诊断状态，请刷新后重试。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 101,
+          "column": 63
         }
       ]
     },
@@ -7315,7 +7650,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 113,
+          "line": 124,
           "column": 13
         }
       ]
@@ -7327,7 +7662,7 @@
       "refs": [
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 137,
+          "line": 147,
           "column": 17
         }
       ]
@@ -7380,7 +7715,7 @@
       "refs": [
         {
           "file": "features/settings/RuntimeModeCard.tsx",
-          "line": 80,
+          "line": 83,
           "column": 16
         }
       ]
@@ -7429,12 +7764,12 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 692,
+          "line": 706,
           "column": 32
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 407,
+          "line": 426,
           "column": 42
         },
         {
@@ -7551,7 +7886,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 264,
+          "line": 280,
           "column": 14
         }
       ]
@@ -7714,7 +8049,7 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/CursorProtocolRow.tsx",
-          "line": 45,
+          "line": 47,
           "column": 28
         }
       ]
@@ -7755,6 +8090,18 @@
         }
       ]
     },
+    "3a44b94ffd6f7231": {
+      "source": "关闭面板会结束独立对话，Google 账号保持登录。子任务使用独立目录，官方 CLI 的工具授权请求会被拒绝。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 65,
+          "column": 65
+        }
+      ]
+    },
     "3a5040b68abf75f9": {
       "source": "全选",
       "kind": "text",
@@ -7771,8 +8118,13 @@
           "column": 14
         },
         {
+          "file": "features/providers/agents/AgentModelsPanel.tsx",
+          "line": 84,
+          "column": 81
+        },
+        {
           "file": "features/providers/models/ModelChipSelector.tsx",
-          "line": 176,
+          "line": 177,
           "column": 20
         },
         {
@@ -7816,6 +8168,30 @@
         }
       ]
     },
+    "3ab324006f667a73": {
+      "source": "模型目录中没有本地模型，请检查模型启用状态和 Cursor 使用权限。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 59,
+          "column": 34
+        }
+      ]
+    },
+    "3ab8cc15939f3b5c": {
+      "source": "退出登录",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 118,
+          "column": 104
+        }
+      ]
+    },
     "3acc7d29de78d4f3": {
       "source": "保存凭证",
       "kind": "text",
@@ -7823,7 +8199,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 251,
+          "line": 254,
           "column": 32
         }
       ]
@@ -7847,7 +8223,7 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/CursorMoltenRelayRow.tsx",
-          "line": 176,
+          "line": 177,
           "column": 16
         }
       ]
@@ -7866,6 +8242,18 @@
           "file": "features/harnesses/ClaudeDesktopHarnessPage.tsx",
           "line": 290,
           "column": 26
+        }
+      ]
+    },
+    "3b8cc37111633ecb": {
+      "source": "登录后刷新 Cursor 模型列表。官方 CLI 会把本轮消息、所选文件和代码文本发给 Google。切入或恢复 Antigravity 时还会发送部分历史对话。切到其他模型时，该模型也能看到此前的对话。Antigravity 无法直接修改工作区。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 142,
+          "column": 130
         }
       ]
     },
@@ -7929,6 +8317,30 @@
         }
       ]
     },
+    "3c038718b22232c4": {
+      "source": "未获取到模型。请检查登录账号和官方 CLI，再同步模型。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentModelsPanel.tsx",
+          "line": 61,
+          "column": 21
+        }
+      ]
+    },
+    "3c06548cdef259aa": {
+      "source": "下载并打开 Codex",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 77,
+          "column": 22
+        }
+      ]
+    },
     "3c201cb76249014a": {
       "source": "发现 {count} 个插件可更新",
       "kind": "template",
@@ -7938,7 +8350,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 188,
+          "line": 191,
           "column": 15
         }
       ]
@@ -8164,7 +8576,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountPoolSection.tsx",
-          "line": 265,
+          "line": 266,
           "column": 43
         }
       ]
@@ -8178,7 +8590,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 147,
+          "line": 165,
           "column": 44
         }
       ]
@@ -8217,7 +8629,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 231,
+          "line": 234,
           "column": 15
         }
       ]
@@ -8277,6 +8689,18 @@
           "file": "features/harnesses/cursor/CursorHarnessPage.tsx",
           "line": 503,
           "column": 20
+        }
+      ]
+    },
+    "3eaf8d1b8148fff8": {
+      "source": "结束会话",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 192,
+          "column": 78
         }
       ]
     },
@@ -8345,7 +8769,7 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/TabSettingsCard.tsx",
-          "line": 93,
+          "line": 97,
           "column": 21
         }
       ]
@@ -8369,7 +8793,7 @@
       "refs": [
         {
           "file": "features/providers/ProviderList.tsx",
-          "line": 180,
+          "line": 186,
           "column": 48
         }
       ]
@@ -8393,7 +8817,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 945,
+          "line": 953,
           "column": 15
         }
       ]
@@ -8431,7 +8855,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 355,
+          "line": 358,
           "column": 15
         }
       ]
@@ -8443,7 +8867,7 @@
       "refs": [
         {
           "file": "features/providers/models/ModelChipSelector.tsx",
-          "line": 119,
+          "line": 120,
           "column": 29
         }
       ]
@@ -8455,17 +8879,17 @@
       "refs": [
         {
           "file": "features/calls/CallDetailsPage.tsx",
-          "line": 117,
+          "line": 118,
           "column": 26
         },
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 781,
+          "line": 795,
           "column": 82
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 420,
+          "line": 445,
           "column": 21
         },
         {
@@ -8545,7 +8969,7 @@
         },
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 114,
+          "line": 115,
           "column": 24
         },
         {
@@ -8570,7 +8994,7 @@
         },
         {
           "file": "ui/Modal.tsx",
-          "line": 170,
+          "line": 194,
           "column": 29
         }
       ]
@@ -8631,7 +9055,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 748,
+          "line": 762,
           "column": 19
         }
       ]
@@ -8744,6 +9168,18 @@
         }
       ]
     },
+    "40e1b2e92177f74c": {
+      "source": "检测到未识别的模型 ID，请刷新目录并在新对话中重新选择模型。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 62,
+          "column": 34
+        }
+      ]
+    },
     "40f04f0f8a6f79cc": {
       "source": "关闭接管 Cursor？",
       "kind": "text",
@@ -8830,7 +9266,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 146,
+          "line": 164,
           "column": 41
         }
       ]
@@ -8895,12 +9331,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 176,
+          "line": 187,
           "column": 13
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 334,
+          "line": 354,
           "column": 14
         },
         {
@@ -8970,17 +9406,17 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 421,
+          "line": 426,
           "column": 41
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 645,
-          "column": 18
+          "line": 649,
+          "column": 16
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 909,
+          "line": 917,
           "column": 16
         }
       ]
@@ -9014,12 +9450,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 270,
+          "line": 286,
           "column": 18
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 294,
+          "line": 314,
           "column": 18
         }
       ]
@@ -9043,7 +9479,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 235,
+          "line": 254,
           "column": 17
         }
       ]
@@ -9069,8 +9505,20 @@
       "refs": [
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 112,
+          "line": 122,
           "column": 45
+        }
+      ]
+    },
+    "4330b2fae9ffb557": {
+      "source": "允许 Cursor 委派给 Codex 子 Agent",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 58,
+          "column": 29
         }
       ]
     },
@@ -9194,7 +9642,7 @@
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 823,
+          "line": 830,
           "column": 22
         }
       ]
@@ -9211,6 +9659,33 @@
         }
       ]
     },
+    "44551b009741d114": {
+      "source": "请先安装并启用 Antigravity 插件。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 19,
+          "column": 29
+        }
+      ]
+    },
+    "445dd509ccd11d60": {
+      "source": "已记录 {seconds} 秒 · {count} 条事件",
+      "kind": "template",
+      "placeholders": [
+        "seconds",
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 98,
+          "column": 19
+        }
+      ]
+    },
     "445fd5df36ee5729": {
       "source": "配置供应商",
       "kind": "text",
@@ -9218,22 +9693,22 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 674,
-          "column": 81
+          "line": 680,
+          "column": 105
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 384,
+          "line": 403,
           "column": 34
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 394,
+          "line": 413,
           "column": 57
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 501,
+          "line": 527,
           "column": 59
         }
       ]
@@ -9247,6 +9722,20 @@
           "file": "shell/sidebarClients/ClientEditorModal.tsx",
           "line": 120,
           "column": 14
+        }
+      ]
+    },
+    "4493d4adbae05d58": {
+      "source": "GitHub 仓库 {repo}",
+      "kind": "template",
+      "placeholders": [
+        "repo"
+      ],
+      "refs": [
+        {
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 466,
+          "column": 49
         }
       ]
     },
@@ -9390,17 +9879,17 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 280,
+          "line": 299,
           "column": 82
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 401,
+          "line": 420,
           "column": 82
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 505,
+          "line": 531,
           "column": 90
         },
         {
@@ -9538,7 +10027,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 740,
+          "line": 769,
           "column": 41
         }
       ]
@@ -9576,7 +10065,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountPoolSection.tsx",
-          "line": 279,
+          "line": 284,
           "column": 41
         }
       ]
@@ -9588,17 +10077,22 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 102,
+          "line": 96,
           "column": 6
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 214,
+          "line": 113,
+          "column": 6
+        },
+        {
+          "file": "features/calls/CallDetails.tsx",
+          "line": 226,
           "column": 5
         },
         {
           "file": "features/calls/CallDetailsPage.tsx",
-          "line": 120,
+          "line": 121,
           "column": 73
         },
         {
@@ -9668,6 +10162,18 @@
         }
       ]
     },
+    "477ae390e41ceda1": {
+      "source": "无法下载官方 Codex CLI，请检查网络后重试。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 14,
+          "column": 37
+        }
+      ]
+    },
     "479a18a3fc516112": {
       "source": "设置已更新",
       "kind": "text",
@@ -9675,7 +10181,7 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/CursorMoltenRelayRow.tsx",
-          "line": 113,
+          "line": 114,
           "column": 19
         }
       ]
@@ -9764,7 +10270,7 @@
       "refs": [
         {
           "file": "features/settings/RuntimeModeCard.tsx",
-          "line": 122,
+          "line": 126,
           "column": 16
         }
       ]
@@ -9788,8 +10294,8 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 520,
-          "column": 19
+          "line": 543,
+          "column": 76
         }
       ]
     },
@@ -9826,7 +10332,7 @@
       "refs": [
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 22,
+          "line": 23,
           "column": 53
         }
       ]
@@ -9863,7 +10369,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 530,
+          "line": 556,
           "column": 14
         }
       ]
@@ -9895,7 +10401,7 @@
         },
         {
           "file": "features/harnesses/cursor/TabSettingsCard.tsx",
-          "line": 57,
+          "line": 61,
           "column": 54
         },
         {
@@ -9922,6 +10428,18 @@
         }
       ]
     },
+    "49559854d72f0613": {
+      "source": "查看 ChatGPT 用量",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/accounts/AccountPoolSection.tsx",
+          "line": 280,
+          "column": 16
+        }
+      ]
+    },
     "4959457023bc71ba": {
       "source": "控制后台自动检查插件更新的频率；选择「仅手动」后仅在点击检查更新或浏览插件市场时拉取插件源。",
       "kind": "text",
@@ -9929,7 +10447,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 734,
+          "line": 763,
           "column": 17
         }
       ]
@@ -9941,7 +10459,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 400,
+          "line": 420,
           "column": 40
         },
         {
@@ -10014,7 +10532,7 @@
       "refs": [
         {
           "file": "features/providers/models/ModelChipSelector.tsx",
-          "line": 252,
+          "line": 250,
           "column": 36
         },
         {
@@ -10136,7 +10654,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 780,
+          "line": 794,
           "column": 14
         }
       ]
@@ -10148,7 +10666,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 746,
+          "line": 760,
           "column": 17
         }
       ]
@@ -10219,8 +10737,13 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/providers/agents/AgentModelsPanel.tsx",
+          "line": 96,
+          "column": 66
+        },
+        {
           "file": "features/providers/models/ModelChipSelector.tsx",
-          "line": 219,
+          "line": 217,
           "column": 44
         },
         {
@@ -10271,7 +10794,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 500,
+          "line": 503,
           "column": 22
         }
       ]
@@ -10283,12 +10806,12 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 311,
+          "line": 314,
           "column": 46
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 318,
+          "line": 321,
           "column": 29
         }
       ]
@@ -10389,6 +10912,18 @@
         }
       ]
     },
+    "4cf9f318ed769b37": {
+      "source": "无法创建会话，请检查网络和账号的 Antigravity 使用权限。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 28,
+          "column": 28
+        }
+      ]
+    },
     "4d0680f9efaef147": {
       "source": "未读",
       "kind": "text",
@@ -10403,18 +10938,6 @@
           "file": "shell/notices/NoticeSidebar.tsx",
           "line": 52,
           "column": 79
-        }
-      ]
-    },
-    "4d48b5260020e758": {
-      "source": "开启后优先使用 HTTP/2，若 Cursor 已禁用则保留其设置。关闭后使用 HTTP/1.1。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/harnesses/cursor/CursorProtocolRow.tsx",
-          "line": 34,
-          "column": 15
         }
       ]
     },
@@ -10454,7 +10977,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 276,
+          "line": 277,
           "column": 16
         },
         {
@@ -10582,7 +11105,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 456,
+          "line": 459,
           "column": 21
         }
       ]
@@ -10596,12 +11119,12 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 627,
-          "column": 16
+          "line": 631,
+          "column": 14
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 881,
+          "line": 888,
           "column": 14
         }
       ]
@@ -10668,7 +11191,7 @@
         },
         {
           "file": "features/harnesses/cursor/TabSettingsCard.tsx",
-          "line": 76,
+          "line": 80,
           "column": 41
         },
         {
@@ -10735,6 +11258,18 @@
         }
       ]
     },
+    "4f28ac5b09c97739": {
+      "source": "正在下载并校验官方 CLI…",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 86,
+          "column": 15
+        }
+      ]
+    },
     "4f2f87103cab9ae8": {
       "source": "粘贴 API Key 或凭证 JSON 内容",
       "kind": "text",
@@ -10742,7 +11277,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 242,
+          "line": 245,
           "column": 40
         }
       ]
@@ -10788,6 +11323,18 @@
         }
       ]
     },
+    "4f775dbbdb7d6b07": {
+      "source": "开启委派后，主 Agent 编写的任务文本（可能含代码）会发送给 OpenAI。关闭面板后仍可委派。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 66,
+          "column": 25
+        }
+      ]
+    },
     "4f7e2e8a841649a8": {
       "source": "控制该插件已启用模型向哪些客户端分发；变更后会自动同步已接管客户端的模型列表。",
       "kind": "text",
@@ -10795,7 +11342,7 @@
       "refs": [
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 392,
+          "line": 467,
           "column": 29
         }
       ]
@@ -10838,7 +11385,7 @@
       "refs": [
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 25,
+          "line": 26,
           "column": 52
         }
       ]
@@ -10913,7 +11460,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 352,
+          "line": 372,
           "column": 24
         },
         {
@@ -10985,7 +11532,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 855,
+          "line": 862,
           "column": 16
         },
         {
@@ -11081,7 +11628,7 @@
       "refs": [
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 194,
+          "line": 195,
           "column": 55
         }
       ]
@@ -11169,7 +11716,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 482,
+          "line": 487,
           "column": 55
         }
       ]
@@ -11183,6 +11730,23 @@
           "file": "features/routing-groups/GroupEditor.tsx",
           "line": 129,
           "column": 28
+        }
+      ]
+    },
+    "5385d4c8d7c97903": {
+      "source": "无法从 Google 下载 CLI，请检查网络后重试。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 20,
+          "column": 29
+        },
+        {
+          "file": "features/providers/agents/AntigravityAccounts.tsx",
+          "line": 28,
+          "column": 29
         }
       ]
     },
@@ -11333,17 +11897,17 @@
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 94,
+          "line": 105,
           "column": 12
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 210,
+          "line": 221,
           "column": 5
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 229,
+          "line": 242,
           "column": 24
         },
         {
@@ -11390,6 +11954,18 @@
           "file": "shell/searchItems.ts",
           "line": 24,
           "column": 15
+        }
+      ]
+    },
+    "55c2e5871a4cc4af": {
+      "source": "官方 CLI 无法切换到所选模型。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 31,
+          "column": 26
         }
       ]
     },
@@ -11535,7 +12111,7 @@
       "refs": [
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 83,
+          "line": 84,
           "column": 24
         }
       ]
@@ -11583,7 +12159,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 706,
+          "line": 713,
           "column": 39
         }
       ]
@@ -11637,6 +12213,18 @@
         }
       ]
     },
+    "577df579523ff028": {
+      "source": "开启后，主 Agent 编写的任务文本（可能含代码）会发送给 Google。关闭面板后仍可委派。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 66,
+          "column": 83
+        }
+      ]
+    },
     "57cf47f232a8f472": {
       "source": "安装完成",
       "kind": "text",
@@ -11644,7 +12232,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 606,
+          "line": 635,
           "column": 14
         }
       ]
@@ -11658,6 +12246,23 @@
           "file": "features/harnesses/HarnessStatusCard.tsx",
           "line": 100,
           "column": 27
+        }
+      ]
+    },
+    "58972499351d7e70": {
+      "source": "请先登录 ChatGPT 并选择当前账号。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 13,
+          "column": 56
+        },
+        {
+          "file": "features/providers/PluginProviderDetailView.tsx",
+          "line": 332,
+          "column": 49
         }
       ]
     },
@@ -11704,12 +12309,12 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/TabSettingsCard.tsx",
-          "line": 92,
+          "line": 96,
           "column": 22
         },
         {
           "file": "features/harnesses/cursor/TabSettingsCard.tsx",
-          "line": 99,
+          "line": 103,
           "column": 27
         },
         {
@@ -11852,7 +12457,7 @@
         },
         {
           "file": "features/harnesses/cursor/TabSettingsCard.tsx",
-          "line": 75,
+          "line": 79,
           "column": 41
         },
         {
@@ -11945,6 +12550,18 @@
           "file": "features/harnesses/cursor/CursorHarnessPage.tsx",
           "line": 384,
           "column": 28
+        }
+      ]
+    },
+    "5b4d1c3313a3bfd6": {
+      "source": "暂时无法确认 Google 登录状态，请检查网络后重试。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 26,
+          "column": 26
         }
       ]
     },
@@ -12107,12 +12724,12 @@
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 520,
+          "line": 525,
           "column": 16
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 548,
+          "line": 553,
           "column": 18
         },
         {
@@ -12134,7 +12751,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 772,
+          "line": 786,
           "column": 7
         }
       ]
@@ -12197,6 +12814,18 @@
         }
       ]
     },
+    "5ca44795a26b2ad1": {
+      "source": "事件较多，仅保留最近 512 条，较早的步骤可能缺失。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 69,
+          "column": 30
+        }
+      ]
+    },
     "5ca6730d44152201": {
       "source": "工具",
       "kind": "text",
@@ -12233,6 +12862,18 @@
           "file": "features/routing-groups/PolicyFields.tsx",
           "line": 158,
           "column": 25
+        }
+      ]
+    },
+    "5ce51775a064d714": {
+      "source": "开始诊断",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 107,
+          "column": 36
         }
       ]
     },
@@ -12305,7 +12946,7 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/CursorRestartDialog.tsx",
-          "line": 52,
+          "line": 55,
           "column": 15
         }
       ]
@@ -12394,6 +13035,18 @@
         }
       ]
     },
+    "5ed6604c7ddd372d": {
+      "source": "当前平台没有可用的官方 CLI。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 22,
+          "column": 32
+        }
+      ]
+    },
     "5f12c049c9626bc2": {
       "source": "未保存的密钥仅在本次配置中使用。请核对请求地址。",
       "kind": "text",
@@ -12437,7 +13090,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 388,
+          "line": 408,
           "column": 44
         }
       ]
@@ -12533,7 +13186,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 141,
+          "line": 159,
           "column": 36
         }
       ]
@@ -12556,6 +13209,11 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 688,
+          "column": 20
+        },
+        {
           "file": "features/models/ModelsPage.tsx",
           "line": 32,
           "column": 16
@@ -12567,12 +13225,17 @@
         },
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 307,
+          "line": 272,
+          "column": 12
+        },
+        {
+          "file": "features/providers/PluginProviderDetailView.tsx",
+          "line": 382,
           "column": 26
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 803,
+          "line": 810,
           "column": 22
         },
         {
@@ -12743,6 +13406,16 @@
           "column": 23
         },
         {
+          "file": "features/providers/agents/AntigravityAccounts.tsx",
+          "line": 111,
+          "column": 123
+        },
+        {
+          "file": "features/providers/agents/AntigravityAccounts.tsx",
+          "line": 137,
+          "column": 80
+        },
+        {
           "file": "features/routing-groups/Members.tsx",
           "line": 145,
           "column": 33
@@ -12800,6 +13473,18 @@
         }
       ]
     },
+    "6175daaff088d34b": {
+      "source": "未返回文本。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 167,
+          "column": 73
+        }
+      ]
+    },
     "617b766fa354c60e": {
       "source": "关闭配对",
       "kind": "text",
@@ -12833,7 +13518,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 247,
+          "line": 261,
           "column": 14
         }
       ]
@@ -12881,6 +13566,18 @@
         }
       ]
     },
+    "6258a58f952e23da": {
+      "source": "账号名称，如工作或个人",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AntigravityAccounts.tsx",
+          "line": 124,
+          "column": 24
+        }
+      ]
+    },
     "625bc002b44eef68": {
       "source": "有新记录",
       "kind": "text",
@@ -12912,12 +13609,12 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountPoolSection.tsx",
-          "line": 279,
+          "line": 284,
           "column": 28
         },
         {
           "file": "features/settings/RuntimeModeCard.tsx",
-          "line": 119,
+          "line": 123,
           "column": 47
         },
         {
@@ -12948,20 +13645,8 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 375,
+          "line": 394,
           "column": 35
-        }
-      ]
-    },
-    "62dc4af03d4a38a8": {
-      "source": "启用后可在插件市场一键安装与更新开源社区提供商插件。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 704,
-          "column": 20
         }
       ]
     },
@@ -12972,17 +13657,22 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 153,
+          "line": 98,
           "column": 6
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 215,
+          "line": 164,
+          "column": 6
+        },
+        {
+          "file": "features/calls/CallDetails.tsx",
+          "line": 227,
           "column": 5
         },
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 238,
+          "line": 239,
           "column": 43
         },
         {
@@ -13006,23 +13696,23 @@
       "refs": [
         {
           "file": "features/providers/ProviderList.tsx",
-          "line": 76,
+          "line": 77,
           "column": 30
         },
         {
           "file": "features/providers/ProviderList.tsx",
-          "line": 164,
+          "line": 170,
           "column": 32
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 652,
-          "column": 26
+          "line": 656,
+          "column": 24
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 669,
-          "column": 26
+          "line": 673,
+          "column": 24
         }
       ]
     },
@@ -13033,7 +13723,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 693,
+          "line": 700,
           "column": 12
         }
       ]
@@ -13123,7 +13813,7 @@
         },
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 471,
+          "line": 494,
           "column": 34
         },
         {
@@ -13140,7 +13830,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 732,
+          "line": 739,
           "column": 76
         }
       ]
@@ -13154,6 +13844,18 @@
           "file": "features/harnesses/cursor/CursorCaGate.tsx",
           "line": 37,
           "column": 13
+        }
+      ]
+    },
+    "6419e8512749afeb": {
+      "source": "输入消息，按 Enter 发送，Shift + Enter 换行",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 180,
+          "column": 24
         }
       ]
     },
@@ -13202,8 +13904,25 @@
       "refs": [
         {
           "file": "features/providers/models/ModelChipSelector.tsx",
-          "line": 208,
+          "line": 206,
           "column": 32
+        }
+      ]
+    },
+    "64cffe186be34d37": {
+      "source": "ChatGPT 授权账号",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 427,
+          "column": 27
+        },
+        {
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 429,
+          "column": 24
         }
       ]
     },
@@ -13272,6 +13991,18 @@
         }
       ]
     },
+    "6598b649f50077a4": {
+      "source": "请填写有效的账号名称。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AntigravityAccounts.tsx",
+          "line": 26,
+          "column": 26
+        }
+      ]
+    },
     "65a239f9a2cc0eee": {
       "source": "回收字节",
       "kind": "text",
@@ -13291,13 +14022,25 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 171,
+          "line": 182,
           "column": 6
         },
         {
           "file": "features/calls/CallTable.tsx",
           "line": 80,
           "column": 40
+        }
+      ]
+    },
+    "65a834c7e6d6fa57": {
+      "source": "正在诊断 Cursor",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 95,
+          "column": 30
         }
       ]
     },
@@ -13322,7 +14065,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 461,
+          "line": 487,
           "column": 21
         }
       ]
@@ -13423,7 +14166,7 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/CursorMoltenRelayRow.tsx",
-          "line": 225,
+          "line": 227,
           "column": 17
         }
       ]
@@ -13449,7 +14192,7 @@
       "refs": [
         {
           "file": "features/providers/ProviderList.tsx",
-          "line": 84,
+          "line": 85,
           "column": 33
         }
       ]
@@ -13531,8 +14274,8 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 620,
-          "column": 47
+          "line": 624,
+          "column": 45
         }
       ]
     },
@@ -13636,8 +14379,25 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 156,
+          "line": 167,
           "column": 11
+        },
+        {
+          "file": "features/calls/callSource.ts",
+          "line": 49,
+          "column": 8
+        }
+      ]
+    },
+    "69825922d2da2fda": {
+      "source": "Cursor 模型列表",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentModelsPanel.tsx",
+          "line": 43,
+          "column": 20
         }
       ]
     },
@@ -13883,7 +14643,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 179,
+          "line": 190,
           "column": 19
         }
       ]
@@ -13919,7 +14679,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 930,
+          "line": 938,
           "column": 17
         }
       ]
@@ -13943,7 +14703,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 170,
+          "line": 173,
           "column": 19
         }
       ]
@@ -13955,7 +14715,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 667,
+          "line": 696,
           "column": 15
         }
       ]
@@ -14140,7 +14900,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 346,
+          "line": 365,
           "column": 29
         }
       ]
@@ -14171,6 +14931,18 @@
         }
       ]
     },
+    "6e0057bd569859cf": {
+      "source": "无法写入 CLI 目录，请检查磁盘空间和权限。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 23,
+          "column": 28
+        }
+      ]
+    },
     "6e15bd283c306fc3": {
       "source": "打开日志目录",
       "kind": "text",
@@ -14178,7 +14950,7 @@
       "refs": [
         {
           "file": "features/settings/RuntimeModeCard.tsx",
-          "line": 116,
+          "line": 120,
           "column": 113
         }
       ]
@@ -14207,8 +14979,20 @@
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 657,
-          "column": 47
+          "line": 661,
+          "column": 45
+        }
+      ]
+    },
+    "6e8070af86796e79": {
+      "source": "勾选的模型会在刷新 Cursor 模型列表后显示。设置在此插件的账号间共用，不影响独立对话和子 Agent。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentModelsPanel.tsx",
+          "line": 51,
+          "column": 10
         }
       ]
     },
@@ -14219,25 +15003,13 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 192,
+          "line": 195,
           "column": 15
         },
         {
           "file": "features/settings/AboutSettingsSection.tsx",
           "line": 107,
           "column": 17
-        }
-      ]
-    },
-    "6e88ead4c7cbb2dd": {
-      "source": "本地导出已筛选的启动日志和运行状态。只有确认上传后才会发送。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/settings/RuntimeModeCard.tsx",
-          "line": 109,
-          "column": 21
         }
       ]
     },
@@ -14285,12 +15057,12 @@
         },
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 463,
+          "line": 538,
           "column": 25
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 489,
+          "line": 494,
           "column": 15
         }
       ]
@@ -14336,6 +15108,35 @@
         }
       ]
     },
+    "6f2158c51096dd10": {
+      "source": "ChatGPT 授权已保存。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 343,
+          "column": 35
+        },
+        {
+          "file": "features/providers/accounts/AccountAddDrawer.tsx",
+          "line": 405,
+          "column": 33
+        }
+      ]
+    },
+    "6f25b77152a555e4": {
+      "source": "正在切换模型…",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 89,
+          "column": 12
+        }
+      ]
+    },
     "6f585d95a7dfa2a2": {
       "source": "配置文件与本机网关",
       "kind": "text",
@@ -14345,6 +15146,18 @@
           "file": "features/harnesses/HarnessStatusCard.tsx",
           "line": 93,
           "column": 16
+        }
+      ]
+    },
+    "6f68030f958c1a40": {
+      "source": "本地请求处理失败，请对照调用记录检查供应商和模型。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 65,
+          "column": 34
         }
       ]
     },
@@ -14443,7 +15256,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 48,
+          "line": 63,
           "column": 76
         }
       ]
@@ -14527,7 +15340,7 @@
       "refs": [
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 138,
+          "line": 140,
           "column": 17
         }
       ]
@@ -14619,7 +15432,7 @@
       "refs": [
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 21,
+          "line": 22,
           "column": 44
         }
       ]
@@ -14679,7 +15492,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 129,
+          "line": 140,
           "column": 13
         }
       ]
@@ -14755,7 +15568,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 156,
+          "line": 167,
           "column": 67
         }
       ]
@@ -14769,7 +15582,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 595,
+          "line": 624,
           "column": 11
         },
         {
@@ -14866,7 +15679,7 @@
       "refs": [
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 130,
+          "line": 132,
           "column": 28
         }
       ]
@@ -14880,6 +15693,18 @@
           "file": "features/harnesses/cursor/CursorHarnessPage.tsx",
           "line": 182,
           "column": 27
+        }
+      ]
+    },
+    "7617218811e0a3fa": {
+      "source": "本机默认账号",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AntigravityAccounts.tsx",
+          "line": 91,
+          "column": 49
         }
       ]
     },
@@ -14909,8 +15734,8 @@
         },
         {
           "file": "ui/Modal.tsx",
-          "line": 166,
-          "column": 38
+          "line": 189,
+          "column": 40
         }
       ]
     },
@@ -15250,7 +16075,7 @@
       "refs": [
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 143,
+          "line": 145,
           "column": 18
         }
       ]
@@ -15359,15 +16184,15 @@
         }
       ]
     },
-    "7aaa786de9040db7": {
-      "source": "下一步只在本机检查运行状态、启动日志和备注。请勿填写密钥、个人信息或对话内容。",
+    "7aad16d7c1915050": {
+      "source": "已保留 HTTP/2 偏好。下次连接将使用 HTTP/1.1，重启 Cursor 后新建对话即可验证。",
       "kind": "text",
       "placeholders": [],
       "refs": [
         {
-          "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 144,
-          "column": 16
+          "file": "features/harnesses/cursor/CursorProtocolRow.tsx",
+          "line": 35,
+          "column": 17
         }
       ]
     },
@@ -15402,7 +16227,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 571,
+          "line": 576,
           "column": 28
         }
       ]
@@ -15433,6 +16258,30 @@
           "file": "features/harnesses/cursor/CursorSelfTestDialog.tsx",
           "line": 50,
           "column": 35
+        }
+      ]
+    },
+    "7b69135998c074d1": {
+      "source": "要在 Cursor 中使用 Antigravity，请开启下方所需的功能。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 129,
+          "column": 62
+        }
+      ]
+    },
+    "7b7773cdb6474f77": {
+      "source": "发送给 Codex",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 179,
+          "column": 31
         }
       ]
     },
@@ -15479,7 +16328,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 702,
+          "line": 709,
           "column": 14
         }
       ]
@@ -15520,7 +16369,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 819,
+          "line": 833,
           "column": 14
         }
       ]
@@ -15544,7 +16393,12 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/CursorMoltenRelayRow.tsx",
-          "line": 204,
+          "line": 182,
+          "column": 50
+        },
+        {
+          "file": "features/harnesses/cursor/CursorMoltenRelayRow.tsx",
+          "line": 206,
           "column": 57
         }
       ]
@@ -15557,8 +16411,13 @@
       ],
       "refs": [
         {
+          "file": "features/providers/agents/AgentModelsPanel.tsx",
+          "line": 73,
+          "column": 22
+        },
+        {
           "file": "features/providers/models/ModelChipSelector.tsx",
-          "line": 139,
+          "line": 140,
           "column": 18
         }
       ]
@@ -15587,7 +16446,7 @@
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 973,
+          "line": 981,
           "column": 67
         }
       ]
@@ -15601,6 +16460,20 @@
           "file": "features/calls/CallsPage.tsx",
           "line": 200,
           "column": 19
+        }
+      ]
+    },
+    "7d25db50b6f11242": {
+      "source": "公益 TAB 服务超时或不可用，可在「{client} → 功能」中切换直连或自定义服务。",
+      "kind": "template",
+      "placeholders": [
+        "client"
+      ],
+      "refs": [
+        {
+          "file": "shell/ConnectedNavigation.tsx",
+          "line": 133,
+          "column": 9
         }
       ]
     },
@@ -15626,7 +16499,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 230,
+          "line": 233,
           "column": 15
         }
       ]
@@ -15640,7 +16513,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 857,
+          "line": 864,
           "column": 10
         }
       ]
@@ -15845,7 +16718,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountCard.tsx",
-          "line": 102,
+          "line": 104,
           "column": 29
         }
       ]
@@ -15869,7 +16742,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 478,
+          "line": 481,
           "column": 46
         },
         {
@@ -15920,7 +16793,7 @@
       "refs": [
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 122,
+          "line": 123,
           "column": 16
         }
       ]
@@ -15978,6 +16851,18 @@
         }
       ]
     },
+    "8078ade3ee09fe77": {
+      "source": "近期 Cursor 诊断",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 75,
+          "column": 41
+        }
+      ]
+    },
     "807d78b4bc1321eb": {
       "source": "当前中继节点",
       "kind": "text",
@@ -16011,7 +16896,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 37,
+          "line": 39,
           "column": 18
         }
       ]
@@ -16023,13 +16908,25 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 631,
-          "column": 59
+          "line": 637,
+          "column": 108
         },
         {
           "file": "features/harnesses/cursor/CursorCaCard.tsx",
           "line": 212,
           "column": 60
+        }
+      ]
+    },
+    "80bd2abe0e7596db": {
+      "source": "请在系统浏览器中完成 Google 登录。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 87,
+          "column": 12
         }
       ]
     },
@@ -16052,7 +16949,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 457,
+          "line": 460,
           "column": 21
         },
         {
@@ -16062,7 +16959,7 @@
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 762,
+          "line": 769,
           "column": 22
         },
         {
@@ -16103,22 +17000,22 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 480,
+          "line": 483,
           "column": 36
         },
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 484,
+          "line": 487,
           "column": 29
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 239,
+          "line": 258,
           "column": 16
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 679,
+          "line": 708,
           "column": 14
         }
       ]
@@ -16171,6 +17068,18 @@
         }
       ]
     },
+    "81b0c3c9fe6bba39": {
+      "source": "有推理请求直接透传给 Cursor，请检查代理启动方式和协议。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 61,
+          "column": 32
+        }
+      ]
+    },
     "81c361dc93a78061": {
       "source": "网关离线，重试中",
       "kind": "text",
@@ -16190,7 +17099,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 734,
+          "line": 748,
           "column": 25
         }
       ]
@@ -16214,7 +17123,7 @@
       "refs": [
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 15,
+          "line": 16,
           "column": 38
         }
       ]
@@ -16388,7 +17297,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 518,
+          "line": 523,
           "column": 38
         }
       ]
@@ -16434,6 +17343,18 @@
         }
       ]
     },
+    "83b87301d2120bb1": {
+      "source": "已拒绝工具权限请求。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 168,
+          "column": 62
+        }
+      ]
+    },
     "83c4efccd9a6bf69": {
       "source": "连通性测试已取消：成功 {successful}，失败 {failed}",
       "kind": "template",
@@ -16446,6 +17367,18 @@
           "file": "features/models/useModelTests.ts",
           "line": 80,
           "column": 11
+        }
+      ]
+    },
+    "83de2eb94948f71b": {
+      "source": "清除诊断结果",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 110,
+          "column": 34
         }
       ]
     },
@@ -16488,7 +17421,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 791,
+          "line": 805,
           "column": 19
         }
       ]
@@ -16770,12 +17703,12 @@
       "refs": [
         {
           "file": "features/calls/callSource.ts",
-          "line": 39,
+          "line": 85,
           "column": 43
         },
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 231,
+          "line": 232,
           "column": 47
         },
         {
@@ -16797,7 +17730,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 344,
+          "line": 364,
           "column": 36
         }
       ]
@@ -16920,6 +17853,18 @@
         }
       ]
     },
+    "86bd5430c70d4592": {
+      "source": "未安装 CLI",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 69,
+          "column": 14
+        }
+      ]
+    },
     "86cb2216040a0463": {
       "source": "留空时按推理强度或模型默认策略思考。",
       "kind": "text",
@@ -16938,8 +17883,13 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/providers/agents/AgentModelsPanel.tsx",
+          "line": 47,
+          "column": 46
+        },
+        {
           "file": "features/providers/models/ModelChipSelector.tsx",
-          "line": 124,
+          "line": 125,
           "column": 39
         }
       ]
@@ -16974,24 +17924,19 @@
       "placeholders": [],
       "refs": [
         {
-          "file": "features/calls/CallDetails.tsx",
-          "line": 103,
-          "column": 63
+          "file": "features/calls/callSource.ts",
+          "line": 25,
+          "column": 49
         },
         {
           "file": "features/calls/callSource.ts",
-          "line": 77,
+          "line": 123,
           "column": 12
         },
         {
           "file": "features/calls/CallTable.tsx",
           "line": 14,
           "column": 48
-        },
-        {
-          "file": "features/calls/CallTable.tsx",
-          "line": 68,
-          "column": 71
         },
         {
           "file": "shared/utils/modelOptions.tsx",
@@ -17007,7 +17952,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 705,
+          "line": 719,
           "column": 10
         }
       ]
@@ -17086,7 +18031,7 @@
       "refs": [
         {
           "file": "features/settings/RuntimeModeCard.tsx",
-          "line": 78,
+          "line": 81,
           "column": 22
         }
       ]
@@ -17192,7 +18137,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 813,
+          "line": 827,
           "column": 14
         }
       ]
@@ -17243,7 +18188,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 134,
+          "line": 145,
           "column": 21
         },
         {
@@ -17341,7 +18286,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountPoolSection.tsx",
-          "line": 247,
+          "line": 248,
           "column": 14
         },
         {
@@ -17481,7 +18426,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 109,
+          "line": 120,
           "column": 6
         }
       ]
@@ -17505,7 +18450,7 @@
       "refs": [
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 23,
+          "line": 24,
           "column": 82
         }
       ]
@@ -17541,12 +18486,12 @@
       "refs": [
         {
           "file": "features/calls/callSource.ts",
-          "line": 42,
+          "line": 88,
           "column": 41
         },
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 232,
+          "line": 233,
           "column": 45
         }
       ]
@@ -17560,6 +18505,20 @@
           "file": "features/harnesses/cursor/CursorCaCard.tsx",
           "line": 159,
           "column": 12
+        }
+      ]
+    },
+    "8c4067368d9d6e82": {
+      "source": "GitHub 插件 ({count})",
+      "kind": "template",
+      "placeholders": [
+        "count"
+      ],
+      "refs": [
+        {
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 166,
+          "column": 41
         }
       ]
     },
@@ -17608,7 +18567,7 @@
       "refs": [
         {
           "file": "features/providers/models/ModelChipSelector.tsx",
-          "line": 228,
+          "line": 226,
           "column": 21
         }
       ]
@@ -17656,8 +18615,18 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 103,
+          "line": 114,
           "column": 6
+        },
+        {
+          "file": "features/calls/CallDetails.tsx",
+          "line": 224,
+          "column": 16
+        },
+        {
+          "file": "features/calls/callSource.ts",
+          "line": 37,
+          "column": 8
         },
         {
           "file": "features/calls/CallTable.tsx",
@@ -17673,7 +18642,7 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/CursorMoltenRelayRow.tsx",
-          "line": 215,
+          "line": 217,
           "column": 15
         }
       ]
@@ -17846,6 +18815,18 @@
         }
       ]
     },
+    "8eb45b483d55ab6e": {
+      "source": "要在 Cursor 中使用 Codex，请开启下方所需的功能。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 129,
+          "column": 23
+        }
+      ]
+    },
     "8eb9fde84ae48857": {
       "source": "设置 Web 权限",
       "kind": "text",
@@ -17869,8 +18850,13 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/providers/agents/AgentModelsPanel.tsx",
+          "line": 80,
+          "column": 68
+        },
+        {
           "file": "features/providers/models/ModelChipSelector.tsx",
-          "line": 167,
+          "line": 168,
           "column": 30
         },
         {
@@ -17945,7 +18931,7 @@
         },
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 471,
+          "line": 494,
           "column": 23
         },
         {
@@ -17960,7 +18946,7 @@
         },
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 117,
+          "line": 118,
           "column": 35
         },
         {
@@ -17994,7 +18980,7 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/TabSettingsCard.tsx",
-          "line": 67,
+          "line": 71,
           "column": 19
         }
       ]
@@ -18006,7 +18992,7 @@
       "refs": [
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 25,
+          "line": 26,
           "column": 20
         }
       ]
@@ -18082,7 +19068,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 995,
+          "line": 1003,
           "column": 21
         }
       ]
@@ -18106,7 +19092,7 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/CursorMoltenRelayRow.tsx",
-          "line": 111,
+          "line": 112,
           "column": 19
         }
       ]
@@ -18152,6 +19138,18 @@
         }
       ]
     },
+    "90f5ae323468809b": {
+      "source": "Cursor 可直接使用下方已开启的功能，无需打开独立对话。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 128,
+          "column": 15
+        }
+      ]
+    },
     "910a27d5d49cf0b0": {
       "source": "经中继",
       "kind": "text",
@@ -18193,7 +19191,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 585,
+          "line": 614,
           "column": 14
         }
       ]
@@ -18241,8 +19239,25 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountPoolSection.tsx",
-          "line": 256,
+          "line": 257,
           "column": 38
+        },
+        {
+          "file": "features/providers/agents/AntigravityAccounts.tsx",
+          "line": 101,
+          "column": 100
+        }
+      ]
+    },
+    "91b8924e75cc0fe7": {
+      "source": "在 Cursor 模型列表中显示 Antigravity",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 57,
+          "column": 59
         }
       ]
     },
@@ -18291,7 +19306,7 @@
       "refs": [
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 356,
+          "line": 431,
           "column": 29
         }
       ]
@@ -18305,9 +19320,26 @@
       ],
       "refs": [
         {
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 438,
+          "column": 12
+        },
+        {
           "file": "features/settings/StorageSettingsSection.tsx",
           "line": 1015,
           "column": 16
+        }
+      ]
+    },
+    "92562e639230d5f4": {
+      "source": "会话已超时，请重新连接。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 27,
+          "column": 28
         }
       ]
     },
@@ -18323,6 +19355,23 @@
         }
       ]
     },
+    "9275a3487b1bd2e1": {
+      "source": "Google 登录未完成，请重新连接。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 24,
+          "column": 26
+        },
+        {
+          "file": "features/providers/agents/AntigravityAccounts.tsx",
+          "line": 32,
+          "column": 28
+        }
+      ]
+    },
     "92845d3b531d9fec": {
       "source": "每周",
       "kind": "text",
@@ -18330,7 +19379,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 745,
+          "line": 774,
           "column": 39
         }
       ]
@@ -18373,12 +19422,12 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 183,
+          "line": 186,
           "column": 15
         },
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 190,
+          "line": 193,
           "column": 15
         },
         {
@@ -18458,7 +19507,7 @@
       "refs": [
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 436,
+          "line": 511,
           "column": 75
         }
       ]
@@ -18649,7 +19698,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 817,
+          "line": 831,
           "column": 14
         }
       ]
@@ -18704,7 +19753,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 685,
+          "line": 699,
           "column": 19
         }
       ]
@@ -18744,8 +19793,13 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/providers/agents/AgentModelsPanel.tsx",
+          "line": 47,
+          "column": 33
+        },
+        {
           "file": "features/providers/models/ModelChipSelector.tsx",
-          "line": 124,
+          "line": 125,
           "column": 26
         },
         {
@@ -18764,6 +19818,18 @@
           "file": "features/settings/StorageSettingsSection.tsx",
           "line": 490,
           "column": 43
+        }
+      ]
+    },
+    "957244cdb9f232ab": {
+      "source": "重新登录",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 79,
+          "column": 14
         }
       ]
     },
@@ -18861,7 +19927,7 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/TabSettingsCard.tsx",
-          "line": 72,
+          "line": 76,
           "column": 24
         },
         {
@@ -18903,8 +19969,8 @@
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 637,
-          "column": 18
+          "line": 641,
+          "column": 16
         },
         {
           "file": "shell/DirectoryPage.tsx",
@@ -18980,7 +20046,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 315,
+          "line": 335,
           "column": 42
         }
       ]
@@ -18992,7 +20058,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountPoolSection.tsx",
-          "line": 256,
+          "line": 257,
           "column": 24
         }
       ]
@@ -19227,7 +20293,7 @@
       "refs": [
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 136,
+          "line": 138,
           "column": 16
         }
       ]
@@ -19284,7 +20350,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 714,
+          "line": 721,
           "column": 22
         },
         {
@@ -19341,6 +20407,18 @@
           "file": "features/models/ModelList.tsx",
           "line": 387,
           "column": 34
+        }
+      ]
+    },
+    "992e3b938f66e4ae": {
+      "source": "正在启动 Antigravity CLI…",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 85,
+          "column": 55
         }
       ]
     },
@@ -19478,12 +20556,12 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 733,
+          "line": 762,
           "column": 18
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 737,
+          "line": 766,
           "column": 24
         }
       ]
@@ -19524,7 +20602,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 123,
+          "line": 134,
           "column": 13
         }
       ]
@@ -19536,7 +20614,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 600,
+          "line": 629,
           "column": 14
         }
       ]
@@ -19574,6 +20652,18 @@
           "file": "features/providers/accounts/ResourceActionModal.tsx",
           "line": 38,
           "column": 9
+        }
+      ]
+    },
+    "9a92b766a486409f": {
+      "source": "正在准备独立登录，请在浏览器中完成 Google 授权。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AntigravityAccounts.tsx",
+          "line": 133,
+          "column": 11
         }
       ]
     },
@@ -19738,8 +20828,20 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 528,
+          "line": 551,
           "column": 14
+        }
+      ]
+    },
+    "9bdc1ebab49b3108": {
+      "source": "首次使用会从 Google 下载并校验官方 Antigravity CLI，然后打开登录页面。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 124,
+          "column": 132
         }
       ]
     },
@@ -19750,8 +20852,20 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 442,
+          "line": 445,
           "column": 40
+        }
+      ]
+    },
+    "9bffccc426a4d8ca": {
+      "source": "请在 Cursor 中复现问题，再回来结束诊断。10 分钟后自动结束。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 97,
+          "column": 19
         }
       ]
     },
@@ -19786,8 +20900,18 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 151,
+          "line": 162,
           "column": 6
+        },
+        {
+          "file": "features/calls/CallDetails.tsx",
+          "line": 224,
+          "column": 27
+        },
+        {
+          "file": "features/calls/callSource.ts",
+          "line": 38,
+          "column": 8
         },
         {
           "file": "features/calls/CallTable.tsx",
@@ -19841,7 +20965,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 360,
+          "line": 363,
           "column": 32
         }
       ]
@@ -19880,7 +21004,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 354,
+          "line": 374,
           "column": 24
         }
       ]
@@ -19940,12 +21064,12 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 727,
+          "line": 741,
           "column": 9
         },
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 774,
+          "line": 788,
           "column": 9
         }
       ]
@@ -19998,7 +21122,7 @@
         },
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 391,
+          "line": 466,
           "column": 30
         },
         {
@@ -20039,7 +21163,7 @@
       "refs": [
         {
           "file": "features/settings/RuntimeModeCard.tsx",
-          "line": 116,
+          "line": 120,
           "column": 96
         }
       ]
@@ -20121,6 +21245,20 @@
         }
       ]
     },
+    "9ecdf6c9fcd02f93": {
+      "source": "无法连接 Antigravity CLI（{code}）。",
+      "kind": "template",
+      "placeholders": [
+        "code"
+      ],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 32,
+          "column": 21
+        }
+      ]
+    },
     "9ed11266ead88f5b": {
       "source": "正在验证插件运行时下载文件",
       "kind": "text",
@@ -20128,7 +21266,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 815,
+          "line": 829,
           "column": 14
         }
       ]
@@ -20154,23 +21292,23 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 110,
+          "line": 113,
           "column": 18
         },
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 203,
+          "line": 206,
           "column": 18
         },
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 333,
-          "column": 22
+          "line": 339,
+          "column": 62
         },
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 395,
-          "column": 20
+          "line": 401,
+          "column": 60
         },
         {
           "file": "features/providers/accounts/AccountPoolSection.tsx",
@@ -20210,7 +21348,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 724,
+          "line": 731,
           "column": 31
         }
       ]
@@ -20234,7 +21372,7 @@
       "refs": [
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 118,
+          "line": 119,
           "column": 49
         }
       ]
@@ -20285,7 +21423,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 589,
+          "line": 618,
           "column": 19
         },
         {
@@ -20302,22 +21440,22 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 377,
+          "line": 380,
           "column": 24
         },
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 683,
+          "line": 697,
           "column": 17
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 373,
+          "line": 392,
           "column": 33
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 490,
+          "line": 516,
           "column": 78
         }
       ]
@@ -20336,6 +21474,18 @@
         }
       ]
     },
+    "a0c7716669b5ded0": {
+      "source": "你",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 165,
+          "column": 60
+        }
+      ]
+    },
     "a0d012a01f24732b": {
       "source": "新建供应商",
       "kind": "text",
@@ -20343,12 +21493,12 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 607,
-          "column": 44
+          "line": 611,
+          "column": 42
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 873,
+          "line": 880,
           "column": 47
         }
       ]
@@ -20442,6 +21592,18 @@
         }
       ]
     },
+    "a1d47d56dce30cf3": {
+      "source": "观察到本地回合完成。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 66,
+          "column": 36
+        }
+      ]
+    },
     "a1e1351a54b9b6ea": {
       "source": "草稿已保留，重新连接后请核对并保存",
       "kind": "text",
@@ -20449,7 +21611,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 293,
+          "line": 296,
           "column": 15
         },
         {
@@ -20471,6 +21633,18 @@
         }
       ]
     },
+    "a2354f1591e4602f": {
+      "source": "独立桌面助手",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/plugin.ts",
+          "line": 14,
+          "column": 50
+        }
+      ]
+    },
     "a2453701c6310b9a": {
       "source": "选择文件导入",
       "kind": "text",
@@ -20478,7 +21652,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 254,
+          "line": 257,
           "column": 12
         }
       ]
@@ -20577,6 +21751,18 @@
         }
       ]
     },
+    "a2db9ae18fe34476": {
+      "source": "模型同步失败，请重试。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentModelsPanel.tsx",
+          "line": 67,
+          "column": 81
+        }
+      ]
+    },
     "a3030bf8f16dc63c": {
       "source": "保存",
       "kind": "text",
@@ -20584,7 +21770,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 681,
+          "line": 710,
           "column": 20
         },
         {
@@ -20629,13 +21815,18 @@
         },
         {
           "file": "features/harnesses/cursor/TabSettingsCard.tsx",
-          "line": 84,
+          "line": 88,
           "column": 45
         },
         {
           "file": "features/models/ModelSettingsModal.tsx",
           "line": 202,
           "column": 20
+        },
+        {
+          "file": "features/providers/agents/AntigravityAccounts.tsx",
+          "line": 126,
+          "column": 49
         },
         {
           "file": "features/routing-groups/GroupEditor.tsx",
@@ -20674,7 +21865,7 @@
         },
         {
           "file": "ui/Modal.tsx",
-          "line": 70,
+          "line": 83,
           "column": 17
         }
       ]
@@ -20688,7 +21879,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 447,
+          "line": 452,
           "column": 15
         }
       ]
@@ -20717,6 +21908,18 @@
         }
       ]
     },
+    "a3603c2875c86943": {
+      "source": "Cursor 请求诊断",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 95,
+          "column": 49
+        }
+      ]
+    },
     "a37778f17c5f3ee5": {
       "source": "已取消",
       "kind": "text",
@@ -20724,7 +21927,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 246,
+          "line": 247,
           "column": 44
         },
         {
@@ -20815,18 +22018,6 @@
           "file": "features/providers/ProviderIconPicker.tsx",
           "line": 499,
           "column": 48
-        }
-      ]
-    },
-    "a3e04d0d16bbca83": {
-      "source": "使用内置多节点公益 TAB 服务，自动切换可用节点；若不可用可随时切回直连。",
-      "kind": "text",
-      "placeholders": [],
-      "refs": [
-        {
-          "file": "features/onboarding/InitialSettings.tsx",
-          "line": 76,
-          "column": 11
         }
       ]
     },
@@ -20951,27 +22142,32 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 105,
+          "line": 97,
           "column": 25
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 213,
+          "line": 116,
+          "column": 25
+        },
+        {
+          "file": "features/calls/CallDetails.tsx",
+          "line": 225,
           "column": 5
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 231,
+          "line": 244,
           "column": 27
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 353,
+          "line": 373,
           "column": 24
         },
         {
           "file": "features/calls/CallDetailsPage.tsx",
-          "line": 121,
+          "line": 122,
           "column": 69
         },
         {
@@ -21038,7 +22234,7 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/CursorMoltenRelayRow.tsx",
-          "line": 116,
+          "line": 117,
           "column": 17
         }
       ]
@@ -21067,7 +22263,7 @@
       "refs": [
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 349,
+          "line": 424,
           "column": 20
         }
       ]
@@ -21079,7 +22275,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 346,
+          "line": 366,
           "column": 43
         }
       ]
@@ -21103,6 +22299,18 @@
           "file": "features/harnesses/CodexHarnessPage.tsx",
           "line": 251,
           "column": 64
+        }
+      ]
+    },
+    "a6c84e28de54a6ac": {
+      "source": "诊断已结束。可在下方导出或预览上传。清除结果后恢复近期记录。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 93,
+          "column": 17
         }
       ]
     },
@@ -21190,12 +22398,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetailsPage.tsx",
-          "line": 103,
+          "line": 104,
           "column": 18
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 273,
+          "line": 292,
           "column": 24
         },
         {
@@ -21212,7 +22420,7 @@
       "refs": [
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 380,
+          "line": 455,
           "column": 68
         }
       ]
@@ -21231,6 +22439,18 @@
           "file": "features/providers/ProviderConnectionPanel.tsx",
           "line": 251,
           "column": 20
+        }
+      ]
+    },
+    "a76e6d0af4a7248e": {
+      "source": "下载并登录",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 77,
+          "column": 41
         }
       ]
     },
@@ -21291,7 +22511,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 608,
+          "line": 637,
           "column": 14
         }
       ]
@@ -21315,12 +22535,12 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 168,
+          "line": 187,
           "column": 45
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 260,
+          "line": 279,
           "column": 21
         },
         {
@@ -21335,6 +22555,11 @@
       "kind": "text",
       "placeholders": [],
       "refs": [
+        {
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 637,
+          "column": 72
+        },
         {
           "file": "features/models/catalog.ts",
           "line": 83,
@@ -21357,23 +22582,23 @@
         },
         {
           "file": "features/providers/ProviderList.tsx",
-          "line": 149,
+          "line": 155,
           "column": 31
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 386,
+          "line": 389,
           "column": 72
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 648,
-          "column": 62
+          "line": 652,
+          "column": 60
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 665,
-          "column": 70
+          "line": 669,
+          "column": 68
         },
         {
           "file": "features/routing-groups/routing.ts",
@@ -21474,17 +22699,22 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 148,
+          "line": 95,
+          "column": 6
+        },
+        {
+          "file": "features/calls/CallDetails.tsx",
+          "line": 159,
           "column": 12
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 212,
+          "line": 223,
           "column": 5
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 233,
+          "line": 246,
           "column": 53
         },
         {
@@ -21518,7 +22748,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 185,
+          "line": 196,
           "column": 21
         }
       ]
@@ -21554,7 +22784,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 723,
+          "line": 730,
           "column": 36
         },
         {
@@ -21680,7 +22910,7 @@
         },
         {
           "file": "features/providers/ProviderList.tsx",
-          "line": 151,
+          "line": 157,
           "column": 33
         },
         {
@@ -21726,67 +22956,67 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 375,
+          "line": 378,
           "column": 22
         },
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 609,
+          "line": 613,
           "column": 33
         },
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 665,
+          "line": 671,
           "column": 37
         },
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 674,
+          "line": 680,
           "column": 35
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 280,
+          "line": 299,
           "column": 45
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 360,
+          "line": 379,
           "column": 45
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 371,
+          "line": 390,
           "column": 31
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 394,
+          "line": 413,
           "column": 45
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 401,
+          "line": 420,
           "column": 45
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 482,
+          "line": 508,
           "column": 47
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 490,
+          "line": 516,
           "column": 47
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 501,
+          "line": 527,
           "column": 47
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 505,
+          "line": 531,
           "column": 47
         }
       ]
@@ -21840,8 +23070,13 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/providers/agents/AgentModelsPanel.tsx",
+          "line": 86,
+          "column": 82
+        },
+        {
           "file": "features/providers/models/ModelChipSelector.tsx",
-          "line": 179,
+          "line": 180,
           "column": 20
         },
         {
@@ -21961,7 +23196,7 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/CursorMoltenRelayRow.tsx",
-          "line": 103,
+          "line": 104,
           "column": 19
         }
       ]
@@ -22036,7 +23271,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetailsPage.tsx",
-          "line": 85,
+          "line": 86,
           "column": 37
         }
       ]
@@ -22104,7 +23339,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 181,
+          "line": 192,
           "column": 21
         }
       ]
@@ -22128,7 +23363,7 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/CursorMoltenRelayRow.tsx",
-          "line": 107,
+          "line": 108,
           "column": 19
         }
       ]
@@ -22169,18 +23404,23 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 260,
+          "line": 261,
           "column": 32
         },
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 263,
+          "line": 264,
           "column": 25
         },
         {
           "file": "features/providers/accounts/AccountCard.tsx",
-          "line": 102,
+          "line": 104,
           "column": 41
+        },
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 104,
+          "column": 85
         },
         {
           "file": "features/usage/overview/OverviewTimeRangeFilter.tsx",
@@ -22221,6 +23461,23 @@
         }
       ]
     },
+    "af6e7faba361aee0": {
+      "source": "新增账号不会切换当前账号。切换会结束正在运行的任务和独立对话，Cursor 下次提问时会带上部分历史。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AntigravityAccounts.tsx",
+          "line": 134,
+          "column": 11
+        },
+        {
+          "file": "features/providers/PluginProviderDetailView.tsx",
+          "line": 315,
+          "column": 35
+        }
+      ]
+    },
     "af83dd15c204a9c8": {
       "source": "检测到 Cursor 正在运行，立即重启即可生效；也可以稍后手动重启。",
       "kind": "text",
@@ -22228,7 +23485,7 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/CursorMoltenRelayRow.tsx",
-          "line": 231,
+          "line": 233,
           "column": 15
         }
       ]
@@ -22240,7 +23497,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 38,
+          "line": 40,
           "column": 49
         },
         {
@@ -22293,7 +23550,7 @@
       "refs": [
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 113,
+          "line": 114,
           "column": 29
         }
       ]
@@ -22315,7 +23572,7 @@
         },
         {
           "file": "features/harnesses/cursor/TabSettingsCard.tsx",
-          "line": 74,
+          "line": 78,
           "column": 41
         }
       ]
@@ -22339,7 +23596,7 @@
       "refs": [
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 418,
+          "line": 493,
           "column": 44
         }
       ]
@@ -22545,6 +23802,18 @@
         }
       ]
     },
+    "b1f24997c19c88bc": {
+      "source": "关闭面板会结束独立对话。子任务使用独立目录，工具授权请求会被拒绝。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 65,
+          "column": 24
+        }
+      ]
+    },
     "b21cbac14c691e39": {
       "source": "查看调用记录",
       "kind": "text",
@@ -22593,7 +23862,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 542,
+          "line": 547,
           "column": 40
         }
       ]
@@ -22622,12 +23891,12 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 732,
+          "line": 746,
           "column": 7
         },
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 799,
+          "line": 813,
           "column": 72
         }
       ]
@@ -22805,7 +24074,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 141,
+          "line": 152,
           "column": 6
         }
       ]
@@ -22858,7 +24127,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 730,
+          "line": 744,
           "column": 11
         }
       ]
@@ -22910,12 +24179,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 152,
+          "line": 163,
           "column": 59
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 172,
+          "line": 183,
           "column": 40
         },
         {
@@ -22926,6 +24195,23 @@
         {
           "file": "features/calls/CallTable.tsx",
           "line": 81,
+          "column": 84
+        }
+      ]
+    },
+    "b532971b3831576b": {
+      "source": "请先启用插件。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentModelsPanel.tsx",
+          "line": 54,
+          "column": 40
+        },
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 49,
           "column": 84
         }
       ]
@@ -23017,6 +24303,18 @@
         }
       ]
     },
+    "b6670b240b2ed16e": {
+      "source": "正在启动 Codex App Server…",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 85,
+          "column": 25
+        }
+      ]
+    },
     "b67e408132f4dbd7": {
       "source": "确定要清理全部统计数据吗？",
       "kind": "text",
@@ -23060,7 +24358,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 184,
+          "line": 203,
           "column": 29
         }
       ]
@@ -23074,7 +24372,7 @@
       "refs": [
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 139,
+          "line": 149,
           "column": 17
         }
       ]
@@ -23209,6 +24507,18 @@
         }
       ]
     },
+    "b78c10ed5b8ec3b4": {
+      "source": "下一步在本机检查状态、日志、匿名请求链路和备注。请勿填写密钥、个人信息或对话内容。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/DiagnosticsUploadModal.tsx",
+          "line": 146,
+          "column": 16
+        }
+      ]
+    },
     "b7ba83c87d0dd197": {
       "source": "正在执行的回合不受影响。",
       "kind": "text",
@@ -23218,6 +24528,18 @@
           "file": "features/routing-groups/RoutingGroupsPage.tsx",
           "line": 765,
           "column": 19
+        }
+      ]
+    },
+    "b7c5129aabb70b5f": {
+      "source": "打开独立对话",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 80,
+          "column": 17
         }
       ]
     },
@@ -23250,6 +24572,18 @@
         }
       ]
     },
+    "b83fdfb9407a50fc": {
+      "source": "请在 CR BYOK 桌面应用中打开此助手。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 49,
+          "column": 54
+        }
+      ]
+    },
     "b847bc49de7dc248": {
       "source": "已设为不自动打开浏览器，可等待插件隔离窗口弹出或手动点击「打开授权网页」。",
       "kind": "text",
@@ -23257,7 +24591,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 533,
+          "line": 556,
           "column": 40
         }
       ]
@@ -23269,7 +24603,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 96,
+          "line": 107,
           "column": 12
         }
       ]
@@ -23305,12 +24639,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetailsPage.tsx",
-          "line": 55,
+          "line": 56,
           "column": 12
         },
         {
           "file": "features/calls/CallDetailsPage.tsx",
-          "line": 67,
+          "line": 68,
           "column": 81
         },
         {
@@ -23344,13 +24678,18 @@
           "column": 14
         },
         {
+          "file": "features/providers/agents/AntigravityAccounts.tsx",
+          "line": 100,
+          "column": 100
+        },
+        {
           "file": "features/providers/models/ModelChipSelector.tsx",
-          "line": 252,
+          "line": 250,
           "column": 48
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 925,
+          "line": 933,
           "column": 62
         },
         {
@@ -23370,7 +24709,7 @@
         },
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 118,
+          "line": 119,
           "column": 26
         },
         {
@@ -23491,7 +24830,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 104,
+          "line": 115,
           "column": 6
         }
       ]
@@ -23544,7 +24883,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 727,
+          "line": 756,
           "column": 16
         },
         {
@@ -23559,7 +24898,7 @@
         },
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 384,
+          "line": 459,
           "column": 30
         },
         {
@@ -23664,7 +25003,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountCard.tsx",
-          "line": 120,
+          "line": 122,
           "column": 10
         },
         {
@@ -23771,7 +25110,7 @@
       "refs": [
         {
           "file": "features/settings/RuntimeModeCard.tsx",
-          "line": 108,
+          "line": 112,
           "column": 22
         }
       ]
@@ -23783,12 +25122,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 398,
+          "line": 418,
           "column": 14
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 406,
+          "line": 426,
           "column": 34
         }
       ]
@@ -23832,7 +25171,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 226,
+          "line": 245,
           "column": 20
         }
       ]
@@ -23895,6 +25234,18 @@
           "file": "features/settings/AppearanceSettingsCard.tsx",
           "line": 37,
           "column": 74
+        }
+      ]
+    },
+    "bb8096613e5d3888": {
+      "source": "首次使用需下载并校验 OpenAI 官方 Codex CLI，完成后可关闭独立对话。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 124,
+          "column": 82
         }
       ]
     },
@@ -24066,7 +25417,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 238,
+          "line": 241,
           "column": 71
         }
       ]
@@ -24090,7 +25441,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 749,
+          "line": 763,
           "column": 19
         }
       ]
@@ -24131,12 +25482,12 @@
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 328,
+          "line": 331,
           "column": 44
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 331,
+          "line": 334,
           "column": 29
         }
       ]
@@ -24148,7 +25499,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 358,
+          "line": 378,
           "column": 24
         },
         {
@@ -24180,7 +25531,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 451,
+          "line": 477,
           "column": 23
         }
       ]
@@ -24218,8 +25569,20 @@
       "refs": [
         {
           "file": "features/settings/RuntimeModeCard.tsx",
-          "line": 85,
+          "line": 88,
           "column": 18
+        }
+      ]
+    },
+    "be996ca3abd9e688": {
+      "source": "同时发现 GitHub 上带有 magpie-plugin 主题的仓库。仅展示并允许安装供应商插件。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 733,
+          "column": 20
         }
       ]
     },
@@ -24336,7 +25699,7 @@
       "refs": [
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 16,
+          "line": 17,
           "column": 38
         }
       ]
@@ -24384,7 +25747,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 781,
+          "line": 795,
           "column": 47
         },
         {
@@ -24550,6 +25913,18 @@
         }
       ]
     },
+    "c25fb86b1e96e063": {
+      "source": "重新检查",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 81,
+          "column": 14
+        }
+      ]
+    },
     "c26fb419db3c86cb": {
       "source": "技术详情",
       "kind": "text",
@@ -24557,12 +25932,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 256,
-          "column": 23
+          "line": 271,
+          "column": 25
         },
         {
           "file": "features/calls/CallTable.tsx",
-          "line": 232,
+          "line": 233,
           "column": 29
         },
         {
@@ -24581,6 +25956,30 @@
           "file": "features/harnesses/cursor/CursorAccountRow.tsx",
           "line": 49,
           "column": 36
+        }
+      ]
+    },
+    "c29266333046737c": {
+      "source": "开始后仅分析本次复现。记录协议、阶段、耗时和匿名编号，不记录对话、源码或密钥。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 99,
+          "column": 23
+        }
+      ]
+    },
+    "c29799e92cf0a36a": {
+      "source": "Cursor 上游请求失败或响应中断。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 64,
+          "column": 35
         }
       ]
     },
@@ -24619,7 +26018,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 406,
+          "line": 412,
           "column": 13
         }
       ]
@@ -24684,12 +26083,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 274,
+          "line": 294,
           "column": 20
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 275,
+          "line": 295,
           "column": 38
         }
       ]
@@ -24747,7 +26146,7 @@
         },
         {
           "file": "features/harnesses/cursor/CursorMoltenRelayRow.tsx",
-          "line": 131,
+          "line": 132,
           "column": 69
         }
       ]
@@ -24759,7 +26158,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 407,
+          "line": 413,
           "column": 32
         }
       ]
@@ -24848,7 +26247,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 729,
+          "line": 743,
           "column": 11
         }
       ]
@@ -24889,7 +26288,7 @@
         },
         {
           "file": "features/providers/models/ModelChipSelector.tsx",
-          "line": 205,
+          "line": 203,
           "column": 89
         },
         {
@@ -24916,6 +26315,20 @@
         }
       ]
     },
+    "c68398d4c97ef1a5": {
+      "source": "无法连接 Codex App Server（{code}）。",
+      "kind": "template",
+      "placeholders": [
+        "code"
+      ],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 16,
+          "column": 102
+        }
+      ]
+    },
     "c6ad552fcc0a2242": {
       "source": "测试未完成，请核对供应商是否已计费。",
       "kind": "text",
@@ -24935,7 +26348,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountPoolSection.tsx",
-          "line": 236,
+          "line": 237,
           "column": 43
         }
       ]
@@ -24947,7 +26360,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 497,
+          "line": 520,
           "column": 42
         }
       ]
@@ -25009,8 +26422,20 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 480,
+          "line": 503,
           "column": 26
+        }
+      ]
+    },
+    "c75868d84689bb7c": {
+      "source": "优先使用 HTTP/2，遇到旧版 Cursor 或协议不兼容时自动回退到 HTTP/1.1。关闭后固定使用 HTTP/1.1。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/harnesses/cursor/CursorProtocolRow.tsx",
+          "line": 36,
+          "column": 17
         }
       ]
     },
@@ -25076,7 +26501,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 519,
+          "line": 545,
           "column": 23
         }
       ]
@@ -25126,7 +26551,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 167,
+          "line": 186,
           "column": 51
         }
       ]
@@ -25145,6 +26570,11 @@
           "file": "features/harnesses/CodexHarnessPage.tsx",
           "line": 229,
           "column": 28
+        },
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 200,
+          "column": 49
         },
         {
           "file": "features/routing-groups/PolicyFields.tsx",
@@ -25182,7 +26612,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetailsPage.tsx",
-          "line": 51,
+          "line": 52,
           "column": 24
         }
       ]
@@ -25255,7 +26685,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 293,
+          "line": 313,
           "column": 18
         }
       ]
@@ -25284,7 +26714,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 253,
+          "line": 254,
           "column": 22
         },
         {
@@ -25321,6 +26751,11 @@
           "file": "features/models/ModelSettingsModal.tsx",
           "line": 233,
           "column": 80
+        },
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 195,
+          "column": 48
         },
         {
           "file": "features/routing-groups/Members.tsx",
@@ -25373,7 +26808,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountPoolSection.tsx",
-          "line": 243,
+          "line": 244,
           "column": 14
         },
         {
@@ -25475,6 +26910,20 @@
         }
       ]
     },
+    "ca726f05616e4d73": {
+      "source": "TAB 请求将发送到 {address}，可随时切回直连。",
+      "kind": "template",
+      "placeholders": [
+        "address"
+      ],
+      "refs": [
+        {
+          "file": "features/onboarding/InitialSettings.tsx",
+          "line": 76,
+          "column": 11
+        }
+      ]
+    },
     "ca737f738b14e7db": {
       "source": "已选 {count} 项 · 约 {size}",
       "kind": "template",
@@ -25509,7 +26958,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 138,
+          "line": 149,
           "column": 12
         }
       ]
@@ -25651,7 +27100,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 735,
+          "line": 749,
           "column": 9
         }
       ]
@@ -25668,7 +27117,7 @@
         },
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 355,
+          "line": 430,
           "column": 30
         },
         {
@@ -25900,13 +27349,25 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 272,
-          "column": 20
+          "line": 290,
+          "column": 24
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 273,
-          "column": 38
+          "line": 291,
+          "column": 42
+        }
+      ]
+    },
+    "cea1b3b210ea647a": {
+      "source": "将删除此账号在 CR BYOK 中的本地登录数据。再次使用时需要重新登录。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AntigravityAccounts.tsx",
+          "line": 139,
+          "column": 11
         }
       ]
     },
@@ -26028,7 +27489,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 243,
+          "line": 257,
           "column": 67
         },
         {
@@ -26055,7 +27516,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 231,
+          "line": 250,
           "column": 20
         }
       ]
@@ -26086,6 +27547,18 @@
         }
       ]
     },
+    "d048be05db1907b0": {
+      "source": "结束诊断",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 107,
+          "column": 24
+        }
+      ]
+    },
     "d082e541f0a5ad5a": {
       "source": "未配置账号",
       "kind": "text",
@@ -26105,7 +27578,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 153,
+          "line": 164,
           "column": 95
         },
         {
@@ -26144,6 +27617,18 @@
         }
       ]
     },
+    "d0e6a1a283088482": {
+      "source": "选择账号",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/PluginProviderDetailView.tsx",
+          "line": 321,
+          "column": 67
+        }
+      ]
+    },
     "d0f845a908cefb04": {
       "source": "测试图片预览",
       "kind": "text",
@@ -26163,7 +27648,7 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/CursorMoltenRelayRow.tsx",
-          "line": 166,
+          "line": 167,
           "column": 16
         }
       ]
@@ -26225,12 +27710,12 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 631,
+          "line": 637,
           "column": 23
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 256,
+          "line": 275,
           "column": 17
         },
         {
@@ -26240,7 +27725,7 @@
         },
         {
           "file": "features/providers/ProviderList.tsx",
-          "line": 147,
+          "line": 153,
           "column": 29
         }
       ]
@@ -26290,6 +27775,18 @@
           "file": "features/remote/WebPermissionsDialog.tsx",
           "line": 62,
           "column": 18
+        }
+      ]
+    },
+    "d20d6935b80aa96e": {
+      "source": "模型目录请求失败，请刷新模型列表后重试。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 60,
+          "column": 35
         }
       ]
     },
@@ -26372,7 +27869,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 497,
+          "line": 520,
           "column": 55
         }
       ]
@@ -26444,7 +27941,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 732,
+          "line": 739,
           "column": 60
         }
       ]
@@ -26466,12 +27963,12 @@
         },
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 117,
+          "line": 118,
           "column": 67
         },
         {
           "file": "ui/Modal.tsx",
-          "line": 198,
+          "line": 222,
           "column": 25
         }
       ]
@@ -26499,6 +27996,18 @@
           "file": "shell/AppNavigation.tsx",
           "line": 157,
           "column": 13
+        }
+      ]
+    },
+    "d3ec26989ab69a18": {
+      "source": "取消诊断",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 110,
+          "column": 22
         }
       ]
     },
@@ -26676,7 +28185,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 715,
+          "line": 744,
           "column": 17
         }
       ]
@@ -26796,7 +28305,7 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/CursorMoltenRelayRow.tsx",
-          "line": 105,
+          "line": 106,
           "column": 19
         }
       ]
@@ -26823,7 +28332,7 @@
       "refs": [
         {
           "file": "features/providers/models/ModelChipSelector.tsx",
-          "line": 100,
+          "line": 101,
           "column": 36
         }
       ]
@@ -26920,7 +28429,7 @@
       "refs": [
         {
           "file": "features/providers/ProviderList.tsx",
-          "line": 99,
+          "line": 100,
           "column": 51
         }
       ]
@@ -26978,7 +28487,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetailsPage.tsx",
-          "line": 117,
+          "line": 118,
           "column": 63
         }
       ]
@@ -27026,7 +28535,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 132,
+          "line": 143,
           "column": 19
         }
       ]
@@ -27107,12 +28616,12 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 495,
+          "line": 498,
           "column": 178
         },
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 801,
+          "line": 815,
           "column": 18
         }
       ]
@@ -27139,6 +28648,18 @@
         }
       ]
     },
+    "d7b123eaacd3ebbd": {
+      "source": "Antigravity 请求失败，请检查网络、模型权限和剩余额度。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 29,
+          "column": 27
+        }
+      ]
+    },
     "d7e02c36f99bf914": {
       "source": "供应商名称、服务器地址和 API Key 不能为空",
       "kind": "text",
@@ -27146,7 +28667,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 965,
+          "line": 973,
           "column": 21
         }
       ]
@@ -27187,7 +28708,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 314,
+          "line": 317,
           "column": 23
         }
       ]
@@ -27262,7 +28783,7 @@
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 927,
+          "line": 935,
           "column": 15
         }
       ]
@@ -27298,7 +28819,7 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/CursorMoltenRelayRow.tsx",
-          "line": 226,
+          "line": 228,
           "column": 17
         }
       ]
@@ -27312,7 +28833,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 455,
+          "line": 481,
           "column": 23
         }
       ]
@@ -27485,8 +29006,8 @@
       "refs": [
         {
           "file": "features/providers/ProviderList.tsx",
-          "line": 130,
-          "column": 30
+          "line": 134,
+          "column": 34
         }
       ]
     },
@@ -27520,8 +29041,13 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/providers/agents/AgentModelsPanel.tsx",
+          "line": 71,
+          "column": 44
+        },
+        {
           "file": "features/providers/models/ModelChipSelector.tsx",
-          "line": 133,
+          "line": 134,
           "column": 40
         }
       ]
@@ -27557,7 +29083,7 @@
       "refs": [
         {
           "file": "features/settings/RuntimeModeCard.tsx",
-          "line": 96,
+          "line": 99,
           "column": 26
         }
       ]
@@ -27617,7 +29143,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 254,
+          "line": 268,
           "column": 80
         },
         {
@@ -27758,7 +29284,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 741,
+          "line": 770,
           "column": 37
         }
       ]
@@ -27782,7 +29308,7 @@
       "refs": [
         {
           "file": "features/harnesses/cursor/CursorMoltenRelayRow.tsx",
-          "line": 202,
+          "line": 204,
           "column": 16
         }
       ]
@@ -27835,7 +29361,7 @@
       "refs": [
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 190,
+          "line": 200,
           "column": 28
         }
       ]
@@ -27895,8 +29421,20 @@
       "refs": [
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 123,
+          "line": 133,
           "column": 17
+        }
+      ]
+    },
+    "dc0bee34c3b0a321": {
+      "source": "Google 已登录",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 70,
+          "column": 47
         }
       ]
     },
@@ -27907,7 +29445,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 518,
+          "line": 544,
           "column": 16
         }
       ]
@@ -27969,7 +29507,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 245,
+          "line": 246,
           "column": 42
         },
         {
@@ -27991,7 +29529,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 296,
+          "line": 316,
           "column": 27
         }
       ]
@@ -28020,7 +29558,7 @@
       "refs": [
         {
           "file": "features/settings/RuntimeModeCard.tsx",
-          "line": 74,
+          "line": 77,
           "column": 24
         }
       ]
@@ -28179,8 +29717,8 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 631,
-          "column": 48
+          "line": 637,
+          "column": 97
         },
         {
           "file": "features/remote/RemoteControlPage.tsx",
@@ -28256,7 +29794,7 @@
       "refs": [
         {
           "file": "features/settings/RuntimeModeCard.tsx",
-          "line": 116,
+          "line": 120,
           "column": 48
         }
       ]
@@ -28285,6 +29823,18 @@
         }
       ]
     },
+    "df11619761c48a02": {
+      "source": "登录状态未知",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 73,
+          "column": 14
+        }
+      ]
+    },
     "df14a63098a7e8a7": {
       "source": "未设置密钥",
       "kind": "text",
@@ -28292,7 +29842,7 @@
       "refs": [
         {
           "file": "features/providers/ProviderList.tsx",
-          "line": 65,
+          "line": 66,
           "column": 65
         }
       ]
@@ -28409,12 +29959,12 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 287,
+          "line": 307,
           "column": 14
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 299,
+          "line": 319,
           "column": 72
         }
       ]
@@ -28426,7 +29976,7 @@
       "refs": [
         {
           "file": "features/calls/CallsPage.tsx",
-          "line": 239,
+          "line": 240,
           "column": 24
         }
       ]
@@ -28466,24 +30016,29 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 637,
+          "column": 61
+        },
+        {
           "file": "features/models/ModelList.tsx",
           "line": 357,
           "column": 27
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 386,
+          "line": 389,
           "column": 61
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 648,
-          "column": 51
+          "line": 652,
+          "column": 49
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 665,
-          "column": 59
+          "line": 669,
+          "column": 57
         },
         {
           "file": "features/settings/ProxySettingsCard.tsx",
@@ -28629,6 +30184,18 @@
         }
       ]
     },
+    "e087c94333b4bcbb": {
+      "source": "请求解析或选路失败，请检查 Cursor 版本和通信协议。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 63,
+          "column": 35
+        }
+      ]
+    },
     "e098125ae346b5a1": {
       "source": "获取模型失败：{error}",
       "kind": "template",
@@ -28638,7 +30205,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 449,
+          "line": 454,
           "column": 15
         }
       ]
@@ -28652,7 +30219,7 @@
       "refs": [
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 326,
+          "line": 401,
           "column": 41
         }
       ]
@@ -28753,7 +30320,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 108,
+          "line": 119,
           "column": 6
         }
       ]
@@ -28769,7 +30336,7 @@
       "refs": [
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 124,
+          "line": 125,
           "column": 18
         }
       ]
@@ -28810,7 +30377,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 315,
+          "line": 335,
           "column": 57
         }
       ]
@@ -28858,7 +30425,7 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 342,
+          "line": 348,
           "column": 36
         }
       ]
@@ -28874,6 +30441,18 @@
           "file": "features/models/ModelTestResult.tsx",
           "line": 45,
           "column": 7
+        }
+      ]
+    },
+    "e25e01c20334371d": {
+      "source": "无法隔离新账号登录，已停止添加。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AntigravityAccounts.tsx",
+          "line": 27,
+          "column": 30
         }
       ]
     },
@@ -28922,12 +30501,12 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 609,
+          "line": 613,
           "column": 45
         },
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 665,
+          "line": 671,
           "column": 49
         }
       ]
@@ -28993,7 +30572,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 448,
+          "line": 451,
           "column": 18
         }
       ]
@@ -29034,8 +30613,8 @@
         },
         {
           "file": "ui/Modal.tsx",
-          "line": 166,
-          "column": 48
+          "line": 189,
+          "column": 50
         }
       ]
     },
@@ -29092,7 +30671,7 @@
       "refs": [
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 779,
+          "line": 786,
           "column": 22
         }
       ]
@@ -29106,6 +30685,18 @@
           "file": "features/harnesses/cursor/CursorHarnessPage.tsx",
           "line": 182,
           "column": 48
+        }
+      ]
+    },
+    "e3a37f366673c564": {
+      "source": "未观察到推理请求。请确认已复现问题，并检查 Cursor 接管和代理连接。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 57,
+          "column": 31
         }
       ]
     },
@@ -29447,7 +31038,7 @@
       "refs": [
         {
           "file": "features/providers/models/ModelChipSelector.tsx",
-          "line": 100,
+          "line": 101,
           "column": 47
         }
       ]
@@ -29488,6 +31079,18 @@
         }
       ]
     },
+    "e677c20700ce82be": {
+      "source": "发送给 Antigravity",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 179,
+          "column": 48
+        }
+      ]
+    },
     "e679dd695d1d0241": {
       "source": "正在下载插件包…",
       "kind": "text",
@@ -29495,7 +31098,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 596,
+          "line": 625,
           "column": 11
         }
       ]
@@ -29553,6 +31156,18 @@
         }
       ]
     },
+    "e710141b52c64297": {
+      "source": "Cursor 模型列表 · App Server",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/plugin.ts",
+          "line": 13,
+          "column": 112
+        }
+      ]
+    },
     "e72622fe470d04bc": {
       "source": "导航",
       "kind": "text",
@@ -29606,13 +31221,18 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 160,
+          "line": 171,
           "column": 6
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 216,
+          "line": 228,
           "column": 5
+        },
+        {
+          "file": "features/calls/callSource.ts",
+          "line": 39,
+          "column": 8
         },
         {
           "file": "features/calls/CallTable.tsx",
@@ -29739,7 +31359,7 @@
       "refs": [
         {
           "file": "features/calls/callSource.ts",
-          "line": 88,
+          "line": 134,
           "column": 12
         },
         {
@@ -29830,17 +31450,17 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 206,
+          "line": 225,
           "column": 14
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 360,
+          "line": 379,
           "column": 82
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 482,
+          "line": 508,
           "column": 90
         }
       ]
@@ -29902,7 +31522,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 345,
+          "line": 365,
           "column": 40
         }
       ]
@@ -29962,7 +31582,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetailsPage.tsx",
-          "line": 117,
+          "line": 118,
           "column": 75
         },
         {
@@ -30008,6 +31628,18 @@
         }
       ]
     },
+    "ea3ecc6ec9e0e514": {
+      "source": "Codex 请求失败，请检查网络、模型权限和剩余额度。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 15,
+          "column": 57
+        }
+      ]
+    },
     "ea5f361aaf7cf159": {
       "source": "社区 OpenCode",
       "kind": "text",
@@ -30015,7 +31647,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 48,
+          "line": 63,
           "column": 35
         }
       ]
@@ -30105,8 +31737,13 @@
       ],
       "refs": [
         {
+          "file": "features/providers/agents/AgentModelsPanel.tsx",
+          "line": 76,
+          "column": 22
+        },
+        {
           "file": "features/providers/models/ModelChipSelector.tsx",
-          "line": 146,
+          "line": 147,
           "column": 18
         },
         {
@@ -30147,7 +31784,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 142,
+          "line": 153,
           "column": 6
         }
       ]
@@ -30321,7 +31958,7 @@
       "refs": [
         {
           "file": "features/providers/models/ModelChipSelector.tsx",
-          "line": 119,
+          "line": 120,
           "column": 43
         }
       ]
@@ -30333,7 +31970,7 @@
       "refs": [
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 112,
+          "line": 122,
           "column": 27
         }
       ]
@@ -30365,6 +32002,18 @@
         }
       ]
     },
+    "ecca9a93fec22262": {
+      "source": "正在退出登录…",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 91,
+          "column": 13
+        }
+      ]
+    },
     "ecd79f3880770f4e": {
       "source": "占位符",
       "kind": "text",
@@ -30372,7 +32021,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 359,
+          "line": 379,
           "column": 24
         }
       ]
@@ -30408,7 +32057,7 @@
       "refs": [
         {
           "file": "features/providers/ProviderList.tsx",
-          "line": 152,
+          "line": 158,
           "column": 33
         }
       ]
@@ -30456,7 +32105,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 742,
+          "line": 771,
           "column": 37
         }
       ]
@@ -30473,6 +32122,42 @@
         }
       ]
     },
+    "edd274ec92518056": {
+      "source": "打开助手",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/extensions/ExtensionsPage.tsx",
+          "line": 680,
+          "column": 55
+        }
+      ]
+    },
+    "ede3323fc0692fdc": {
+      "source": "Cursor 模型列表 · ACP",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/plugin.ts",
+          "line": 13,
+          "column": 144
+        }
+      ]
+    },
+    "edecf0ae6e5144f9": {
+      "source": "发送",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 203,
+          "column": 103
+        }
+      ]
+    },
     "ee081e37785f07d4": {
       "source": "标准模式",
       "kind": "text",
@@ -30480,12 +32165,12 @@
       "refs": [
         {
           "file": "features/settings/RuntimeModeCard.tsx",
-          "line": 19,
+          "line": 20,
           "column": 40
         },
         {
           "file": "features/settings/RuntimeModeCard.tsx",
-          "line": 98,
+          "line": 101,
           "column": 45
         }
       ]
@@ -30557,7 +32242,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 744,
+          "line": 773,
           "column": 38
         }
       ]
@@ -30569,7 +32254,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 544,
+          "line": 547,
           "column": 12
         }
       ]
@@ -30607,17 +32292,17 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 95,
+          "line": 106,
           "column": 12
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 211,
+          "line": 222,
           "column": 5
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 233,
+          "line": 246,
           "column": 30
         }
       ]
@@ -30631,6 +32316,24 @@
           "file": "features/providers/ProviderModelsPanel.tsx",
           "line": 252,
           "column": 37
+        }
+      ]
+    },
+    "ef03a7fb55936006": {
+      "source": "目录响应 {catalog} 次 · 关联请求 {flows} 个 · 本地选路 {local} 次 · 官方选路 {official} 次 · 模型调用尝试 {attempts} 次",
+      "kind": "template",
+      "placeholders": [
+        "catalog",
+        "flows",
+        "local",
+        "official",
+        "attempts"
+      ],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 76,
+          "column": 13
         }
       ]
     },
@@ -30790,12 +32493,12 @@
       "refs": [
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 402,
+          "line": 477,
           "column": 30
         },
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 409,
+          "line": 484,
           "column": 38
         }
       ]
@@ -30809,6 +32512,20 @@
           "file": "features/harnesses/cursor/CursorRestartDialog.tsx",
           "line": 33,
           "column": 20
+        }
+      ]
+    },
+    "f08876f07cc92866": {
+      "source": "无法完成账号操作（{code}）。",
+      "kind": "template",
+      "placeholders": [
+        "code"
+      ],
+      "refs": [
+        {
+          "file": "features/providers/agents/AntigravityAccounts.tsx",
+          "line": 33,
+          "column": 21
         }
       ]
     },
@@ -30831,7 +32548,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 234,
+          "line": 253,
           "column": 17
         }
       ]
@@ -30872,12 +32589,12 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 703,
+          "line": 732,
           "column": 22
         },
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 708,
+          "line": 737,
           "column": 20
         }
       ]
@@ -30901,7 +32618,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 501,
+          "line": 504,
           "column": 20
         }
       ]
@@ -30949,7 +32666,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 279,
+          "line": 299,
           "column": 16
         }
       ]
@@ -31026,6 +32743,18 @@
           "file": "features/settings/AppearanceSettingsCard.tsx",
           "line": 103,
           "column": 26
+        }
+      ]
+    },
+    "f36d17382e58e88b": {
+      "source": "在 Cursor 模型列表中显示 Codex",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 57,
+          "column": 29
         }
       ]
     },
@@ -31203,7 +32932,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 143,
+          "line": 154,
           "column": 6
         }
       ]
@@ -31227,7 +32956,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 199,
+          "line": 218,
           "column": 26
         }
       ]
@@ -31239,7 +32968,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 195,
+          "line": 214,
           "column": 19
         }
       ]
@@ -31312,17 +33041,17 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 98,
+          "line": 109,
           "column": 12
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 218,
+          "line": 230,
           "column": 5
         },
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 226,
+          "line": 239,
           "column": 47
         }
       ]
@@ -31408,7 +33137,7 @@
       "refs": [
         {
           "file": "features/providers/models/ModelChipSelector.tsx",
-          "line": 262,
+          "line": 260,
           "column": 12
         }
       ]
@@ -31525,8 +33254,13 @@
       "placeholders": [],
       "refs": [
         {
+          "file": "features/providers/agents/AgentModelsPanel.tsx",
+          "line": 80,
+          "column": 42
+        },
+        {
           "file": "features/providers/models/ModelChipSelector.tsx",
-          "line": 166,
+          "line": 167,
           "column": 29
         }
       ]
@@ -31538,18 +33272,30 @@
       "refs": [
         {
           "file": "features/providers/accounts/AccountAddDrawer.tsx",
-          "line": 251,
+          "line": 254,
           "column": 19
         },
         {
           "file": "features/providers/accounts/AccountPoolSection.tsx",
-          "line": 265,
+          "line": 266,
           "column": 30
         },
         {
           "file": "features/settings/StorageSettingsSection.tsx",
           "line": 1220,
           "column": 48
+        }
+      ]
+    },
+    "f75fae11a46b0184": {
+      "source": "已触发 HTTP/1.1 回退，实际协议以下次连接为准。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/settings/CursorCapture.tsx",
+          "line": 68,
+          "column": 34
         }
       ]
     },
@@ -31632,7 +33378,7 @@
       "refs": [
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 114,
+          "line": 115,
           "column": 52
         }
       ]
@@ -31670,6 +33416,18 @@
           "file": "features/settings/StorageSettingsSection.tsx",
           "line": 1108,
           "column": 26
+        }
+      ]
+    },
+    "f83faae7028078f7": {
+      "source": "移除账号",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AntigravityAccounts.tsx",
+          "line": 137,
+          "column": 43
         }
       ]
     },
@@ -31728,7 +33486,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 356,
+          "line": 376,
           "column": 24
         }
       ]
@@ -31764,7 +33522,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 583,
+          "line": 612,
           "column": 14
         }
       ]
@@ -31826,7 +33584,7 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 322,
+          "line": 342,
           "column": 16
         }
       ]
@@ -31886,7 +33644,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 602,
+          "line": 631,
           "column": 14
         }
       ]
@@ -31910,7 +33668,7 @@
       "refs": [
         {
           "file": "features/extensions/MarketplacePanel.tsx",
-          "line": 688,
+          "line": 717,
           "column": 17
         }
       ]
@@ -31936,7 +33694,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 285,
+          "line": 288,
           "column": 15
         }
       ]
@@ -32020,7 +33778,7 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 788,
+          "line": 802,
           "column": 49
         }
       ]
@@ -32056,12 +33814,12 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 478,
+          "line": 481,
           "column": 34
         },
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 744,
+          "line": 758,
           "column": 15
         },
         {
@@ -32107,7 +33865,7 @@
       "refs": [
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 118,
+          "line": 119,
           "column": 36
         }
       ]
@@ -32158,6 +33916,23 @@
         }
       ]
     },
+    "fba914146afaaa82": {
+      "source": "切换到此账号",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/accounts/AccountCard.tsx",
+          "line": 90,
+          "column": 50
+        },
+        {
+          "file": "features/providers/agents/AntigravityAccounts.tsx",
+          "line": 113,
+          "column": 99
+        }
+      ]
+    },
     "fbd1fc0cd24c86d9": {
       "source": "供应商列表 · {minutes}分钟前",
       "kind": "template",
@@ -32201,6 +33976,18 @@
         }
       ]
     },
+    "fc0eba2518fb1222": {
+      "source": "允许 Cursor 委派给 Antigravity 子 Agent",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 58,
+          "column": 64
+        }
+      ]
+    },
     "fc108c584b04d447": {
       "source": "选择启动方式",
       "kind": "text",
@@ -32232,12 +34019,12 @@
       "refs": [
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 725,
+          "line": 739,
           "column": 7
         },
         {
           "file": "features/extensions/ExtensionsPage.tsx",
-          "line": 811,
+          "line": 825,
           "column": 14
         }
       ]
@@ -32290,7 +34077,7 @@
       "refs": [
         {
           "file": "features/providers/models/ModelChipSelector.tsx",
-          "line": 159,
+          "line": 160,
           "column": 20
         }
       ]
@@ -32312,12 +34099,12 @@
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 889,
+          "line": 896,
           "column": 14
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 899,
+          "line": 906,
           "column": 68
         },
         {
@@ -32334,12 +34121,12 @@
       "refs": [
         {
           "file": "features/settings/RuntimeModeCard.tsx",
-          "line": 19,
+          "line": 20,
           "column": 28
         },
         {
           "file": "features/settings/RuntimeModeCard.tsx",
-          "line": 99,
+          "line": 102,
           "column": 41
         }
       ]
@@ -32387,8 +34174,20 @@
       "refs": [
         {
           "file": "features/calls/CallDetails.tsx",
-          "line": 355,
+          "line": 375,
           "column": 24
+        }
+      ]
+    },
+    "fd0ddccc89128b09": {
+      "source": "正在检查登录状态…",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentPanel.tsx",
+          "line": 68,
+          "column": 15
         }
       ]
     },
@@ -32465,7 +34264,7 @@
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 873,
+          "line": 880,
           "column": 16
         },
         {
@@ -32562,6 +34361,30 @@
         }
       ]
     },
+    "fe3b28cd4c9513b7": {
+      "source": "搜索插件、供应商、仓库或包名…",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/extensions/MarketplacePanel.tsx",
+          "line": 196,
+          "column": 28
+        }
+      ]
+    },
+    "fe652838ec61076e": {
+      "source": "Cursor 显示开关已关闭，仍可预先选择模型。",
+      "kind": "text",
+      "placeholders": [],
+      "refs": [
+        {
+          "file": "features/providers/agents/AgentModelsPanel.tsx",
+          "line": 62,
+          "column": 21
+        }
+      ]
+    },
     "fe73b4a1757b0885": {
       "source": "许可与声明",
       "kind": "text",
@@ -32595,7 +34418,7 @@
       "refs": [
         {
           "file": "features/settings/RuntimeModeCard.tsx",
-          "line": 82,
+          "line": 85,
           "column": 30
         }
       ]
@@ -32660,7 +34483,7 @@
       "refs": [
         {
           "file": "features/settings/DiagnosticsUploadModal.tsx",
-          "line": 117,
+          "line": 118,
           "column": 46
         }
       ]
@@ -32702,28 +34525,28 @@
         },
         {
           "file": "features/harnesses/cursor/TabSettingsCard.tsx",
-          "line": 84,
+          "line": 88,
           "column": 33
         },
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 380,
+          "line": 455,
           "column": 56
         },
         {
           "file": "features/providers/PluginProviderDetailView.tsx",
-          "line": 436,
+          "line": 511,
           "column": 63
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 620,
-          "column": 35
+          "line": 624,
+          "column": 33
         },
         {
           "file": "features/providers/ProvidersPage.tsx",
-          "line": 657,
-          "column": 35
+          "line": 661,
+          "column": 33
         },
         {
           "file": "features/settings/ConnectedSettings.tsx",

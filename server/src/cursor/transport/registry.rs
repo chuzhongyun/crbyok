@@ -3,7 +3,7 @@
 use std::{
     collections::HashMap,
     sync::{
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc,
     },
     time::{Duration, Instant},
@@ -28,6 +28,7 @@ use super::{OutputHub, TransportHandle};
 
 #[derive(Clone)]
 pub struct TransportRegistry {
+    pub(crate) diagnostics: crate::cursor::diagnostics::Recorder,
     inner: Arc<RegistryInner>,
 }
 
@@ -36,6 +37,8 @@ const WAIT_ROUTE_TIMEOUT: Duration = Duration::from_secs(30);
 const FAILED_ROUTE_TTL: Duration = Duration::from_secs(30);
 
 struct RegistryInner {
+    http1_fallback: AtomicBool,
+    fallback_requested: Notify,
     last_agent_http: parking_lot::RwLock<Option<&'static str>>,
     run_slots: Arc<tokio::sync::Semaphore>,
     local: Mutex<HashMap<String, LocalTransport>>,
@@ -133,7 +136,10 @@ impl TransportRegistry {
     ) -> Self {
         let tasks = TaskGroup::new("transport");
         Self {
+            diagnostics: Default::default(),
             inner: Arc::new(RegistryInner {
+                http1_fallback: AtomicBool::new(false),
+                fallback_requested: Default::default(),
                 last_agent_http: Default::default(),
                 run_slots: Arc::new(tokio::sync::Semaphore::new(RUN_SLOTS)),
                 local: Mutex::new(HashMap::new()),
@@ -162,6 +168,10 @@ impl TransportRegistry {
         }
     }
 
+    pub(crate) fn tasks(&self) -> &TaskGroup {
+        &self.inner.tasks
+    }
+
     pub(crate) fn try_run_slot(&self) -> Option<tokio::sync::OwnedSemaphorePermit> {
         self.inner.run_slots.clone().try_acquire_owned().ok()
     }
@@ -174,6 +184,32 @@ impl TransportRegistry {
             return true;
         }
         !self.inner.upstream.lock().await.is_empty()
+    }
+
+    /// A transport failure affects the next client negotiation only. Don't
+    /// replay input, change the saved preference or disturb active streams.
+    pub(crate) fn request_http1(&self, reason: &'static str) {
+        if !self.inner.http1_fallback.swap(true, Ordering::Relaxed) {
+            self.diagnostics.record(
+                None,
+                crate::cursor::diagnostics::Observation::Fallback { reason },
+            );
+            self.inner.fallback_requested.notify_one();
+            tracing::warn!(%reason, "Cursor will use HTTP/1.1 on next negotiation");
+        }
+    }
+
+    pub(crate) async fn wait_http1_request(&self) {
+        self.inner.fallback_requested.notified().await;
+    }
+
+    pub(crate) fn http1_fallback(&self) -> bool {
+        self.inner.http1_fallback.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn reset_agent_http(&self) {
+        self.inner.http1_fallback.store(false, Ordering::Relaxed);
+        self.observe_agent_http(None);
     }
 
     pub(crate) fn observe_agent_http(&self, version: Option<&'static str>) {
@@ -245,7 +281,13 @@ impl TransportRegistry {
         let output = Arc::new(OutputHub::default());
         let trace = self.inner.traces.recorder(request_id);
         trace.resume();
-        let handle = TransportHandle::new(request_id.into(), commands, output, trace);
+        let handle = TransportHandle::new(
+            request_id.into(),
+            commands,
+            output,
+            trace,
+            self.diagnostics.clone(),
+        );
         let generation = self
             .inner
             .next_local_generation

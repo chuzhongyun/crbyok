@@ -88,12 +88,13 @@ async fn selection_never_leaks_a_later_local_request() {
     );
     assert!(input.next(&agent.registry, false).await.is_err());
     assert_eq!(agent.budget.available_permits(), 256 * 1024 * 1024);
-    for invalid in [
-        vec![0, 0],
-        vec![0, 0, 0, 0, 2, 0],
-        vec![1, 0, 0, 0, 0],
-        run_frame("unknown").to_vec(),
+    for (invalid, fallback) in [
+        (vec![0, 0], true),
+        (vec![0, 0, 0, 0, 2, 0], true),
+        (vec![1, 0, 0, 0, 0], true),
+        (run_frame("unknown").to_vec(), false),
     ] {
+        agent.registry.reset_agent_http();
         let mut input = Input::new(
             axum::body::Body::from(invalid).into_data_stream(),
             agent.budget.clone(),
@@ -101,7 +102,12 @@ async fn selection_never_leaks_a_later_local_request() {
             "flow".into(),
         );
         assert!(input.select(&agent.registry).await.is_err());
+        assert_eq!(agent.registry.http1_fallback(), fallback);
     }
+    let findings = agent.registry.diagnostics.report().capture.findings;
+    assert!(findings.contains(&control_api::CursorFinding::UnknownModel));
+    assert!(!findings.contains(&control_api::CursorFinding::Incomplete));
+    assert!(findings.contains(&control_api::CursorFinding::ProtocolError));
     agent.registry.shutdown().await;
 }
 
@@ -215,4 +221,28 @@ async fn active_streams_and_protocol_observations_are_independent() {
     assert!(registry.agent_busy().await);
     assert_eq!(registry.last_agent_http().as_deref(), Some("HTTP/1.1"));
     registry.shutdown().await;
+}
+
+#[tokio::test]
+async fn invalid_h2_media_requests_http1_for_next_negotiation_only() {
+    let run = agent().await;
+    let response = run
+        .handle(
+            Request::builder()
+                .version(Version::HTTP_2)
+                .header("content-type", "application/json")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(response.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    assert!(run.registry.http1_fallback());
+    let findings = run.registry.diagnostics.report().capture.findings;
+    assert!(findings.contains(&control_api::CursorFinding::HttpFallback));
+    assert!(findings.contains(&control_api::CursorFinding::ProtocolError));
+    assert_eq!(run.registry.last_agent_http().as_deref(), Some("HTTP/2"));
+    assert!(run.registry.store().cursor_http2_preferred().await.unwrap());
+    run.registry.reset_agent_http();
+    assert!(!run.registry.http1_fallback());
+    run.registry.shutdown().await;
 }

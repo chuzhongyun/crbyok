@@ -24,8 +24,24 @@ pub async fn get(
     headers: axum::http::HeaderMap,
 ) -> Result<Response<Body>> {
     // Direct CLI requests have no MITM entry point. Keep them on their selected endpoint.
-    let native = headers.contains_key(crate::api::cursor::proxy::UPSTREAM_URL_HEADER)
-        && registry.store().cursor_http2_preferred().await?;
+    let proxied = headers.contains_key(crate::api::cursor::proxy::UPSTREAM_URL_HEADER);
+    if proxied
+        && crate::local_app::needs_http1(
+            headers
+                .get("x-cursor-client-version")
+                .and_then(|v| v.to_str().ok()),
+        )
+    {
+        registry.request_http1("legacy_client");
+    }
+    let native =
+        proxied && !registry.http1_fallback() && registry.store().cursor_http2_preferred().await?;
+    if proxied {
+        registry.diagnostics.record(
+            None,
+            crate::cursor::diagnostics::Observation::Negotiation { http2: native },
+        );
+    }
     let payload = server_config(native).encode_to_vec();
     let mut response = Response::new(Body::from(payload));
     *response.status_mut() = StatusCode::OK;

@@ -196,6 +196,8 @@ impl OAuthSessionStore {
                                 "redirectUri": redirect_uri,
                                 "state": state,
                                 "codeChallenge": code_challenge,
+                                "hostId": values["hostId"],
+                                "resource": values["resource"],
                             },
                         }),
                         CancellationToken::new(),

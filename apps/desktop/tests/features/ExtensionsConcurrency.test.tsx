@@ -3,6 +3,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { verifyTestInstance } from "./verifiedScope";
+import { PluginMarketplacePanel } from "../../src/features/extensions/MarketplacePanel";
+import type { RemotePluginItem } from "../../src/api/generated";
 import { ExtensionsPage } from "../../src/features/extensions/ExtensionsPage";
 import { PageActionsTarget } from "../../src/shell/PageActions";
 import { MessageProvider } from "../../src/ui/MessageProvider";
@@ -71,6 +73,49 @@ describe("ExtensionsPage concurrent install/update/uninstall", () => {
   afterEach(() => {
     for (const fn of cleanups.splice(0)) fn();
     vi.unstubAllGlobals();
+  });
+
+  it("shows the built-in Agent authors and keeps other plugin subtitles unchanged", async () => {
+    const agents = ["dev.crbyok.codex-plan", "dev.crbyok.antigravity-acp"];
+    const items = [...agents, "demo.other"].map((id) => ({
+      id, name: id.split(".").at(-1), source: "builtin", author: "CR BYOK",
+      enabled: true, providers: [], resources: [], kind: "native", version: "1.0.0",
+    }));
+    const view = renderExtensionsPage(vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/v2/plugins")) return Response.json({ items });
+      if (url.endsWith("/plugins/runtime")) return Response.json({ state: "ready" });
+      return Response.json({ items: [], errors: [], updateCheckInterval: "manual" });
+    }));
+    cleanups.push(view.cleanupTargets);
+    for (const id of agents) {
+      expect(await screen.findByTitle(id)).toHaveTextContent("CR BYOK");
+      expect(screen.queryByText(id)).toBeNull();
+    }
+    expect(screen.getByText("demo.other")).toBeVisible();
+  });
+
+  it("filters GitHub providers, searches beyond the first batch and requires trust", async () => {
+    const install = vi.fn().mockResolvedValue(true);
+    const items: RemotePluginItem[] = Array.from({ length: 38 }, (_, n) => ({
+      source: "community", kind: "opencode", status: "not_installed", providers: [],
+      id: `community.demo-${n}`, name: `Sample ${n}`, packageName: `@org/demo-${n}`,
+      downloadUrl: `github:alice/project-${n}`, registryUrl: `https://github.com/alice/project-${n}`,
+    }));
+    render(<TooltipProvider><PluginMarketplacePanel
+      catalog={{ items, errors: [] }} installedPlugins={[]} loading={false}
+      activeTasksByPluginId={new Map()} progressByTaskId={new Map()} directTasks={[]}
+      onInstallItem={install} onDirectInstall={vi.fn()} onOpenPlugin={vi.fn()} onOpenSettings={vi.fn()}
+    /></TooltipProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "GitHub 插件 (38)" }));
+    expect(screen.queryByText("Sample 37")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(/搜索插件、供应商/), { target: { value: "alice/project-37" } });
+    expect(screen.getByText("Sample 37")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "安装" }).at(-1)!);
+    expect(install).not.toHaveBeenCalled();
+    expect(await screen.findByText(/alice\/project-37，未经审核/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "信任并安装" }));
+    expect(install).toHaveBeenCalledWith(items[37]);
   });
 
   it("allows installing multiple marketplace plugins concurrently with independent task progress", async () => {

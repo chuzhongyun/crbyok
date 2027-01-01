@@ -28,7 +28,22 @@ import styles from "./ExtensionsPage.module.scss";
 
 const DEFAULT_COMMUNITY_REGISTRY = "https://raw.githubusercontent.com/magpie-community/plugins/main/registry.json";
 
-type SourceFilter = "all" | "builtin" | "custom" | "community";
+type SourceFilter = "all" | "builtin" | "custom" | "community" | "github";
+const PAGE_SIZE = 36;
+
+function repository(item: RemotePluginItem) {
+  if (item.source !== "community") return undefined;
+  return /^(?:https:\/\/github\.com\/|github:)([\w.-]+\/[\w.-]+)$/.exec(item.registryUrl)?.[1];
+}
+
+function marketSource(item: RemotePluginItem) {
+  return repository(item) ? "github" : item.source;
+}
+
+function marketLabel(item: RemotePluginItem) {
+  return repository(item) ? "GitHub" : pluginSourceLabel(item.source);
+}
+
 type StatusFilter = "all" | "update_available" | "up_to_date" | "not_installed";
 
 const STATUS_RANK: Record<RemotePluginItem["status"], number> = {
@@ -74,6 +89,7 @@ export function PluginMarketplacePanel({
   const { locale } = useI18n();
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [limit, setLimit] = useState(PAGE_SIZE);
   const [keyword, setKeyword] = useState("");
   const [directSpec, setDirectSpec] = useState("");
   const [confirmCommunity, setConfirmCommunity] = useState<RemotePluginItem | null>(null);
@@ -93,11 +109,12 @@ export function PluginMarketplacePanel({
     const query = keyword.trim().toLowerCase();
     return items
       .filter((item) => {
-        if (sourceFilter !== "all" && item.source !== sourceFilter) return false;
+        if (sourceFilter !== "all" && marketSource(item) !== sourceFilter) return false;
         if (statusFilter !== "all" && item.status !== statusFilter) return false;
         if (!query) return true;
         return (
           item.name.toLowerCase().includes(query) ||
+          (repository(item) ?? "").toLowerCase().includes(query) ||
           item.id.toLowerCase().includes(query) ||
           (item.packageName ?? "").toLowerCase().includes(query) ||
           (item.summaryZh ?? "").toLowerCase().includes(query) ||
@@ -110,7 +127,8 @@ export function PluginMarketplacePanel({
 
   const builtinCount = items.filter((item) => item.source === "builtin").length;
   const customCount = items.filter((item) => item.source === "custom").length;
-  const communityCount = items.filter((item) => item.source === "community").length;
+  const communityCount = items.filter((item) => marketSource(item) === "community").length;
+  const githubCount = items.filter((item) => marketSource(item) === "github").length;
 
   const handleInstallAction = (item: RemotePluginItem) => {
     if (activeTasksByPluginId.has(item.id)) return;
@@ -145,13 +163,14 @@ export function PluginMarketplacePanel({
               { value: "builtin", label: t("随包附带 ({count})", { count: builtinCount }) },
               { value: "custom", label: t("自有源 ({count})", { count: customCount }) },
               { value: "community", label: t("社区插件 ({count})", { count: communityCount }) },
+              { value: "github", label: t("GitHub 插件 ({count})", { count: githubCount }) },
             ] as const
           ).map(({ value, label }) => (
             <button
               type="button"
               key={value}
               aria-pressed={sourceFilter === value}
-              onClick={() => setSourceFilter(value)}
+              onClick={() => { setSourceFilter(value); setLimit(PAGE_SIZE); }}
             >
               {label}
             </button>
@@ -168,21 +187,21 @@ export function PluginMarketplacePanel({
               { value: "up_to_date", label: t("已安装") },
               { value: "not_installed", label: t("未安装") },
             ]}
-            onChange={(value) => setStatusFilter(value as StatusFilter)}
+            onChange={(value) => { setStatusFilter(value as StatusFilter); setLimit(PAGE_SIZE); }}
           />
           <div className={styles.searchBox}>
             <TextInput
               className={styles.searchInput}
               value={keyword}
-              placeholder={t("搜索插件名称、提供商或包名…")}
-              onChange={(event) => setKeyword(event.target.value)}
+              placeholder={t("搜索插件、供应商、仓库或包名…")}
+              onChange={(event) => { setKeyword(event.target.value); setLimit(PAGE_SIZE); }}
             />
             {keyword && (
               <button
                 type="button"
                 className={`${controls.iconButton} ${styles.clearSearch}`}
                 aria-label={t("清空搜索")}
-                onClick={() => setKeyword("")}
+                onClick={() => { setKeyword(""); setLimit(PAGE_SIZE); }}
               >
                 ×
               </button>
@@ -242,7 +261,7 @@ export function PluginMarketplacePanel({
         </div>
       ) : (
         <div className={styles.pluginGrid}>
-          {filtered.map((item) => {
+          {filtered.slice(0, limit).map((item) => {
             const activeTask = activeTasksByPluginId.get(item.id) ?? null;
             const itemBusy = activeTask !== null;
             const uninstalling = activeTask?.mode === "uninstall";
@@ -251,7 +270,7 @@ export function PluginMarketplacePanel({
             const installed = installedById.get(item.id) ?? null;
             const loadFailed = Boolean(installed?.loadError);
             const summary = summaryOf(item);
-            const sourceLabel = pluginSourceLabel(item.source);
+            const sourceLabel = marketLabel(item);
             const badgeText = loadFailed
               ? t("加载失败")
               : item.status === "update_available"
@@ -347,7 +366,7 @@ export function PluginMarketplacePanel({
                           : `v${item.version}`}
                       </span>
                     )}
-                    <span className={styles.pluginAuthor}>{item.packageName ?? item.author ?? sourceLabel}</span>
+                    <span className={styles.pluginAuthor}>{repository(item) ?? item.packageName ?? item.author ?? sourceLabel}</span>
                   </div>
                 )}
 
@@ -414,6 +433,12 @@ export function PluginMarketplacePanel({
         </div>
       )}
 
+      {filtered.length > limit && (
+        <Button size="small" onClick={() => setLimit((current) => current + PAGE_SIZE)}>
+          {t("加载更多（已显示 {shown} / {total}）", { shown: limit, total: filtered.length })}
+        </Button>
+      )}
+
       <Modal
         open={detailItem !== null}
         title={detailItem?.name ?? ""}
@@ -428,7 +453,7 @@ export function PluginMarketplacePanel({
                 <span className={styles.pluginName}>{detailItem.name}</span>
                 <span className={styles.pluginId}>{detailItem.packageName ?? detailItem.id}</span>
               </div>
-              <span className={styles.stateBadge}>{pluginSourceLabel(detailItem.source)}</span>
+              <span className={styles.stateBadge}>{marketLabel(detailItem)}</span>
             </div>
 
             {summaryOf(detailItem) && (
@@ -438,6 +463,7 @@ export function PluginMarketplacePanel({
             )}
 
             <div className={styles.registryWarning}>
+              {repository(detailItem) && <span>{t("GitHub 仓库 {repo}", { repo: repository(detailItem) ?? "" })}</span>}
               {detailItem.providers.length > 0 && (
                 <span>
                   {t("支持提供商：{providers}", {
@@ -532,6 +558,9 @@ export function PluginMarketplacePanel({
               pkg: confirmCommunity?.packageName ?? "",
             })}
           </p>
+          {confirmCommunity && repository(confirmCommunity) && (
+            <p>{t("该供应商插件来自 GitHub 仓库 {repo}，未经审核。请确认你信任该作者。", { repo: repository(confirmCommunity) ?? "" })}</p>
+          )}
           <p>{t("权限说明：社区 OpenCode 插件运行时具备网络、环境变量、本地凭证与本机 CLI 访问权限。")}</p>
         </div>
       </ConfirmDialog>
@@ -701,7 +730,7 @@ export function PluginRegistrySettingsModal({ open, onClose }: { open: boolean; 
         <div className={styles.switchRow}>
           <div className={styles.switchCopy}>
             <strong>{t("启用社区 OpenCode 插件源")}</strong>
-            <span>{t("启用后可在插件市场一键安装与更新开源社区提供商插件。")}</span>
+            <span>{t("同时发现 GitHub 上带有 magpie-plugin 主题的仓库。仅展示并允许安装供应商插件。")}</span>
           </div>
           <Switch
             checked={effectiveCommunityEnabled}

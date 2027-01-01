@@ -1,0 +1,11 @@
+{
+  "apiVersion": 1,
+  "id": "dev.crbyok.antigravity-acp",
+  "name": "Antigravity · Google ACP",
+  "version": "0.1.0",
+  "author": "CR BYOK",
+  "minAppVersion": "2.0.9-beta.4",
+  "icon": "assets/antigravity.svg",
+  "entry": "cli.json",
+  "permissions": { "network": ["storage.googleapis.com"] }
+}

@@ -130,6 +130,7 @@ export function __descriptor(definition: ProviderPluginDefinition) {
         destructive: action.destructive ?? false,
       })),
       canRefresh: resource.refresh !== undefined,
+      refreshBeforeUse: resource.refreshBeforeUse === true,
       canRemove: resource.remove !== undefined,
       defaultMaxConcurrency:
         typeof resource.defaultMaxConcurrency === "number" &&

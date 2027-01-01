@@ -6,6 +6,7 @@ import {
   CONTROL_PROTOCOL_VERSION,
   CONTROL_SCHEMA_HASH,
   type CallSummary,
+  type DiagnosticsCapture,
   type ClaudeDesktopHarnessStatus,
   type RouteTrace,
   type RoutingGroup,
@@ -147,6 +148,13 @@ const registry: RemotePluginItem[] = [
   },
 ].map((item) => ({ ...item, registryUrl: "https://example.invalid/registry.json", kind: "opencode", source: "community", status: "not_installed" }));
 
+registry.push({
+  id: "community.example-provider", name: "Example Provider", source: "community", kind: "opencode",
+  version: "1.0.0", status: "not_installed", providers: [], packageName: "example-provider",
+  registryUrl: "https://github.com/example/example-provider", downloadUrl: "github:example/example-provider",
+  summaryZh: "示例供应商插件。", summaryEn: "Example provider plugin.",
+});
+
 let harnessStatus: CursorHarnessStatus = {
   platform: "macos",
   cursor_version: cursorCompatibility.max_version,
@@ -161,6 +169,7 @@ let harnessStatus: CursorHarnessStatus = {
   auto_update_enabled: true,
   official_models: "show_all",
   http2_preferred: true,
+  http1_fallback: false,
   last_agent_http_version: null,
   agent_busy: false,
   molten_relay_enabled: false,
@@ -330,6 +339,8 @@ const demoJobs: StorageJob[] = [];
 
 export function installDemoApi() {
   const nativeFetch = window.fetch.bind(window);
+  let capture: DiagnosticsCapture = {state:"recent", duration_ms:0, event_count:0, catalog_responses:0, inference_requests:0, local_routes:0, model_attempts:0, official_routes:0, findings:["no_traffic"]};
+  let started = 0;
 
   window.fetch = async (input, init) => {
     const requestUrl = input instanceof Request ? input.url : input instanceof URL ? input.href : input;
@@ -658,9 +669,22 @@ export function installDemoApi() {
     }
     if (path === "/harness/cursor/selftest") return json(createSelfTest((body ?? {}) as CursorSelfTestInput));
     if (path === "/desktop/open-logs-dir") return empty();
+    if (path === "/diagnostics/capture") {
+      const action = (body as {action?:string} | undefined)?.action;
+      if (action === "start") {
+        started = Date.now();
+        capture = { ...capture, state: "recording" };
+      }
+      if (capture.state === "recording") {
+        capture.duration_ms = Math.min(Date.now() - started, 600_000);
+        if (action === "stop" || capture.duration_ms === 600_000) capture.state = "finished";
+      }
+      if (action === "discard") capture = { ...capture, state:"recent", duration_ms:0 };
+      return json(capture);
+    }
     if (path === "/diagnostics/preview") {
       return json({
-        preview_id: "demo", destination_host: "demo.invalid", expires_in_seconds: 600,
+        capture, preview_id: "demo", destination_host: "demo.invalid", expires_in_seconds: 600,
         files: [{ name: "summary.json", bytes: 1024 }, { name: "logs/redacted.log", bytes: 4096 }],
         zip_bytes: 1250, source_log_count: 3, event_count: 21, included_count: 0, omitted_count: 0,
         sanitized_note: (body as { note?: string })?.note ?? "", warnings: [],

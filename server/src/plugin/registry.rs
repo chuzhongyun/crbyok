@@ -11,6 +11,7 @@ use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard, OwnedSemaphorePermit, Rw
 use tokio_util::sync::CancellationToken;
 
 use super::{
+    agent::{self, Backend, Kind},
     browsers::{self, DetectedBrowser},
     catalog::{PluginCatalog, PluginEntry, StaticPluginInfo},
     data::PluginDataStore,
@@ -85,6 +86,8 @@ struct RegistryInner {
     install_semaphore: Arc<Semaphore>,
     plugin_op_locks: PluginOpLocks,
     slots: Arc<ResourceSlotTracker>,
+    agent: agent::Session,
+    codex: agent::Session,
 }
 
 #[derive(Default)]
@@ -134,8 +137,182 @@ impl PluginRegistry {
                 install_semaphore: Arc::new(Semaphore::new(MAX_CONCURRENT_INSTALLS)),
                 plugin_op_locks: PluginOpLocks::default(),
                 slots: Arc::new(ResourceSlotTracker::new()),
+                agent: Default::default(),
+                codex: Default::default(),
             }),
         })
+    }
+
+    fn session(&self, kind: Kind) -> &agent::Session {
+        match kind {
+            Kind::Antigravity => &self.inner.agent,
+            Kind::Codex => &self.inner.codex,
+        }
+    }
+
+    pub(super) fn antigravity_installed(&self) -> bool {
+        self.inner.catalog.agent_installed(Kind::Antigravity)
+    }
+
+    pub async fn antigravity_accounts(
+        &self,
+        op: agent::profiles::Operation,
+    ) -> std::result::Result<agent::profiles::Accounts, String> {
+        agent::profiles::manage(self, &self.inner.agent, op)
+            .await
+            .map_err(str::to_owned)
+    }
+
+    async fn agent_access<T>(
+        &self,
+        kind: Kind,
+        grant: impl FnOnce(&PluginSettings, &agent::Session, Backend) -> Option<T>,
+    ) -> Option<T> {
+        let id = kind.id();
+        if !self
+            .inner
+            .catalog
+            .installed_root()
+            .join(kind.directory())
+            .is_dir()
+        {
+            return None;
+        }
+        let _guard = self.lock_plugin_op(id).await;
+        let settings = self.inner.state.plugin_settings(id).await.ok()?;
+        if !settings.enabled || !self.inner.catalog.agent_installed(kind) {
+            return None;
+        }
+        let backend = match kind {
+            Kind::Antigravity => agent::profiles::Accounts::load(self.state())
+                .await
+                .ok()?
+                .backend()
+                .ok()?,
+            Kind::Codex => {
+                let selected = self.active_codex_account().await?;
+                Backend::Codex(self.clone(), selected.id)
+            }
+        };
+        grant(&settings, self.session(kind), backend)
+    }
+
+    async fn active_codex_account(&self) -> Option<ResourceRecord> {
+        self.inner
+            .state
+            .resources(Kind::Codex.id(), "chatgpt-plan")
+            .await
+            .ok()?
+            .into_iter()
+            .find(|r| r.preferred && r.state.is_ready(super::state::now_ms()))
+    }
+
+    pub(super) async fn codex_token(
+        &self,
+        account_id: &str,
+    ) -> std::result::Result<(String, i64), &'static str> {
+        let mut record = self
+            .active_codex_account()
+            .await
+            .filter(|r| r.id == account_id)
+            .ok_or("auth")?;
+        let now = super::state::now_ms();
+        if record.private_data["expiresAtMs"]
+            .as_i64()
+            .unwrap_or_default()
+            <= now + 120_000
+        {
+            let executable = self.executable().map_err(|_| "runtime")?;
+            let entry = self
+                .find_entry(&executable, Kind::Codex.id())
+                .await
+                .map_err(|_| "auth")?;
+            record = self
+                .prepare_resource(&entry, "chatgpt-plan", record)
+                .await
+                .map_err(|_| "auth")?;
+        }
+        let data = &record.private_data;
+        let scopes = data["scopes"].as_array().ok_or("auth")?;
+        if !record.preferred
+            || !record.state.is_ready(now)
+            || !["chatgpt.tokens.use.direct", "resource.invoke"]
+                .iter()
+                .all(|s| scopes.iter().any(|v| v == *s))
+        {
+            return Err("auth");
+        }
+        let expires = data["expiresAtMs"]
+            .as_i64()
+            .filter(|x| *x > now)
+            .ok_or("auth")?;
+        Ok((
+            data["accessToken"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .ok_or("auth")?
+                .to_owned(),
+            expires,
+        ))
+    }
+
+    /// Inspect the official catalog without granting Cursor access or opening a chat.
+    pub(crate) async fn agent_models(&self, plugin_id: &str) -> Result<Vec<agent::cursor::Choice>> {
+        let kind = Kind::from_id(plugin_id)
+            .ok_or_else(|| Error::Config("Expected a built-in agent".into()))?;
+        let Some((session, backend)) = self
+            .agent_access(kind, |_, agent, backend| Some((agent.cursor(), backend)))
+            .await
+        else {
+            return Ok(Vec::new());
+        };
+        Ok(session.catalog(&backend, true).await)
+    }
+
+    pub(crate) async fn cursor_agent(&self, kind: Kind) -> Option<agent::cursor::CursorAgent> {
+        self.agent_access(kind, |settings, agent, backend| {
+            settings.cursor_acp.then(|| agent::cursor::CursorAgent {
+                sessions: agent.cursor(),
+                hidden_models: settings.hidden_cursor_models.clone(),
+                backend,
+            })
+        })
+        .await
+    }
+    pub(crate) async fn agent_delegate(&self, kind: Kind) -> Option<agent::Delegate> {
+        self.agent_access(kind, |settings, agent, backend| {
+            (settings.enabled_clients == [control_api::HarnessClient::Cursor])
+                .then(|| agent.delegate(backend, self.store().clone()))
+        })
+        .await
+    }
+    pub async fn agent_status(&self, kind: Kind) -> std::result::Result<&'static str, String> {
+        let backend = self
+            .agent_access(kind, |_, _, backend| Some(backend))
+            .await
+            .ok_or("disabled")?;
+        agent::status(backend).await
+    }
+    pub async fn connect_agent(
+        &self,
+        kind: Kind,
+        id: String,
+        emit: impl Fn(serde_json::Value) -> bool + Send + Sync + 'static,
+    ) -> std::result::Result<(), String> {
+        self.agent_access(kind, |_, agent, backend| {
+            agent.start(backend, id, emit);
+            Some(())
+        })
+        .await
+        .ok_or_else(|| "disabled".into())
+    }
+    pub fn agent_command(
+        &self,
+        kind: Kind,
+        id: &str,
+        action: agent::Action,
+    ) -> std::result::Result<(), String> {
+        self.session(kind).send(id, action, self.store())
     }
 
     /// 列表接口：并行拼装静态能力与本地落盘资源摘要，不冷启动任何插件 Worker。
@@ -185,6 +362,11 @@ impl PluginRegistry {
         plugin_id: &str,
         patch: PluginSettingsPatch,
     ) -> Result<()> {
+        let _guard = if Kind::from_id(plugin_id).is_some() {
+            Some(self.lock_plugin_op(plugin_id).await)
+        } else {
+            None
+        };
         let exists = self
             .inner
             .catalog
@@ -205,6 +387,18 @@ impl PluginRegistry {
             .state
             .update_plugin_settings(plugin_id, patch)
             .await?;
+        if let Some(kind) = Kind::from_id(plugin_id) {
+            if !updated.enabled {
+                self.session(kind).stop();
+            } else {
+                if previous.enabled_clients != updated.enabled_clients {
+                    self.session(kind).cancel_delegates();
+                }
+                if previous.cursor_acp && !updated.cursor_acp {
+                    self.session(kind).cancel_cursor();
+                }
+            }
+        }
         if previous.login_browser != updated.login_browser {
             self.inner.workers.stop_one(plugin_id).await;
         }
@@ -311,6 +505,9 @@ impl PluginRegistry {
             )));
         }
         self.inner.workers.stop_one(plugin_id).await;
+        if let Some(kind) = Kind::from_id(plugin_id) {
+            self.session(kind).stop();
+        }
         self.inner.state.clear(plugin_id).await?;
         tokio::task::spawn_blocking(move || std::fs::remove_dir_all(&directory))
             .await
@@ -332,6 +529,9 @@ impl PluginRegistry {
         };
         let mut models = Vec::new();
         for entry in self.entries(&executable).await {
+            if Kind::from_id(&entry.manifest.id).is_some() {
+                continue;
+            }
             let settings = self
                 .inner
                 .state
@@ -483,6 +683,28 @@ impl PluginRegistry {
             .plugin_settings(plugin_id)
             .await
             .unwrap_or_default();
+        // Only accept a local record ID from the UI. Registration and credentials
+        // are owned by the host and never round-trip through the browser.
+        let values = if resource.add.iter().any(|m| {
+            m.id == method_id
+                && m.method_type == super::descriptor::OAUTH2_AUTHORIZATION_CODE_ADD_METHOD
+        }) {
+            let selected = match values
+                .get("resourceId")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.is_empty())
+            {
+                Some(id) => Some(
+                    self.find_record(plugin_id, resource_type, id)
+                        .await?
+                        .snapshot(resource_type),
+                ),
+                None => None,
+            };
+            serde_json::json!({"hostId": self.inner.state.oauth_host_id(plugin_id).await?, "resource": selected})
+        } else {
+            values
+        };
         let plugin_name = settings.effective_name(&entry.manifest.name).to_owned();
         let worker = self.worker(&entry, &executable).await;
         self.inner
@@ -631,7 +853,11 @@ impl PluginRegistry {
         code_verifier: String,
         callback_request: CallbackRequest,
     ) -> Result<OAuthPollResponse> {
-        let CallbackRequest { result, response } = callback_request;
+        let CallbackRequest {
+            result,
+            client_id,
+            response,
+        } = callback_request;
         let code = match result {
             Ok(code) => code,
             Err(message) => {
@@ -659,6 +885,7 @@ impl PluginRegistry {
                             "code": code,
                             "redirectUri": redirect_uri,
                             "codeVerifier": code_verifier,
+                            "clientId": client_id,
                         },
                     }),
                     CancellationToken::new(),
@@ -692,14 +919,32 @@ impl PluginRegistry {
         resource_type: &str,
         resources: Vec<ResourceDraft>,
     ) -> Result<OAuthPollResponse> {
+        let definition = self.find_resource(entry, resource_type)?;
+        let guard = self.lock_rotating_credentials(plugin_id, definition).await;
+        let replacing_active = plugin_id == Kind::Codex.id()
+            && self
+                .active_codex_account()
+                .await
+                .is_some_and(|account| resources.iter().any(|draft| draft.key == account.key));
+        let permission_error = resources.iter().find_map(|draft| match &draft.state {
+            Some(super::state::ResourceStateInput::Invalid { message }) => message.clone(),
+            _ => None,
+        });
         let outcome = self
             .inner
             .state
             .upsert_resources(plugin_id, resource_type, resources)
             .await?;
-        let model_sync_error = self
-            .sync_provider_models_for_resource(entry, executable, resource_type)
-            .await;
+        if replacing_active {
+            self.inner.codex.stop();
+        }
+        drop(guard);
+        let model_sync_error = if plugin_id == super::builtin::CODEX_PLAN_ID {
+            permission_error
+        } else {
+            self.sync_provider_models_for_resource(entry, executable, resource_type)
+                .await
+        };
         Ok(OAuthPollResponse::Completed {
             added: outcome.added,
             updated: outcome.updated,
@@ -829,6 +1074,11 @@ impl PluginRegistry {
         let executable = self.executable()?;
         let entry = self.find_entry(&executable, plugin_id).await?;
         self.find_resource(&entry, resource_type)?;
+        if plugin_id == super::builtin::CODEX_PLAN_ID {
+            return Err(Error::Config(
+                "ChatGPT app authorizations cannot be exported".into(),
+            ));
+        }
         let records = self.inner.state.resources(plugin_id, resource_type).await?;
         Ok(serde_json::json!({
             "accounts": records
@@ -838,15 +1088,64 @@ impl PluginRegistry {
         }))
     }
 
+    async fn lock_rotating_credentials(
+        &self,
+        plugin_id: &str,
+        resource: &ResourceDefinition,
+    ) -> Option<OwnedMutexGuard<()>> {
+        if resource.refresh_before_use {
+            Some(self.lock_plugin_op(plugin_id).await)
+        } else {
+            None
+        }
+    }
+
+    /// Keep token rotation out of model call recordings. Persist it before
+    /// streaming, even if the user cancels the turn while refresh is in flight.
+    pub(super) async fn prepare_resource(
+        &self,
+        entry: &PluginEntry,
+        resource_type: &str,
+        record: ResourceRecord,
+    ) -> Result<ResourceRecord> {
+        if !self.find_resource(entry, resource_type)?.refresh_before_use {
+            return Ok(record);
+        }
+        let registry = self.clone();
+        let plugin_id = entry.manifest.id.clone();
+        let resource_type = resource_type.to_owned();
+        tokio::spawn(async move {
+            registry
+                .refresh_record(&plugin_id, &resource_type, &record.id, true)
+                .await
+        })
+        .await
+        .map_err(|e| Error::Provider(format!("plugin refresh failed: {e}")))?
+    }
+
     pub async fn refresh_resource(
         &self,
         plugin_id: &str,
         resource_type: &str,
         resource_id: &str,
     ) -> Result<()> {
+        self.refresh_record(plugin_id, resource_type, resource_id, false)
+            .await
+            .map(|_| ())
+    }
+
+    async fn refresh_record(
+        &self,
+        plugin_id: &str,
+        resource_type: &str,
+        resource_id: &str,
+        before_use: bool,
+    ) -> Result<ResourceRecord> {
+        // Load after locking so queued requests see the newest refresh token.
         let executable = self.executable()?;
         let entry = self.find_entry(&executable, plugin_id).await?;
         let resource = self.find_resource(&entry, resource_type)?;
+        let _guard = self.lock_rotating_credentials(plugin_id, resource).await;
         if !resource.can_refresh {
             return Err(Error::Config(format!(
                 "plugin '{plugin_id}' resource '{resource_type}' does not support refresh"
@@ -855,6 +1154,9 @@ impl PluginRegistry {
         let record = self
             .find_record(plugin_id, resource_type, resource_id)
             .await?;
+        if before_use && !record.state.is_ready(super::state::now_ms()) {
+            return Err(Error::PluginResource);
+        }
         let value = self
             .worker(&entry, &executable)
             .await
@@ -868,10 +1170,26 @@ impl PluginRegistry {
             )
             .await?;
         let patch: ResourcePatch = serde_json::from_value(value)?;
+        if patch.private_data.is_none() && patch.state.is_none() {
+            return Ok(record);
+        }
         self.inner
             .state
             .apply_patch(plugin_id, resource_type, resource_id, patch)
-            .await
+            .await?;
+        let updated = self
+            .find_record(plugin_id, resource_type, resource_id)
+            .await?;
+        if plugin_id == Kind::Codex.id()
+            && updated.preferred
+            && !updated.state.is_ready(super::state::now_ms())
+        {
+            self.inner.codex.stop();
+        }
+        if before_use && !updated.state.is_ready(super::state::now_ms()) {
+            return Err(Error::PluginResource);
+        }
+        Ok(updated)
     }
 
     pub async fn resource_action(
@@ -935,9 +1253,13 @@ impl PluginRegistry {
         let executable = self.executable()?;
         let entry = self.find_entry(&executable, plugin_id).await?;
         let resource = self.find_resource(&entry, resource_type)?;
+        let _guard = self.lock_rotating_credentials(plugin_id, resource).await;
         let record = self
             .find_record(plugin_id, resource_type, resource_id)
             .await?;
+        if plugin_id == Kind::Codex.id() && record.preferred {
+            self.inner.codex.stop();
+        }
         if resource.can_remove {
             if let Err(error) = self
                 .worker(&entry, &executable)
@@ -952,6 +1274,9 @@ impl PluginRegistry {
                 )
                 .await
             {
+                if plugin_id == super::builtin::CODEX_PLAN_ID {
+                    return Err(Error::Provider("无法确认 ChatGPT 授权已撤销。请在 ChatGPT 设置中断开连接后重试。 / Unable to confirm revocation. Disconnect the app in ChatGPT settings and retry.".into()));
+                }
                 tracing::warn!(plugin = %plugin_id, %error, "plugin resource remove hook failed");
             }
         }
@@ -973,6 +1298,26 @@ impl PluginRegistry {
         let executable = self.executable()?;
         let entry = self.find_entry(&executable, plugin_id).await?;
         self.find_resource(&entry, resource_type)?;
+        let _guard = if plugin_id == Kind::Codex.id() {
+            if concurrency.is_some() {
+                return Err(Error::Config(
+                    "Codex does not use account scheduling".into(),
+                ));
+            }
+            let guard = self.lock_plugin_op(plugin_id).await;
+            let account = self
+                .find_record(plugin_id, resource_type, resource_id)
+                .await?;
+            if preferred != Some(true) || !account.state.is_ready(super::state::now_ms()) {
+                return Err(Error::Config("Choose a signed-in ChatGPT account".into()));
+            }
+            if account.preferred {
+                return Ok(());
+            }
+            Some(guard)
+        } else {
+            None
+        };
         self.inner
             .state
             .update_resource_settings(
@@ -982,7 +1327,11 @@ impl PluginRegistry {
                 preferred,
                 concurrency,
             )
-            .await
+            .await?;
+        if plugin_id == Kind::Codex.id() {
+            self.inner.codex.stop();
+        }
+        Ok(())
     }
 
     pub async fn sync_models(&self, plugin_id: &str, provider_id: &str) -> Result<usize> {
@@ -1019,6 +1368,13 @@ impl PluginRegistry {
     }
 
     pub async fn remove(&self, plugin_id: &str) -> Result<()> {
+        let _guard = if let Some(kind) = Kind::from_id(plugin_id) {
+            let guard = self.lock_plugin_op(plugin_id).await;
+            self.session(kind).stop();
+            Some(guard)
+        } else {
+            None
+        };
         self.inner.workers.stop_one(plugin_id).await;
         self.inner.state.clear(plugin_id).await
     }
@@ -1059,6 +1415,9 @@ impl PluginRegistry {
         entry: &'a PluginEntry,
         provider_id: &str,
     ) -> Result<&'a ProviderDefinition> {
+        if Kind::from_id(&entry.manifest.id).is_some() {
+            return Err(Error::Config("An agent is not a model provider".into()));
+        }
         entry
             .definition
             .providers
@@ -1339,6 +1698,7 @@ impl PluginRegistry {
             Some(resource_type) => {
                 let record =
                     scheduler::select_resource(&self.inner.state, plugin_id, resource_type).await?;
+                let record = self.prepare_resource(entry, resource_type, record).await?;
                 Some(record.snapshot(resource_type))
             }
             None => None,
@@ -1404,6 +1764,10 @@ impl PluginRegistry {
 fn static_descriptor(info: StaticPluginInfo, settings: PluginSettings) -> PluginDescriptor {
     let name = settings.effective_name(&info.manifest.name).to_owned();
     PluginDescriptor {
+        cursor_acp: Kind::from_id(&info.manifest.id)
+            .is_some()
+            .then_some(settings.cursor_acp),
+        hidden_cursor_models: settings.hidden_cursor_models,
         id: info.manifest.id,
         name,
         default_name: info.manifest.name,
@@ -1448,6 +1812,10 @@ fn build_plugin_descriptor(
 ) -> PluginDescriptor {
     let name = settings.effective_name(&entry.manifest.name).to_owned();
     PluginDescriptor {
+        cursor_acp: Kind::from_id(&entry.manifest.id)
+            .is_some()
+            .then_some(settings.cursor_acp),
+        hidden_cursor_models: settings.hidden_cursor_models,
         id: entry.manifest.id.clone(),
         name,
         default_name: entry.manifest.name.clone(),

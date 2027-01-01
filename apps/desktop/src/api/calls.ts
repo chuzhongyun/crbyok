@@ -86,6 +86,8 @@ export function useCallSummary(callId: string) {
     queryKey: apiKeys.call(scope, callId),
     queryFn: () => controlApi.callsDetail(callId),
     enabled: callId.length > 0,
+    refetchInterval: ({ state }) =>
+      state.data?.agent_details && state.data.status === "running" ? LIVE_REFRESH_MS : false,
   });
 }
 

@@ -14,6 +14,7 @@ mod port;
 mod tool_round;
 
 pub use command::*;
+pub(crate) use compaction::trim_turns;
 pub use engine::*;
 pub use event::*;
 pub use handle::*;

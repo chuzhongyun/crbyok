@@ -219,6 +219,24 @@ pub(crate) async fn prepare(
     if subagents_disabled {
         checkpoint_prompt.tools.retain(|tool| tool.name != "Task");
     }
+    let mut agents = Vec::new();
+    if let (Some(plugins), Some(task)) = (
+        plugins.filter(|_| {
+            request.subagent_type_name.is_none() && parent_model.is_none() && !subagents_disabled
+        }),
+        checkpoint_prompt
+            .tools
+            .iter_mut()
+            .find(|tool| tool.name == "Task"),
+    ) {
+        for kind in crate::plugin::agent::Kind::ALL {
+            if let Some(delegate) = plugins.agent_delegate(kind).await {
+                if crate::cursor::tools::agents::advertise(task, kind) {
+                    agents.push(delegate);
+                }
+            }
+        }
+    }
     if context::mcp_catalog_is_compact(&request_context)
         && !checkpoint_prompt
             .tools
@@ -467,6 +485,7 @@ pub(crate) async fn prepare(
         &subagent_model_overrides,
     );
     exec.images = images;
+    exec.agents = agents;
     Ok((
         PreparedRun {
             run_id,
@@ -779,6 +798,7 @@ fn exec_context(
     });
     ExecContext {
         images: None,
+        agents: vec![],
         conversation_id: conversation_id.to_string(),
         root_conversation_id: request
             .conversation_group_id

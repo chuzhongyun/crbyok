@@ -60,11 +60,11 @@ export function CursorAutoUpdateRow({
 
   return (
     <>
-      <div className={className}>
-        <div className={copyClassName}>
+      <label className={className}>
+        <span className={copyClassName}>
           <strong>{t("Cursor 自动更新")}</strong>
           {!loaded && <small>{description}</small>}
-        </div>
+        </span>
         <span className={styles.control}>
           {loaded && (
             <span className={styles.stateLabel}>
@@ -78,7 +78,7 @@ export function CursorAutoUpdateRow({
             onChange={(enabled) => void toggleAutoUpdate(enabled)}
           />
         </span>
-      </div>
+      </label>
       {restartPrompt !== null && (
         <CursorRestartDialog
           status={status}

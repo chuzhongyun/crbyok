@@ -55,6 +55,20 @@ pub(super) fn spawn_run_request(
             return;
         }
 
+        if let Some(model) = super::acp::selection(&request) {
+            let finish =
+                super::acp::run(&handle, &dependencies, blob_sync, &generation, model).await;
+            if !generation.superseded.is_cancelled() {
+                let _ = handle
+                    .command(TransportCommand::RunFinished {
+                        generation: generation.id,
+                        finish,
+                    })
+                    .await;
+            }
+            return;
+        }
+
         if handle.parent().is_none() && request.subagent_type_name.is_none() {
             if let Some(command) = crate::cursor::goal::control_request(&request) {
                 let finish = goal_control(&handle, &request, command)
@@ -107,7 +121,9 @@ pub(super) fn spawn_run_request(
                 if generation.superseded.is_cancelled() {
                     return;
                 }
-                crate::cursor::transport::inference_event("prepare_failed", handle.request_id());
+                handle
+                    .diagnostics
+                    .inference_event("prepare_failed", handle.request_id());
                 tracing::error!(
                     kind = %error.kind(),
                     request_id = handle.request_id(),
@@ -226,7 +242,12 @@ pub(super) fn spawn_run_request(
         }
         let run_id = prepared.run_id.clone();
         let conversation_id = prepared.conversation_id.clone();
-        let (port, core, run_handle) = crate::run::channel(run_id.clone(), 256);
+        let (mut port, core, run_handle) = crate::run::channel(run_id.clone(), 256);
+        let recorder = handle.diagnostics.clone();
+        let request_id = handle.request_id().to_owned();
+        port.on_model_attempt = Some(Box::new(move || {
+            recorder.stage(&request_id, "model_attempt")
+        }));
         *generation.run.lock() = Some(run_handle.clone());
         if generation.superseded.is_cancelled() {
             run_handle.cancel();
@@ -237,6 +258,7 @@ pub(super) fn spawn_run_request(
             .activate(conversation_id.clone(), run_id.clone(), run_handle.clone())
             .await;
         let cancellation = run_handle.cancellation();
+        handle.diagnostics.stage(handle.request_id(), "run_started");
         let engine = RunEngine::new(dependencies.store.clone(), dependencies.provider.clone());
         let core_run = tokio::spawn(async move { engine.run(prepared, port, cancellation).await });
         let output = ConversationOutput::new(
@@ -276,14 +298,18 @@ pub(super) fn spawn_run_request(
             }
         };
         let _ = core_run.await;
-        if !generation.superseded.is_cancelled() {
+        if generation.superseded.is_cancelled() {
+            handle.diagnostics.stage(handle.request_id(), "superseded");
+        } else {
             let stage = match &finish {
                 RunFinish::TurnCompleted { .. } => "completed",
                 RunFinish::Transport(TransportFinish::Failed(_)) => "failed",
                 RunFinish::Transport(TransportFinish::Cancelled) => "cancelled",
                 RunFinish::Transport(TransportFinish::Success) => "transport_end",
             };
-            crate::cursor::transport::inference_event(stage, handle.request_id());
+            handle
+                .diagnostics
+                .inference_event(stage, handle.request_id());
         }
         registry.release(&conversation_id, &run_id).await;
         if generation

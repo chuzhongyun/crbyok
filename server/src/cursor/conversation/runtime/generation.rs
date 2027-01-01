@@ -38,6 +38,7 @@ pub(super) struct RunGeneration {
     pub(super) http_version: Option<&'static str>,
     pub(super) request: pb::AgentRunRequest,
     pub(super) superseded: CancellationToken,
+    pub(super) acp_cancel: CancellationToken,
     pub(super) finished: CancellationToken,
     pub(super) run: Arc<parking_lot::Mutex<Option<RunHandle>>>,
     pub(super) results: ToolResultSender,
@@ -90,6 +91,7 @@ pub(super) async fn start_generation(
     )
     .with_image_channel(handle.clone(), superseded.clone(), finished.clone());
     let generation = RunGeneration {
+        acp_cancel: CancellationToken::new(),
         id: *next_generation,
         http_version,
         request: request.clone(),

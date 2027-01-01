@@ -30,10 +30,12 @@ async fn build(
     {
         return Err(Failure::INVALID);
     }
-    let (mut summary, redactor, path) =
-        super::sources(service).await.map_err(|_| Failure::LOCAL)?;
-    // User-installed plugin IDs and versions stay in the local-only export.
-    summary.plugins.plugins.clear();
+    let report = service.capture.report();
+    if report.capture.state == control_api::CaptureState::Recording {
+        return Err(Failure::BUSY);
+    }
+    let (summary, redactor, path) = super::sources(service).await.map_err(|_| Failure::LOCAL)?;
+
     let destination = upload::destination()?;
     let assemble = move || {
         let note = redactor.redact(&super::redact::hide_home(
@@ -49,12 +51,18 @@ async fn build(
             Default::default()
         };
         let app_version = summary.app_version.clone();
-        let archive = super::build_archive(summary, &path, &redactor, &crashes.items).map_err(
-            |e| match e {
-                crate::Error::PayloadTooLarge(_) => Failure(413, "too_large", None),
-                _ => Failure::LOCAL,
-            },
-        )?;
+        let archive = super::build_archive(
+            summary,
+            &path,
+            &redactor,
+            &crashes.items,
+            &report,
+            super::Destination::Upload,
+        )
+        .map_err(|e| match e {
+            crate::Error::PayloadTooLarge(_) => Failure(413, "too_large", None),
+            _ => Failure::LOCAL,
+        })?;
         let meta = serde_json::json!({
             "v": 1,
             "submission_id": Uuid::new_v4().to_string(),
@@ -71,6 +79,7 @@ async fn build(
             return Err(Failure::INVALID);
         }
         let preview = DiagnosticsPreview {
+            capture: report.capture,
             preview_id: Uuid::new_v4().to_string(),
             expires_in_seconds: TTL.as_secs(),
             destination_host: destination.host_str().unwrap_or_default().into(),

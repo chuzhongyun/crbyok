@@ -276,6 +276,10 @@ pub enum RemotePluginInstallStatus {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginDescriptor {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor_acp: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden_cursor_models: Option<Vec<String>>,
     pub id: String,
     pub name: String,
     #[serde(default)]
@@ -476,6 +480,17 @@ pub struct PluginResourceActionInput {
     pub payload: Value,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PluginAgentModel {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PluginAgentModels {
+    pub items: Vec<PluginAgentModel>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PluginModelSyncResult {
     pub models: usize,
@@ -509,6 +524,10 @@ fn default_true() -> bool {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginSettingsRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor_acp: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden_cursor_models: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

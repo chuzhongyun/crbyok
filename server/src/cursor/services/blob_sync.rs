@@ -414,6 +414,7 @@ mod tests {
             commands,
             Arc::new(OutputHub::default()),
             CursorTraceRecorder::detached(),
+            Default::default(),
         );
         let synchronizer = BlobSynchronizer::new("blob-concurrency".into(), store, handle.clone());
         let mut output = handle.subscribe();

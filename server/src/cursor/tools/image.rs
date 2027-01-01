@@ -199,7 +199,7 @@ pub(super) async fn start(
         return Err(Error::Protocol("Image transport unavailable".into()));
     };
     let runtime = dispatcher.runtime.clone();
-    let cancel = runtime.image_cancel.lock().clone();
+    let cancel = runtime.local_cancel.lock().clone();
     let shutdown = dispatcher.tasks.cancellation();
     let sender = dispatcher.results.clone();
     let question = Confirmation::new(&images, &args)?;

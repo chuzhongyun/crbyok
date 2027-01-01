@@ -50,6 +50,9 @@ const mocks = vi.hoisted(() => ({
   claudeDesktopL10nRestore: vi.fn(),
   setOfficialModels: vi.fn(),
   setHttp2: vi.fn(),
+  setAutoUpdate: vi.fn(),
+  setMoltenRelay: vi.fn(),
+  updateCursorErrors: vi.fn(),
   cursorCliSetEnabled: vi.fn(),
   grokCliSetEnabled: vi.fn(),
   message: vi.fn(),
@@ -150,6 +153,7 @@ const cursorStatus: CursorHarnessStatus = {
   auto_update_enabled: false,
   official_models: "show_all",
   http2_preferred: true,
+  http1_fallback: false,
   last_agent_http_version: null,
   agent_busy: false,
   molten_relay_enabled: false,
@@ -215,8 +219,8 @@ vi.mock("../../src/api/harness", () => ({
   useSwitchCursorAccount: () => ({ mutateAsync: mocks.switchCursorAccount, isPending: false }),
   useSetCursorOfficialModels: () => ({ mutateAsync: mocks.setOfficialModels, isPending: false }),
   useSetCursorHttp2: () => ({ mutateAsync: mocks.setHttp2, isPending: false }),
-  useSetCursorAutoUpdate: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useSetCursorMoltenRelay: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useSetCursorAutoUpdate: () => ({ mutateAsync: mocks.setAutoUpdate, isPending: false }),
+  useSetCursorMoltenRelay: () => ({ mutateAsync: mocks.setMoltenRelay, isPending: false }),
   useSetCursorEnabled: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useCursorCliHarness: () => ({ data: cursorCliStatus }),
   useSetCursorCliEnabled: () => ({ mutateAsync: mocks.cursorCliSetEnabled, isPending: false }),
@@ -266,7 +270,7 @@ vi.mock("../../src/api/settings", () => ({
   useReviewSettings: () => ({ data: reviewSettingsValue }),
   useUpdateReviewSettings: () => ({ mutateAsync: vi.fn().mockResolvedValue(reviewSettingsValue), isPending: false }),
   useCursorErrorSettings: () => ({ data: cursorErrorSettingsValue, isPending: false }),
-  useUpdateCursorErrorSettings: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useUpdateCursorErrorSettings: () => ({ mutateAsync: mocks.updateCursorErrors, isPending: false }),
 }));
 
 vi.mock("../../src/api/plugins", () => ({
@@ -312,6 +316,9 @@ beforeEach(() => {
   mocks.grokCliSetEnabled.mockReset().mockResolvedValue({ ...grokCliStatus, enabled: true, config_state: "applied", synced_models: 2, has_token: true });
   mocks.message.mockReset();
   mocks.setOfficialModels.mockReset().mockResolvedValue(cursorStatus);
+  mocks.setAutoUpdate.mockReset().mockResolvedValue(cursorStatus);
+  mocks.setMoltenRelay.mockReset().mockResolvedValue(cursorStatus);
+  mocks.updateCursorErrors.mockReset().mockResolvedValue(cursorErrorSettingsValue);
   mocks.setHttp2.mockReset().mockResolvedValue(cursorStatus);
   mocks.restart.mockReset().mockResolvedValue(cursorStatus);
   mocks.switchCursorAccount.mockReset().mockResolvedValue({
@@ -589,6 +596,11 @@ describe("CodexHarnessPage and ClaudeCodeHarnessPage", () => {
     await waitFor(() => expect(mocks.setHttp2).toHaveBeenCalledWith(false));
     expect(mocks.restart).not.toHaveBeenCalled();
 
+    cursorHarnessResult.data = { ...cursorStatus, http1_fallback: true };
+    rerender(page());
+    expect(screen.getByText(/已保留 HTTP\/2 偏好/)).toBeTruthy();
+    expect(toggle().getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByText("等待 Agent 请求以确认实际协议")).toBeTruthy();
     cursorHarnessResult.data = { ...cursorStatus, last_agent_http_version: "HTTP/1.1", agent_busy: true };
     rerender(page());
     expect(screen.getByText("最近一次 Agent 请求使用 HTTP/1.1")).toBeTruthy();
@@ -601,6 +613,59 @@ describe("CodexHarnessPage and ClaudeCodeHarnessPage", () => {
     expect(toggle().getAttribute("aria-checked")).toBe("false");
     fireEvent.click(toggle());
     await waitFor(() => expect(mocks.setHttp2).toHaveBeenLastCalledWith(true));
+  });
+
+  it("activates the Windows relay from its title, status or switch without bypassing confirmation", async () => {
+    const name = "Beta Agents Window 远端会话";
+    const page = () => <TestShell><CursorHarnessPage /></TestShell>;
+    const off: CursorHarnessStatus = { ...cursorStatus, platform: "windows" };
+    const on: CursorHarnessStatus = {
+      ...off, molten_relay_enabled: true, molten_relay_configured: true, molten_relay_state: "applied",
+    };
+    cursorHarnessResult.data = off;
+    mocks.setMoltenRelay.mockResolvedValueOnce(on).mockResolvedValueOnce(off);
+    const { rerender } = render(page());
+    fireEvent.click(await screen.findByRole("tab", { name: "诊断" }));
+    fireEvent.click(screen.getByText("实验性功能"));
+    const row = within(screen.getByText(name).closest("details")!);
+    for (const target of [row.getByText(name), row.getByRole("switch", { name })]) {
+      fireEvent.click(target);
+      fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "取消" }));
+    }
+    fireEvent.click(row.getByText("未开启"));
+    expect(mocks.setMoltenRelay).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "确认开启" }));
+    await waitFor(() => expect(mocks.setMoltenRelay).toHaveBeenCalledExactlyOnceWith(true));
+    cursorHarnessResult.data = on;
+    rerender(page());
+    fireEvent.click(row.getByText("已生效"));
+    await waitFor(() => expect(mocks.setMoltenRelay).toHaveBeenNthCalledWith(2, false));
+    expect(mocks.setMoltenRelay).toHaveBeenCalledTimes(2);
+    for (const state of ["native_supported", "not_installed"] as const) {
+      cursorHarnessResult.data = { ...off, molten_relay_state: state };
+      rerender(page());
+      fireEvent.click(row.getByText(name));
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect(mocks.setMoltenRelay).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it("connects the other Windows Cursor settings to the correct switch", async () => {
+    cursorHarnessResult.data = { ...cursorStatus, platform: "windows" };
+    render(<TestShell><CursorHarnessPage /></TestShell>);
+    fireEvent.click(await screen.findByText("Cursor 自动更新"));
+    expect(mocks.setAutoUpdate).toHaveBeenCalledExactlyOnceWith(true);
+    fireEvent.click(screen.getByText("Cursor CLI (cursor-agent)", { exact: false }));
+    expect(mocks.cursorCliSetEnabled).toHaveBeenCalledExactlyOnceWith(true);
+    fireEvent.click(screen.getByText("Grok CLI (grok)", { exact: false }));
+    expect(mocks.grokCliSetEnabled).toHaveBeenCalledExactlyOnceWith(true);
+    fireEvent.click(screen.getByRole("tab", { name: "功能" }));
+    fireEvent.click(screen.getByText("本地化 Cursor 错误提示"));
+    expect(mocks.updateCursorErrors).toHaveBeenCalledExactlyOnceWith({ localize_enabled: false });
+    fireEvent.click(screen.getByRole("tab", { name: "诊断" }));
+    fireEvent.click(screen.getByText("Cursor 通信协议"));
+    expect(mocks.setHttp2).toHaveBeenCalledExactlyOnceWith(false);
+    expect(mocks.setMoltenRelay).not.toHaveBeenCalled();
   });
 
   it("asks for explicit Windows proxy launch on every restart", async () => {

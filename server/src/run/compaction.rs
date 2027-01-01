@@ -84,7 +84,7 @@ pub(super) fn compaction_history(
 }
 
 fn trim_to_context(
-    mut history: Vec<ProjectedMessage>,
+    history: Vec<ProjectedMessage>,
     context_window: Option<u64>,
 ) -> Vec<ProjectedMessage> {
     let Some(budget) = context_window
@@ -95,30 +95,32 @@ fn trim_to_context(
     else {
         return history;
     };
-    if estimate_projected_messages_tokens(&history) <= budget {
+    trim_turns(history, is_turn_boundary, |tail| {
+        estimate_projected_messages_tokens(tail) <= budget
+    })
+}
+
+/// Keep a contiguous suffix, never splitting a turn. A single oversized
+/// newest turn is left for the caller to handle within its transport limit.
+pub(crate) fn trim_turns<T>(
+    mut history: Vec<T>,
+    starts_turn: impl Fn(&T) -> bool,
+    fits: impl Fn(&[T]) -> bool,
+) -> Vec<T> {
+    if fits(&history) {
         return history;
     }
-    // Walk back from the newest turn, keeping whole user-delimited turns.
-    let mut kept = 0;
-    let mut newest_turn = None;
+    let mut start = None;
     for (index, message) in history.iter().enumerate().rev() {
-        if !is_turn_boundary(message) {
-            continue;
+        if starts_turn(message) {
+            start.get_or_insert(index);
+            if !fits(&history[index..]) {
+                break;
+            }
+            start = Some(index);
         }
-        newest_turn.get_or_insert(index);
-        if estimate_projected_messages_tokens(&history[index..]) > budget {
-            break;
-        }
-        kept = history.len() - index;
     }
-    if kept == 0 {
-        // Not even the newest turn fits. Keep it anyway rather than sending an
-        // empty history: an empty summarize call returns a summary of nothing
-        // that would then replace the whole conversation.
-        let start = newest_turn.unwrap_or(0);
-        return history.split_off(start);
-    }
-    history.split_off(history.len() - kept)
+    history.split_off(start.unwrap_or(0))
 }
 
 fn is_turn_boundary(message: &ProjectedMessage) -> bool {

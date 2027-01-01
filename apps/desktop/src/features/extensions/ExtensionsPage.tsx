@@ -1,3 +1,4 @@
+import { agentSummary, isAgent } from "../providers/agents/plugin";
 import { usePageData } from "../../shell/ConnectionProvider";
 import { RoutePlaceholder } from "../../shell/RoutePlaceholder";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -116,8 +117,10 @@ export function ExtensionsPage() {
   const [starting, setStarting] = useState(false);
   const cancelRequested = useRef(false);
 
-  const openProviderConfig = (pluginId: string) => {
-    navigate(`/providers?plugin=${encodeURIComponent(pluginId)}`);
+  const openProviderConfig = (pluginId: string, tab?: "models") => {
+    const params = new URLSearchParams({ plugin: pluginId });
+    if (tab) params.set("tab", tab);
+    navigate(`/providers?${params}`);
   };
 
   const progressByTaskId = useMemo(() => {
@@ -532,7 +535,7 @@ function InstalledExtensionsGrid({
   progressByTaskId: ReadonlyMap<string, PluginInstallProgress>;
   onUpdateItem: (item: RemotePluginItem) => Promise<boolean>;
   onUninstallPlugin: (plugin: PluginDescriptor) => Promise<boolean>;
-  onOpenProvider: (pluginId: string) => void;
+  onOpenProvider: (pluginId: string, tab?: "models") => void;
   onOpenMarketplace: () => void;
 }) {
   if (plugins.length === 0) {
@@ -582,7 +585,7 @@ function ExtensionCard({
   installProgress: PluginInstallProgress | null;
   onUpdateItem: (item: RemotePluginItem) => Promise<boolean>;
   onUninstallPlugin: (plugin: PluginDescriptor) => Promise<boolean>;
-  onOpenProvider: (pluginId: string) => void;
+  onOpenProvider: (pluginId: string, tab?: "models") => void;
 }) {
   const { locale } = useI18n();
   const [confirmUninstall, setConfirmUninstall] = useState(false);
@@ -591,7 +594,8 @@ function ExtensionCard({
   const updating = activeTask !== null && !uninstalling;
   const cardBusy = activeTask !== null;
   const hasError = Boolean(plugin.loadError);
-  const configured = plugin.providers.some((provider) => provider.configured);
+  const agent = isAgent(plugin);
+  const configured = agent ? plugin.enabled : plugin.providers.some((provider) => provider.configured);
   const accountCount = plugin.resources.reduce((count, resource) => count + resource.resources.length, 0);
   const modelCount = plugin.providers.reduce((count, provider) => count + provider.models.length, 0);
   const subtitle = plugin.providers.map((provider) => pluginText(provider.displayName, locale)).join(" · ") || plugin.id;
@@ -622,13 +626,15 @@ function ExtensionCard({
         {plugin.icon?<img className={styles.pluginIcon} src={plugin.icon} alt=""/>:<span aria-hidden="true">{plugin.name.slice(0,1)}</span>}
         <div className={styles.pluginIdentity}>
           <span className={styles.pluginName}>{plugin.name}</span>
-          <span className={styles.pluginId}>{subtitle}</span>
+          <span className={styles.pluginId} title={agent ? plugin.id : undefined}>
+            {agent ? plugin.author?.trim() || plugin.id : subtitle}
+          </span>
         </div>
         <span
           className={`${styles.stateBadge} ${!hasError && configured ? styles.stateReady : ""}`}
           style={hasError ? { color: "var(--vscode-errorForeground)", borderColor: "var(--vscode-errorForeground)" } : undefined}
         >
-          {hasError ? t("加载失败") : configured ? t("已配置") : t("未配置")}
+          {hasError ? t("加载失败") : agent ? (plugin.enabled ? t("已启用") : t("已停用")) : configured ? t("已配置") : t("未配置")}
         </span>
       </div>
 
@@ -644,7 +650,7 @@ function ExtensionCard({
         </p>
       ) : (
         <div className={styles.pluginMeta}>
-          <span>{t("{accounts} 个账号 · {models} 个模型", { accounts: accountCount, models: modelCount })}</span>
+          <span>{agent ? agentSummary(plugin) : t("{accounts} 个账号 · {models} 个模型", { accounts: accountCount, models: modelCount })}</span>
           <span className={styles.metaVersion}>
             {plugin.version
               ? updateItem?.version
@@ -671,8 +677,16 @@ function ExtensionCard({
             size="small"
             variant="primary"
             disabled={uninstalling}
-            label={uninstalling ? t("卸载中…") : plugin.resources.length?t("配置账号"):t("配置供应商")}
+            label={uninstalling ? t("卸载中…") : agent ? t("打开助手") : plugin.resources.length ? t("配置账号") : t("配置供应商")}
             onClick={() => onOpenProvider(plugin.id)}
+          />
+        )}
+        {agent && !hasError && (
+          <TruncatedButton
+            size="small"
+            disabled={cardBusy}
+            label={t("模型管理")}
+            onClick={() => onOpenProvider(plugin.id, "models")}
           />
         )}
         {updateItem && (

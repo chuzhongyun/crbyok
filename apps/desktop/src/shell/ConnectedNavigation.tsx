@@ -130,7 +130,7 @@ export function ConnectedNavigation({
       publicTabOutageAlertedRef.current = true;
       setPublicTabOutageAlerted(true);
       message(
-        t("内置公益 TAB 节点当前均超时或不可用，可在「{client} → 功能」中切换直连或自定义服务。", {
+        t("公益 TAB 服务超时或不可用，可在「{client} → 功能」中切换直连或自定义服务。", {
           client: cursorDisplayName,
         }),
         { duration: 8000 },

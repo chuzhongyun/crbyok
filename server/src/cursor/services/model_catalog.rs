@@ -15,7 +15,10 @@ use crate::{
     api::cursor::proxy::{self, CursorProxy},
     cursor::{protocol::proto::agent::v1 as agent, transport::TransportRegistry},
     model::{format_token_count, parse_token_count, ModelConfig},
-    plugin::PluginModelDescriptor,
+    plugin::{
+        agent::{cursor::Choice, Kind},
+        PluginModelDescriptor,
+    },
     Error, Result,
 };
 
@@ -295,7 +298,27 @@ pub async fn available_models(
     Extension(proxy): Extension<CursorProxy>,
     request: Request<Body>,
 ) -> Result<Response<Body>> {
-    let (models, plugin_models, capabilities) = visible_catalog(&registry).await?;
+    let mut count = 0;
+    let result = available_models_response(&registry, proxy, request, &mut count).await;
+    registry.diagnostics.record(
+        None,
+        crate::cursor::diagnostics::Observation::Catalog {
+            rpc: "AvailableModels",
+            models: result.as_ref().ok().map(|_| count),
+        },
+    );
+    result
+}
+
+async fn available_models_response(
+    registry: &TransportRegistry,
+    proxy: CursorProxy,
+    request: Request<Body>,
+    count: &mut usize,
+) -> Result<Response<Body>> {
+    let (models, plugin_models, capabilities) = visible_catalog(registry).await?;
+    let acp = acp_models(registry).await;
+    *count = models.len() + plugin_models.len() + acp.len();
     let duplicates = duplicate_display_names(&models, &plugin_models);
     let mode = registry.store().cursor_official_models().await?;
     tracing::info!(
@@ -324,14 +347,17 @@ pub async fn available_models(
             .iter()
             .map(|model| available_plugin_model_with_duplicates(model, &duplicates)),
     );
+    available_models.extend(acp.iter().map(available_acp));
     let local = AvailableModelsAddition {
         model_names: models
             .iter()
             .map(|model| model.id.clone())
             .chain(plugin_models.iter().map(|model| model.id.clone()))
+            .chain(acp.iter().map(|model| model.id.clone()))
             .collect(),
         models: available_models,
-        use_model_parameters: mode == CursorOfficialModels::HideAll,
+        use_model_parameters: mode == CursorOfficialModels::HideAll
+            || acp.iter().any(|choice| !choice.levels.is_empty()),
         display_configuration: matches!(
             mode,
             CursorOfficialModels::HideAuto | CursorOfficialModels::HideAll
@@ -372,7 +398,27 @@ pub async fn usable_models(
     Extension(proxy): Extension<CursorProxy>,
     request: Request<Body>,
 ) -> Result<Response<Body>> {
-    let (models, plugin_models, _) = visible_catalog(&registry).await?;
+    let mut count = 0;
+    let result = usable_models_response(&registry, proxy, request, &mut count).await;
+    registry.diagnostics.record(
+        None,
+        crate::cursor::diagnostics::Observation::Catalog {
+            rpc: "GetUsableModels",
+            models: result.as_ref().ok().map(|_| count),
+        },
+    );
+    result
+}
+
+async fn usable_models_response(
+    registry: &TransportRegistry,
+    proxy: CursorProxy,
+    request: Request<Body>,
+    count: &mut usize,
+) -> Result<Response<Body>> {
+    let (models, plugin_models, _) = visible_catalog(registry).await?;
+    let acp = acp_models(registry).await;
+    *count = models.len() + plugin_models.len() + acp.len();
     let duplicates = duplicate_display_names(&models, &plugin_models);
     let mode = registry.store().cursor_official_models().await?;
     tracing::info!(
@@ -390,6 +436,7 @@ pub async fn usable_models(
                     .iter()
                     .map(|model| usable_plugin_model_with_duplicates(model, &duplicates)),
             )
+            .chain(acp.iter().map(usable_acp))
             .collect(),
     }
     .encode_to_vec();
@@ -440,6 +487,136 @@ pub async fn default_model_nudge(
     Ok(local_response(
         default_model_nudge_response(&models, &plugin_models).encode_to_vec(),
     ))
+}
+
+// Separate from provider descriptors: ACP is never a default model, API
+// credential, routing group member or an inference target for other clients.
+async fn acp_models(registry: &TransportRegistry) -> Vec<Choice> {
+    let Some(plugins) = registry.plugins() else {
+        return Vec::new();
+    };
+    let read = |kind| async move {
+        match plugins.cursor_agent(kind).await {
+            Some(cursor) => cursor.models().await,
+            None => vec![],
+        }
+    };
+    let (mut choices, codex) = tokio::join!(read(Kind::Antigravity), read(Kind::Codex));
+    choices.extend(codex);
+    choices
+}
+
+fn effort_parameter(levels: &[(&str, &str)]) -> ModelParameterDefinition {
+    ModelParameterDefinition {
+        id: "reasoning".into(),
+        name: "Effort".into(),
+        markdown_tooltip: Some("Effort the model uses to generate its response.".into()),
+        parameter_type: Some(ModelParameterType {
+            boolean_parameter: None,
+            enum_parameter: Some(EnumParameter {
+                values: levels
+                    .iter()
+                    .copied()
+                    .map(|(value, display_name)| EnumParameterValue {
+                        value: value.into(),
+                        display_name: Some(display_name.into()),
+                    })
+                    .collect(),
+            }),
+        }),
+        is_cycleable_by_hotkey: Some(true),
+    }
+}
+
+fn available_acp(model: &Choice) -> AvailableModel {
+    let codex = model.id.starts_with(Kind::Codex.prefix());
+    let badge = if codex { "App Server" } else { "ACP" };
+    let levels: Vec<_> = model
+        .levels
+        .iter()
+        .map(|(id, name)| (id.as_str(), name.as_str()))
+        .collect();
+    let default = levels
+        .iter()
+        .position(|(id, _)| Some(*id) == model.effort.as_deref())
+        .unwrap_or(0);
+    let variants = if levels.is_empty() {
+        vec![ModelVariant {
+            display_name: escape_html(&model.name),
+            display_name_outside_picker: Some(model.name.clone()),
+            variant_string_representation: Some(model.id.clone()),
+            is_default_non_max_config: Some(true),
+            ..Default::default()
+        }]
+    } else {
+        levels
+            .iter()
+            .enumerate()
+            .map(|(idx, (id, label))| {
+                let name = format!("{} · {label}", model.name);
+                ModelVariant {
+                    display_name: escape_html(&name),
+                    display_name_outside_picker: Some(name),
+                    parameter_values: vec![ModelParameterValue {
+                        id: "reasoning".into(),
+                        value: (*id).into(),
+                    }],
+                    variant_string_representation: Some(format!("{}[reasoning={id}]", model.id)),
+                    is_default_non_max_config: (idx == default).then_some(true),
+                    ..Default::default()
+                }
+            })
+            .collect()
+    };
+    AvailableModel {
+        name: model.id.clone(),
+        server_model_name: Some(model.id.clone()),
+        client_display_name: Some(settings_display_name(&model.name, badge)),
+        variants,
+        parameter_definitions: (!levels.is_empty())
+            .then(|| effort_parameter(&levels))
+            .into_iter()
+            .collect(),
+        inputbox_short_model_name: Some(model.name.clone()),
+        default_on: true,
+        supports_agent: Some(true),
+        supports_non_max_mode: Some(true),
+        supports_max_mode: Some(false),
+        supports_images: Some(false),
+        supports_thinking: Some(!levels.is_empty()),
+        supports_cmd_k: Some(false),
+        supports_plan_mode: Some(false),
+        degradation_status: Some(0),
+        named_model_section_index: Some(1),
+        tooltip_data: Some(TooltipData {
+            markdown_content: Some(
+                if codex {
+                    "Codex App Server · Text, selected context and conversation history"
+                } else {
+                    "Antigravity CLI · ACP · Text, selected context and conversation history"
+                }
+                .into(),
+            ),
+        }),
+        model_picker_badges: vec![ModelPickerBadge {
+            label: badge.into(),
+            variant: 1,
+            dismiss_on_selection: false,
+        }],
+        ..Default::default()
+    }
+}
+
+fn usable_acp(model: &Choice) -> agent::ModelDetails {
+    agent::ModelDetails {
+        model_id: model.id.clone(),
+        display_model_id: model.id.clone(),
+        display_name: model.name.clone(),
+        display_name_short: model.name.clone(),
+        thinking_details: (!model.levels.is_empty()).then(agent::ThinkingDetails::default),
+        credentials: Some(cli_local_model_credentials()),
+        ..Default::default()
+    }
 }
 
 async fn visible_catalog(
@@ -888,25 +1065,7 @@ fn model_parameters(
         is_cycleable_by_hotkey: Some(false),
     }];
     if !levels.is_empty() {
-        parameters.push(ModelParameterDefinition {
-            id: "reasoning".into(),
-            name: "Effort".into(),
-            markdown_tooltip: Some("Effort the model uses to generate its response.".into()),
-            parameter_type: Some(ModelParameterType {
-                boolean_parameter: None,
-                enum_parameter: Some(EnumParameter {
-                    values: levels
-                        .iter()
-                        .copied()
-                        .map(|(value, display_name)| EnumParameterValue {
-                            value: value.into(),
-                            display_name: Some(display_name.into()),
-                        })
-                        .collect(),
-                }),
-            }),
-            is_cycleable_by_hotkey: Some(true),
-        });
+        parameters.push(effort_parameter(levels));
     }
     parameters.push(ModelParameterDefinition {
         id: "fast".into(),
@@ -1183,6 +1342,54 @@ fn usable_model_with_duplicates(
 mod tests {
     use super::*;
     use crate::model::{ModelType, OPENAI_CHAT_ENDPOINT};
+
+    #[test]
+    fn acp_picker_has_one_plain_variant_with_the_same_local_id_in_both_catalogs() {
+        let choice = Choice {
+            id: "acp:antigravity:beta".into(),
+            name: "Antigravity · Test".into(),
+            levels: vec![],
+            effort: None,
+        };
+        let available = available_acp(&choice);
+        let usable = usable_acp(&choice);
+        assert_eq!(available.name, usable.model_id);
+        assert_eq!(available.variants.len(), 1);
+        assert_eq!(available.variants[0].display_name, usable.display_name);
+        assert_eq!(
+            available.variants[0]
+                .variant_string_representation
+                .as_deref(),
+            Some(usable.model_id.as_str())
+        );
+        assert!(available.parameter_definitions.is_empty());
+        assert_eq!(available.supports_images, Some(false));
+        assert!(usable.thinking_details.is_none());
+    }
+
+    #[test]
+    fn acp_picker_only_offers_the_levels_advertised_by_this_model() {
+        let model = Choice {
+            id: "acp:antigravity:beta".into(),
+            name: "Antigravity · Beta".into(),
+            levels: vec![
+                ("low".into(), "Low".into()),
+                ("xhigh".into(), "Extra".into()),
+            ],
+            effort: Some("xhigh".into()),
+        };
+        let item = available_acp(&model);
+        assert_eq!(item.parameter_definitions.len(), 1);
+        assert_eq!(item.parameter_definitions[0].id, "reasoning");
+        assert_eq!(item.variants.len(), 2);
+        assert_eq!(item.variants[0].parameter_values[0].value, "low");
+        assert_eq!(item.variants[1].is_default_non_max_config, Some(true));
+        assert_eq!(
+            item.variants[1].variant_string_representation.as_deref(),
+            Some("acp:antigravity:beta[reasoning=xhigh]")
+        );
+        assert!(usable_acp(&model).thinking_details.is_some());
+    }
 
     fn model() -> ModelConfig {
         ModelConfig {

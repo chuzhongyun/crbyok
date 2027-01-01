@@ -59,6 +59,7 @@ pub enum RouteClass {
 pub const REMOTE_PRESENCE_PREFIX: &str = "/aiserver.v1.RemoteAgentHostPresenceService/";
 
 pub const RUN: RouteSpec = RouteSpec::post("/agent.v1.AgentService/Run");
+pub const RUN_POLL: RouteSpec = RouteSpec::post("/agent.v1.AgentService/RunPoll");
 pub const RUN_SSE: RouteSpec = RouteSpec::post("/agent.v1.AgentService/RunSSE");
 pub const BIDI_APPEND: RouteSpec = RouteSpec::post("/aiserver.v1.BidiService/BidiAppend");
 pub const AVAILABLE_DOCS: RouteSpec = RouteSpec::post("/aiserver.v1.AiService/AvailableDocs");
@@ -116,8 +117,9 @@ pub const BOOTSTRAP_STATSIG: RouteSpec =
 pub const FULL_STRIPE_PROFILE: RouteSpec = RouteSpec::get("/auth/full_stripe_profile");
 pub const STRIPE_PROFILE: RouteSpec = RouteSpec::get("/auth/stripe_profile");
 
-pub const ALWAYS_LOCAL_ROUTES: [RouteSpec; 34] = [
+pub const ALWAYS_LOCAL_ROUTES: [RouteSpec; 35] = [
     RUN_SSE,
+    RUN_POLL,
     BIDI_APPEND,
     AVAILABLE_DOCS,
     GET_EFFECTIVE_USER_PLUGINS,

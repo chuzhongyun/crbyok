@@ -7,6 +7,7 @@ import { useI18n } from "../../i18n/store";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
 import { Modal } from "../../ui/Modal";
+import { CaptureSummary } from "./CursorCapture";
 import styles from "./DiagnosticsUploadModal.module.scss";
 
 function message(error: unknown, sending: boolean) {
@@ -124,7 +125,8 @@ export function DiagnosticsUploadModal({ onClose }: { onClose: () => void }) {
         <strong>{t("将向 {host} 发送 {count} 个文件，ZIP 共 {bytes} 字节。", {
           host: preview.destination_host, count: preview.files.length, bytes: preview.zip_bytes,
         })}</strong>
-        <span>{t("已读取 {logs} 份启动日志，保留 {events} 条已识别事件。", {
+        <CaptureSummary value={preview.capture} />
+        <span>{t("读取了 {logs} 份日志，包含 {events} 条诊断事件。", {
           logs: preview.source_log_count, events: preview.event_count,
         })}</span>
         {include && <span>{t("系统摘要已收录 {included} 份，跳过 {omitted} 份。", {
@@ -141,7 +143,7 @@ export function DiagnosticsUploadModal({ onClose }: { onClose: () => void }) {
         <small className={length > 2000 ? styles.error : undefined}>{length} / 2000</small>
         {desktopPlatform() !== "linux" && <Checkbox checked={include} disabled={busy} onChange={setInclude}
           label={t("附带最近 7 天的 CR BYOK 崩溃或卡死摘要（不发送原始报告）")} />}
-        <span>{t("下一步只在本机检查运行状态、启动日志和备注。请勿填写密钥、个人信息或对话内容。")}</span>
+        <span>{t("下一步在本机检查状态、日志、匿名请求链路和备注。请勿填写密钥、个人信息或对话内容。")}</span>
       </>}
       {error && <span className={styles.error} role="alert">{error}</span>}
     </div>

@@ -62,6 +62,19 @@ export function usePlugin(
   });
 }
 
+export function useAgentModels(pluginId: string, enabled: boolean) {
+  const scope = useApiScope();
+  return useQuery({
+    queryKey: apiKeys.agentModels(scope, pluginId),
+    queryFn: ({ signal }) => controlApi.pluginsAgentModels(pluginId, { signal }),
+    enabled,
+    // Account changes happen on the other tab. Re-read on entry, never on focus.
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+}
+
 export function usePluginBrowsers() {
   const scope = useApiScope();
   return useQuery<PluginBrowserOption[]>({

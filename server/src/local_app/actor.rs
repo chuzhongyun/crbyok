@@ -435,9 +435,24 @@ struct Actor {
 
 impl Actor {
     async fn run(mut self, mut commands: mpsc::Receiver<Command>) {
-        while let Some(command) = commands.recv().await {
-            if self.handle(command).await {
-                return;
+        loop {
+            let registry = self.context.facts.read().registry.clone();
+            tokio::select! {
+                command = commands.recv() => {
+                    let Some(command) = command else { break };
+                    if self.handle(command).await { return; }
+                }
+                _ = async {
+                    if let Some(r) = &registry {
+                        r.wait_http1_request().await;
+                    } else {
+                        std::future::pending::<()>().await;
+                    }
+                } => {
+                    if let Err(error) = self.apply_http1_fallback().await {
+                        tracing::warn!(%error, "Could not apply Cursor HTTP/1.1 fallback");
+                    }
+                }
             }
         }
         // Every handle dropped without an explicit shutdown. Restore Cursor
@@ -558,16 +573,24 @@ impl Actor {
         if let Some(url) = url {
             // Only update the settings transaction. Keep the live proxy and
             // all existing connections intact until Cursor renegotiates.
-            if let Err(err) = blocking("Cursor protocol settings", move || {
-                settings::write_proxy_settings(&url, enabled)
+            let legacy = match blocking("Cursor protocol settings", move || {
+                let legacy = enabled && compatibility::installed_needs_http1();
+                settings::write_proxy_settings(&url, enabled && !legacy)?;
+                Ok(legacy)
             })
             .await
             {
-                store.set_cursor_http2_preferred(previous).await?;
-                return Err(err);
-            }
+                Ok(legacy) => legacy,
+                Err(err) => {
+                    store.set_cursor_http2_preferred(previous).await?;
+                    return Err(err);
+                }
+            };
             if let Some(registry) = registry {
-                registry.observe_agent_http(None);
+                registry.reset_agent_http();
+                if legacy {
+                    registry.request_http1("legacy_client");
+                }
             }
         }
         snapshot(&self.context).await
@@ -764,13 +787,41 @@ impl Actor {
         .await
     }
 
+    fn http1_fallback(&self) -> bool {
+        self.context
+            .facts
+            .read()
+            .registry
+            .as_ref()
+            .is_some_and(|r| r.http1_fallback())
+    }
+
+    // The actor is the only writer of the settings journal. A delayed
+    // notification after a toggle or shutdown must not restore stale settings.
+    async fn apply_http1_fallback(&self) -> Result<()> {
+        let Some(url) = self.proxy.url() else {
+            return Ok(());
+        };
+        if self.http1_fallback() && self.context.store.cursor_http2_preferred().await? {
+            blocking("Cursor SSE fallback", move || {
+                if !settings::settings_match(&url, false)? {
+                    settings::write_proxy_settings(&url, false)?;
+                }
+                Ok(())
+            })
+            .await?;
+        }
+        Ok(())
+    }
+
     async fn apply_cursor_configuration(
         &mut self,
         proxy_url: &str,
         backend_addr: SocketAddr,
     ) -> Result<()> {
         account::inject_if_missing().await?;
-        let http2_preferred = self.context.store.cursor_http2_preferred().await?;
+        let http2_preferred =
+            self.context.store.cursor_http2_preferred().await? && !self.http1_fallback();
         let molten_relay_enabled = self
             .context
             .store
@@ -819,6 +870,7 @@ impl Actor {
     }
 
     async fn restart_cursor(&mut self, use_local_proxy: bool) -> Result<()> {
+        self.apply_http1_fallback().await?;
         // Validate before asking Cursor to close. No other actor command can rotate
         // the CA or rebind the listener between this check and launch.
         let env = if use_local_proxy {
@@ -831,11 +883,36 @@ impl Actor {
         #[cfg(windows)]
         {
             let path = process::windows::close_cursor().await?;
+            if let Some(url) = self.proxy.url() {
+                let legacy = blocking("Cursor launch version", || {
+                    Ok(compatibility::installed_needs_http1())
+                })
+                .await?;
+                if legacy {
+                    if let Some(registry) = self.context.facts.read().registry.as_ref() {
+                        registry.request_http1("legacy_client");
+                    }
+                    blocking("Cursor launch protocol", move || {
+                        settings::write_proxy_settings(&url, false)
+                    })
+                    .await?;
+                }
+            }
             if use_local_proxy {
                 self.launch_proxy().await?;
                 process::env::mark_proxy_launch(&marker).await?;
             }
+            blocking("Cursor local loop", move || {
+                settings::local_loop::configure(use_local_proxy);
+                Ok(())
+            })
+            .await?;
             if let Err(error) = process::windows::launch(&path, env.unwrap_or_default()).await {
+                let _ = blocking("Cursor local loop rollback", || {
+                    settings::local_loop::configure(false);
+                    Ok(())
+                })
+                .await;
                 process::env::clear_proxy_launch(&marker).await;
                 self.context.facts.write().proxy_launch = ProxyLaunch::None;
                 return Err(error);
@@ -871,6 +948,12 @@ impl Actor {
             ProxyLaunch::None
         };
         let mode = if use_local_proxy { "proxy" } else { "normal" };
+        if let Some(registry) = &self.context.facts.read().registry {
+            registry.diagnostics.record(
+                None,
+                crate::cursor::diagnostics::Observation::Launch { mode },
+            );
+        }
         tracing::info!(%mode, "Cursor process started");
         Ok(())
     }
@@ -948,7 +1031,8 @@ impl Actor {
 
     async fn settings_match(&mut self, proxy_url: &str) -> Result<bool> {
         let url = proxy_url.to_owned();
-        let http2_preferred = self.context.store.cursor_http2_preferred().await?;
+        let http2_preferred =
+            self.context.store.cursor_http2_preferred().await? && !self.http1_fallback();
         blocking("Cursor settings match", move || {
             settings::settings_match(&url, http2_preferred)
         })
@@ -1031,6 +1115,9 @@ pub(super) async fn snapshot(context: &Context) -> Result<CursorHarnessStatus> {
     let molten_relay_configured = molten_relay_pref.is_some();
     let facts = context.facts.read().clone();
     let proxy_running = facts.proxy_alive.load(Ordering::Acquire);
+    let http1_fallback = proxy_running
+        && http2_preferred
+        && facts.registry.as_ref().is_some_and(|r| r.http1_fallback());
     let (last_agent_http_version, agent_busy) = match &facts.registry {
         Some(registry) if proxy_running => {
             (registry.last_agent_http(), registry.agent_busy().await)
@@ -1061,7 +1148,7 @@ pub(super) async fn snapshot(context: &Context) -> Result<CursorHarnessStatus> {
         let (cursor_version, compatibility) =
             compatibility::detect_with_bounds(compatibility_bounds);
         let settings_applied = match proxy_url.as_deref() {
-            Some(url) => match settings::settings_match(url, http2_preferred) {
+            Some(url) => match settings::settings_match(url, http2_preferred && !http1_fallback) {
                 Ok(applied) => applied,
                 Err(error) if settings::is_conflict(&error) => false,
                 Err(error) => return Err(error),
@@ -1148,6 +1235,7 @@ pub(super) async fn snapshot(context: &Context) -> Result<CursorHarnessStatus> {
     Ok(CursorHarnessStatus {
         platform: std::env::consts::OS,
         ca: ca_state,
+        http1_fallback,
         cursor_version,
         compatibility,
         compatibility_min_version: compatibility_bounds.min_string(),

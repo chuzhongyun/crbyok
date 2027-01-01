@@ -182,7 +182,7 @@ Cursor 的版本范围随[在线兼容配置](https://crbyok.cznova.com/config/p
 
 ## 下载安装
 
-桌面测试版 **`v2.0.9-beta.4`**
+桌面测试版 **`v2.0.9-beta.5`**
 
 > **关于恢复源码同步**
 >
@@ -192,22 +192,22 @@ Cursor 的版本范围随[在线兼容配置](https://crbyok.cznova.com/config/p
 >
 > 欢迎提交 Pull Request，一起完善远程控制功能。也欢迎在 [GitHub Issues](https://github.com/chuzhongyun/crbyok/issues) 分享你对 CR BYOK 未来发展方向的想法。
 
-[查看 v2.0.9-beta.4 全部安装包](https://github.com/chuzhongyun/crbyok/releases/tag/v2.0.9-beta.4) · [SHA256SUMS.txt 校验和](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.4/SHA256SUMS.txt)
+[查看 v2.0.9-beta.5 全部安装包](https://github.com/chuzhongyun/crbyok/releases/tag/v2.0.9-beta.5) · [SHA256SUMS.txt 校验和](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.5/SHA256SUMS.txt)
 
 | 平台 | 架构 / 发行版 | 安装包 | 下载链接 |
 | --- | --- | --- | --- |
-| **macOS** | Apple Silicon（ARM64） | 磁盘映像（`.dmg`） | [crbyok-2.0.9-beta.4-macos-arm64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.4/crbyok-2.0.9-beta.4-macos-arm64.dmg) |
-| **macOS** | Intel（x64） | 磁盘映像（`.dmg`） | [crbyok-2.0.9-beta.4-macos-amd64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.4/crbyok-2.0.9-beta.4-macos-amd64.dmg) |
-| **Windows** | x64（推荐） | 安装向导（`.exe`） | [CR.BYOK_2.0.9-beta.4_x64-setup.exe](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.4/CR.BYOK_2.0.9-beta.4_x64-setup.exe) |
-| **Windows** | x64（便携版） | 免安装压缩包（`.zip`） | [crbyok-2.0.9-beta.4-windows-amd64.zip](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.4/crbyok-2.0.9-beta.4-windows-amd64.zip) |
-| **Linux** | x64 通用 | `.AppImage` | [CR.BYOK_2.0.9-beta.4_amd64.AppImage](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.4/CR.BYOK_2.0.9-beta.4_amd64.AppImage) |
-| **Linux** | Debian / Ubuntu（x64） | `.deb` | [CR.BYOK_2.0.9-beta.4_amd64.deb](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.4/CR.BYOK_2.0.9-beta.4_amd64.deb) |
-| **Linux** | Fedora / RHEL（x64） | `.rpm` | [CR.BYOK-2.0.9-beta.4-1.x86_64.rpm](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.4/CR.BYOK-2.0.9-beta.4-1.x86_64.rpm) |
+| **macOS** | Apple Silicon（ARM64） | 磁盘映像（`.dmg`） | [crbyok-2.0.9-beta.5-macos-arm64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.5/crbyok-2.0.9-beta.5-macos-arm64.dmg) |
+| **macOS** | Intel（x64） | 磁盘映像（`.dmg`） | [crbyok-2.0.9-beta.5-macos-amd64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.5/crbyok-2.0.9-beta.5-macos-amd64.dmg) |
+| **Windows** | x64（推荐） | 安装向导（`.exe`） | [CR.BYOK_2.0.9-beta.5_x64-setup.exe](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.5/CR.BYOK_2.0.9-beta.5_x64-setup.exe) |
+| **Windows** | x64（便携版） | 免安装压缩包（`.zip`） | [crbyok-2.0.9-beta.5-windows-amd64.zip](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.5/crbyok-2.0.9-beta.5-windows-amd64.zip) |
+| **Linux** | x64 通用 | `.AppImage` | [CR.BYOK_2.0.9-beta.5_amd64.AppImage](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.5/CR.BYOK_2.0.9-beta.5_amd64.AppImage) |
+| **Linux** | Debian / Ubuntu（x64） | `.deb` | [CR.BYOK_2.0.9-beta.5_amd64.deb](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.5/CR.BYOK_2.0.9-beta.5_amd64.deb) |
+| **Linux** | Fedora / RHEL（x64） | `.rpm` | [CR.BYOK-2.0.9-beta.5-1.x86_64.rpm](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.5/CR.BYOK-2.0.9-beta.5-1.x86_64.rpm) |
 | **iOS** | iOS 14.0+（ARM64） | 手机远控端（未签名 IPA） | [crbyok-2.0.9-beta.3-ios-arm64-unsigned.ipa](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.3/crbyok-2.0.9-beta.3-ios-arm64-unsigned.ipa) |
 
 > **iOS 版本说明**　手机远控端自 `v2.0.9-beta.1` 以来没有功能更新，目前沿用 `v2.0.9-beta.3` 发布的 IPA。**已安装的用户无需重复下载安装。**
 
-> macOS 打开 `.dmg` 后将 `CR BYOK.app` 拖入「应用程序」目录即可运行（[GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/tag/v2.0.9-beta.4) 同时提供 `.tar.gz` 压缩包）。
+> macOS 打开 `.dmg` 后将 `CR BYOK.app` 拖入「应用程序」目录即可运行（[GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/tag/v2.0.9-beta.5) 同时提供 `.tar.gz` 压缩包）。
 
 > **iOS 首次安装**　下载 IPA 后，使用 AltStore、SideStore 或 Sideloadly 签名并安装。在桌面端打开「远程控制」，启用手机 App，再用手机扫码配对。详见[手机端说明](./apps/mobile/README.md)。
 

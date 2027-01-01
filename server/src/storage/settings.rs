@@ -161,11 +161,7 @@ impl ReviewSettings {
     }
 }
 
-pub const PUBLIC_TAB_SERVICE_URLS: [&str; 3] = [
-    "https://cr-tab.cznova.com",
-    "https://tab.1i.ccwu.cc",
-    "https://tab.caped-bulky-8o.workers.dev",
-];
+pub const PUBLIC_TAB_SERVICE_URL: &str = "https://crbyok-tab.cznova.com/";
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 pub struct CodexHarnessSettings {
@@ -579,16 +575,6 @@ impl PartialOrd for QuotaLevel {
 impl Ord for QuotaLevel {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         self.rank().cmp(&other.rank())
-    }
-}
-
-impl TabSettings {
-    pub fn service_urls(&self) -> Vec<&str> {
-        match self.mode {
-            TabMode::Public => PUBLIC_TAB_SERVICE_URLS.to_vec(),
-            TabMode::Direct => Vec::new(),
-            TabMode::Custom => vec![self.address.as_str()],
-        }
     }
 }
 

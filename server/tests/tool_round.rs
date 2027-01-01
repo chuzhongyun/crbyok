@@ -1,4 +1,11 @@
 //! Verifies Tool dispatch, completion gating, and result continuation.
+#[cfg(all(
+    unix,
+    any(target_os = "macos", target_os = "linux"),
+    any(target_arch = "aarch64", target_arch = "x86_64")
+))]
+#[path = "tool_round/antigravity.rs"]
+mod antigravity;
 #[path = "support/fake_provider.rs"]
 mod fake_provider;
 #[path = "support/fixtures.rs"]
@@ -48,6 +55,7 @@ fn call(id: &str, name: &str) -> ToolCall {
 fn exec_context() -> ExecContext {
     ExecContext {
         images: None,
+        agents: vec![],
         conversation_id: "conversation".into(),
         root_conversation_id: "conversation".into(),
         default_subagent_model: "model".into(),
@@ -1455,4 +1463,39 @@ fn kv_ack(id: u32) -> pb::AgentClientMessage {
             },
         )),
     }
+}
+
+#[tokio::test]
+async fn antigravity_task_never_inherits_a_cursor_model_or_falls_through_to_native_exec() {
+    let mut task = call("review", "Task");
+    task.arguments =
+        json!({"subagent_type":"antigravity","description":"Review","prompt":"Review this patch"});
+    let context = exec_context();
+    assert!(context
+        .prepare_call(&task)
+        .unwrap()
+        .arguments
+        .get("model")
+        .is_none());
+    let runtime = CursorToolRuntime::default();
+    let dispatcher = ToolDispatcher::new(runtime.clone());
+    let dispatched = dispatcher
+        .start_batch(
+            &[task],
+            ToolBatchState {
+                completed: &HashSet::new(),
+                started: &HashSet::new(),
+                response_text: "",
+                response_thinking: "",
+            },
+            &[],
+            &BTreeMap::new(),
+            &context,
+        )
+        .await
+        .unwrap();
+    let completion = dispatched[0].completion.as_ref().unwrap();
+    assert!(completion.result().is_error);
+    assert!(completion.result().content.contains("Antigravity"));
+    assert!(runtime.running_exec_ids().await.is_empty());
 }

@@ -31,6 +31,7 @@ pub struct DiagnosticsPreview {
     pub omitted_count: usize,
     pub warnings: Vec<String>,
     pub sanitized_note: String,
+    pub capture: DiagnosticsCapture,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -73,4 +74,58 @@ pub enum DiagnosticsCancelState {
 pub struct DiagnosticsCancelResult {
     pub state: DiagnosticsCancelState,
     pub report_id: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DiagnosticsCaptureInput {
+    pub action: CaptureAction,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CaptureAction {
+    Start,
+    Stop,
+    Discard,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum CaptureState {
+    #[default]
+    Recent,
+    Recording,
+    Finished,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum CursorFinding {
+    NoTraffic,
+    CatalogOnly,
+    EmptyCatalog,
+    CatalogFailed,
+    Passthrough,
+    UnknownModel,
+    ProtocolError,
+    UpstreamError,
+    LocalFailure,
+    LocalCompleted,
+    Incomplete,
+    HttpFallback,
+    Truncated,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema, Default, Clone, Debug)]
+pub struct DiagnosticsCapture {
+    pub state: CaptureState,
+    pub duration_ms: u64,
+    pub event_count: usize,
+    pub catalog_responses: usize,
+    pub inference_requests: usize,
+    pub local_routes: usize,
+    pub model_attempts: usize,
+    pub official_routes: usize,
+    pub findings: Vec<CursorFinding>,
 }

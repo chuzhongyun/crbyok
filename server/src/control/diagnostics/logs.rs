@@ -133,9 +133,10 @@ fn report_event(line: &str, flows: &mut HashMap<u64, usize>) -> Option<String> {
     let safe_fields = matched_event
         .and_then(|event| details.strip_prefix(event))
         .map(|tail| match event {
-            "Cursor inference proxy" | "Cursor inference stage" | "Cursor process started" => {
-                cursor_fields(event, tail, flows)
-            }
+            "Cursor inference proxy"
+            | "Cursor inference stage"
+            | "Cursor process started"
+            | "Cursor will use HTTP/1.1 on next negotiation" => cursor_fields(event, tail, flows),
             _ => extract_safe_fields(tail),
         })
         .unwrap_or_default();
@@ -174,6 +175,9 @@ fn report_event(line: &str, flows: &mut HashMap<u64, usize>) -> Option<String> {
 
 fn cursor_fields(event: &str, tail: &str, flows: &mut HashMap<u64, usize>) -> Vec<String> {
     const STAGES: &[&str] = &[
+        "h2_byok",
+        "h2_official",
+        "poll",
         "sse_body",
         "sse_decode",
         "sse",
@@ -195,10 +199,32 @@ fn cursor_fields(event: &str, tail: &str, flows: &mut HashMap<u64, usize>) -> Ve
     ];
     let fields: &[(&str, &[&str])] = match event {
         "Cursor inference proxy" => &[
-            ("rpc", &["Run", "RunPoll", "RunSSE", "BidiAppend", "other"]),
+            (
+                "rpc",
+                &[
+                    "Run",
+                    "RunPoll",
+                    "RunSSE",
+                    "BidiAppend",
+                    "RunInference",
+                    "RunInferenceSSE",
+                    "RunInferencePoll",
+                    "other",
+                ],
+            ),
             ("http", &["1.0", "1.1", "2", "other"]),
-            ("dispatch", &["local", "passthrough"]),
+            ("dispatch", &["local", "passthrough", "direct"]),
         ],
+        "Cursor will use HTTP/1.1 on next negotiation" => &[(
+            "reason",
+            &[
+                "legacy_client",
+                "run_decode",
+                "unsupported_run_encoding",
+                "run_handshake_timeout",
+                "local_loop",
+            ],
+        )],
         "Cursor process started" => &[("mode", &["proxy", "normal"])],
         "Cursor inference stage" => &[("stage", STAGES)],
         _ => return Vec::new(),
@@ -312,6 +338,7 @@ const SAFE_TARGETS: &[&str] = &[
 
 const SAFE_EVENTS: &[&str] = &[
     "Cursor self-test finished",
+    "Cursor will use HTTP/1.1 on next negotiation",
     "Cursor process started",
     "Cursor inference proxy",
     "Cursor inference stage",

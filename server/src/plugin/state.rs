@@ -55,6 +55,10 @@ pub const MAX_PLUGIN_LOGIN_BROWSER_CHARS: usize = 512;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct PluginSettings {
+    #[serde(default)]
+    pub cursor_acp: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden_cursor_models: Vec<String>,
     #[serde(default = "default_plugin_enabled")]
     pub enabled: bool,
     #[serde(default = "HarnessClient::all")]
@@ -67,6 +71,8 @@ pub struct PluginSettings {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PluginSettingsPatch {
+    pub cursor_acp: Option<bool>,
+    pub hidden_cursor_models: Option<Vec<String>>,
     pub enabled: Option<bool>,
     pub enabled_clients: Option<Vec<HarnessClient>>,
     pub custom_name: Option<String>,
@@ -82,6 +88,8 @@ impl Default for PluginSettings {
         Self {
             enabled: true,
             enabled_clients: HarnessClient::all(),
+            cursor_acp: false,
+            hidden_cursor_models: Vec::new(),
             custom_name: None,
             login_browser: None,
         }
@@ -283,7 +291,7 @@ impl StoredModel {
 /// 资源与模型目录的核心存储,构建在插件私有 JSON 文件之上。
 #[derive(Clone)]
 pub struct PluginStateStore {
-    data: PluginDataStore,
+    pub(super) data: PluginDataStore,
     resource_writes: std::sync::Arc<tokio::sync::Mutex<()>>,
 }
 
@@ -298,6 +306,21 @@ impl PluginStateStore {
             data,
             resource_writes: Default::default(),
         }
+    }
+
+    /// One opaque UUID per plugin installation, independent of login and account choice.
+    pub async fn oauth_host_id(&self, plugin_id: &str) -> Result<String> {
+        let _guard = self.resource_writes.lock().await;
+        let key = "oauth-host-id";
+        let saved = self.data.read(plugin_id, key).await?;
+        if !saved.is_null() {
+            return Ok(serde_json::from_value(saved)?);
+        }
+        let id = format!("urn:uuid:{}", uuid::Uuid::new_v4());
+        self.data
+            .update(plugin_id, key, &serde_json::json!(id))
+            .await?;
+        Ok(id)
     }
 
     pub async fn resources(
@@ -348,7 +371,7 @@ impl PluginStateStore {
                         key: draft.key,
                         private_data: draft.private_data,
                         state,
-                        preferred: false,
+                        preferred: plugin_id == super::builtin::CODEX_PLAN_ID && records.is_empty(),
                         max_concurrency: None,
                         created_at_ms: now,
                         updated_at_ms: now,
@@ -529,9 +552,19 @@ impl PluginStateStore {
     pub async fn plugin_settings(&self, plugin_id: &str) -> Result<PluginSettings> {
         let value = self.data.read(plugin_id, PLUGIN_SETTINGS_KEY).await?;
         if value.is_null() {
-            return Ok(PluginSettings::default());
+            let mut settings = PluginSettings::default();
+            if super::agent::Kind::from_id(plugin_id).is_some() {
+                settings.enabled_clients.clear();
+            }
+            return Ok(settings);
         }
-        Ok(serde_json::from_value(value)?)
+        // Client visibility from a provider installation cannot authorize sending tasks.
+        let granted = value["codex_delegation"] == true;
+        let mut settings: PluginSettings = serde_json::from_value(value)?;
+        if plugin_id == super::builtin::CODEX_PLAN_ID && !granted {
+            settings.enabled_clients.clear();
+        }
+        Ok(settings)
     }
 
     pub async fn update_plugin_settings(
@@ -543,7 +576,38 @@ impl PluginStateStore {
         if let Some(enabled) = patch.enabled {
             settings.enabled = enabled;
         }
+        if let Some(show) = patch.cursor_acp {
+            if super::agent::Kind::from_id(plugin_id).is_none() {
+                return Err(Error::Config(
+                    "Cursor agent selection requires a built-in agent".into(),
+                ));
+            }
+            settings.cursor_acp = show;
+        }
+        if let Some(mut hidden) = patch.hidden_cursor_models {
+            let kind = super::agent::Kind::from_id(plugin_id).ok_or_else(|| {
+                Error::Config("Cursor model visibility requires a built-in agent".into())
+            })?;
+            if hidden.iter().any(|id| {
+                id.strip_prefix(kind.prefix()).is_none_or(|model| {
+                    model.trim().is_empty() || model.chars().any(char::is_control)
+                })
+            }) {
+                return Err(Error::Config("Invalid agent model ID".into()));
+            }
+            hidden.sort_unstable();
+            hidden.dedup();
+            settings.hidden_cursor_models = hidden;
+        }
         if let Some(clients) = patch.enabled_clients {
+            if super::agent::Kind::from_id(plugin_id).is_some()
+                && !clients.is_empty()
+                && clients != [HarnessClient::Cursor]
+            {
+                return Err(Error::Config(
+                    "Agent delegation is only available in Cursor".into(),
+                ));
+            }
             settings.enabled_clients = HarnessClient::normalize(&clients);
         }
         if let Some(name) = patch.custom_name {
@@ -569,12 +633,13 @@ impl PluginStateStore {
             }
             settings.login_browser = (!trimmed.is_empty()).then(|| trimmed.to_owned());
         }
+        let mut value = serde_json::to_value(&settings)?;
+        if plugin_id == super::builtin::CODEX_PLAN_ID {
+            value["codex_delegation"] =
+                serde_json::Value::Bool(settings.enabled_clients == [HarnessClient::Cursor]);
+        }
         self.data
-            .update(
-                plugin_id,
-                PLUGIN_SETTINGS_KEY,
-                &serde_json::to_value(&settings)?,
-            )
+            .update(plugin_id, PLUGIN_SETTINGS_KEY, &value)
             .await?;
         Ok(settings)
     }
@@ -625,6 +690,17 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let data = PluginDataStore::for_test(root.path().join("data")).unwrap();
         (root, PluginStateStore::new(data))
+    }
+
+    #[tokio::test]
+    async fn oauth_host_is_stable_across_restarts_and_scoped_to_plugin() {
+        let (root, state) = store();
+        let first = state.oauth_host_id("dev.first").await.unwrap();
+        let reopened =
+            PluginStateStore::new(PluginDataStore::for_test(root.path().join("data")).unwrap());
+        assert_eq!(first, reopened.oauth_host_id("dev.first").await.unwrap());
+        assert_ne!(first, reopened.oauth_host_id("dev.second").await.unwrap());
+        assert_eq!(uuid::Uuid::parse_str(&first).unwrap().get_version_num(), 4);
     }
 
     #[tokio::test]
@@ -828,6 +904,146 @@ mod tests {
             )
             .await
             .is_err());
+    }
+
+    #[tokio::test]
+    async fn codex_add_preserves_manual_choice_without_fallback_on_removal() {
+        let (_root, store) = store();
+        let id = crate::plugin::builtin::CODEX_PLAN_ID;
+        let ty = "chatgpt-plan";
+        let draft = |key: &str| ResourceDraft {
+            key: key.into(),
+            private_data: serde_json::json!({}),
+            state: None,
+        };
+        for key in ["first", "second"] {
+            store
+                .upsert_resources(id, ty, vec![draft(key)])
+                .await
+                .unwrap();
+        }
+        let rows = store.resources(id, ty).await.unwrap();
+        assert!(rows[0].preferred && !rows[1].preferred);
+        store
+            .update_resource_settings(id, ty, &rows[1].id, Some(true), None)
+            .await
+            .unwrap();
+        store
+            .upsert_resources(id, ty, vec![draft("first"), draft("third")])
+            .await
+            .unwrap();
+        let rows = store.resources(id, ty).await.unwrap();
+        assert_eq!(
+            rows.iter()
+                .filter(|r| r.preferred)
+                .map(|r| r.key.as_str())
+                .collect::<Vec<_>>(),
+            ["second"]
+        );
+        store.remove_resource(id, ty, &rows[1].id).await.unwrap();
+        assert!(store
+            .resources(id, ty)
+            .await
+            .unwrap()
+            .iter()
+            .all(|r| !r.preferred));
+    }
+
+    #[tokio::test]
+    async fn codex_provider_visibility_cannot_grant_delegation() {
+        let (_root, store) = store();
+        let id = crate::plugin::builtin::CODEX_PLAN_ID;
+        store
+            .data
+            .update(
+                id,
+                PLUGIN_SETTINGS_KEY,
+                &serde_json::json!({"enabled_clients":["cursor"]}),
+            )
+            .await
+            .unwrap();
+        assert!(store
+            .plugin_settings(id)
+            .await
+            .unwrap()
+            .enabled_clients
+            .is_empty());
+        store
+            .update_plugin_settings(
+                id,
+                PluginSettingsPatch {
+                    enabled_clients: Some(vec![HarnessClient::Cursor]),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            store.plugin_settings(id).await.unwrap().enabled_clients,
+            [HarnessClient::Cursor]
+        );
+    }
+
+    #[tokio::test]
+    async fn agent_visibility_is_persistent_scoped_and_never_grants_access() {
+        let (_root, store) = store();
+        for kind in crate::plugin::agent::Kind::ALL {
+            let id = kind.id();
+            let model = format!("{}alpha", kind.prefix());
+            let patch = |hidden| PluginSettingsPatch {
+                hidden_cursor_models: Some(hidden),
+                ..Default::default()
+            };
+            assert!(store
+                .update_plugin_settings("dev.example", patch(vec![]))
+                .await
+                .is_err());
+            assert!(store
+                .update_plugin_settings(id, patch(vec!["unscoped".into()]))
+                .await
+                .is_err());
+            store
+                .update_plugin_settings(id, patch(vec![model.clone(), model.clone()]))
+                .await
+                .unwrap();
+            let stored = store.plugin_settings(id).await.unwrap();
+            assert_eq!(stored.hidden_cursor_models, [model]);
+            assert!(!stored.cursor_acp);
+            assert!(stored.enabled_clients.is_empty());
+            let cleared = store
+                .update_plugin_settings(id, patch(Vec::new()))
+                .await
+                .unwrap();
+            assert!(cleared.hidden_cursor_models.is_empty());
+        }
+    }
+
+    #[tokio::test]
+    async fn antigravity_delegation_requires_explicit_cursor_opt_in() {
+        let (_root, store) = store();
+        let id = crate::plugin::builtin::ANTIGRAVITY_ACP_ID;
+        assert!(store
+            .plugin_settings(id)
+            .await
+            .unwrap()
+            .enabled_clients
+            .is_empty());
+        for clients in [vec![HarnessClient::Cursor], vec![]] {
+            store
+                .update_plugin_settings(
+                    id,
+                    PluginSettingsPatch {
+                        enabled_clients: Some(clients.clone()),
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap();
+            assert_eq!(
+                store.plugin_settings(id).await.unwrap().enabled_clients,
+                clients
+            );
+        }
     }
 
     #[tokio::test]

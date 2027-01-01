@@ -7,7 +7,8 @@ import { Button } from "../../../ui/Button";
 import { Card } from "../../../ui/Card";
 import { TextInput } from "../../../ui/FormControls";
 import { Icon } from "../../../ui/Icon";
-import { checkIcon, chevronDownIcon, chevronUpIcon } from "../../../ui/icons";
+import { ModelChip } from "./ModelChip";
+import { chevronDownIcon, chevronUpIcon } from "../../../ui/icons";
 import { SegmentedGroup } from "../../../ui/SegmentedGroup";
 import { ModelTestResult, type ModelTestState } from "../../models/ModelTestResult";
 import styles from "./ModelChipSelector.module.scss";
@@ -191,16 +192,13 @@ export function ModelChipSelector({
                     {group.items.map((model) => {
                       const free = isFreeModel(model);
                       return (
-                        <button
+                        <ModelChip
                           key={model.id}
-                          type="button"
-                          aria-pressed={model.enabled}
+                          selected={model.enabled}
                           disabled={busy || !provider.hasModels}
-                          className={`${styles.chip} ${model.enabled ? styles.chipSelected : ""}`}
                           title={model.description || model.modelId}
                           onClick={() => onToggleModel(model, !model.enabled)}
                         >
-                          {model.enabled && <Icon icon={checkIcon} size="0.95em" />}
                           <span>{model.displayName}</span>
                           {model.imageGeneration && <span className={styles.chipBadge}>{t("图片生成")}</span>}
                           {free && (
@@ -208,7 +206,7 @@ export function ModelChipSelector({
                               {t("免费")}
                             </span>
                           )}
-                        </button>
+                        </ModelChip>
                       );
                     })}
                   </div>

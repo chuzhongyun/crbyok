@@ -181,7 +181,7 @@ Open **API service** in the sidebar, set a separate API key, turn on **Enable ex
 
 ## Download
 
-Desktop beta **`v2.0.9-beta.4`**
+Desktop beta **`v2.0.9-beta.5`**
 
 > **Resuming source code updates**
 >
@@ -191,22 +191,22 @@ Desktop beta **`v2.0.9-beta.4`**
 >
 > We welcome pull requests to improve remote control. If you have ideas for where CR BYOK should go next, please share them in [GitHub Issues](https://github.com/chuzhongyun/crbyok/issues).
 
-[All v2.0.9-beta.4 downloads](https://github.com/chuzhongyun/crbyok/releases/tag/v2.0.9-beta.4) · [SHA256SUMS.txt checksums](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.4/SHA256SUMS.txt)
+[All v2.0.9-beta.5 downloads](https://github.com/chuzhongyun/crbyok/releases/tag/v2.0.9-beta.5) · [SHA256SUMS.txt checksums](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.5/SHA256SUMS.txt)
 
 | Platform | Architecture / Distro | Format | Download |
 | --- | --- | --- | --- |
-| **macOS** | Apple Silicon (ARM64) | Disk Image (`.dmg`) | [crbyok-2.0.9-beta.4-macos-arm64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.4/crbyok-2.0.9-beta.4-macos-arm64.dmg) |
-| **macOS** | Intel (x64) | Disk Image (`.dmg`) | [crbyok-2.0.9-beta.4-macos-amd64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.4/crbyok-2.0.9-beta.4-macos-amd64.dmg) |
-| **Windows** | x64 (Recommended) | Installer (`.exe`) | [CR.BYOK_2.0.9-beta.4_x64-setup.exe](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.4/CR.BYOK_2.0.9-beta.4_x64-setup.exe) |
-| **Windows** | x64 (Portable) | Archive (`.zip`) | [crbyok-2.0.9-beta.4-windows-amd64.zip](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.4/crbyok-2.0.9-beta.4-windows-amd64.zip) |
-| **Linux** | x64 Universal | `.AppImage` | [CR.BYOK_2.0.9-beta.4_amd64.AppImage](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.4/CR.BYOK_2.0.9-beta.4_amd64.AppImage) |
-| **Linux** | Debian / Ubuntu (x64) | `.deb` | [CR.BYOK_2.0.9-beta.4_amd64.deb](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.4/CR.BYOK_2.0.9-beta.4_amd64.deb) |
-| **Linux** | Fedora / RHEL (x64) | `.rpm` | [CR.BYOK-2.0.9-beta.4-1.x86_64.rpm](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.4/CR.BYOK-2.0.9-beta.4-1.x86_64.rpm) |
+| **macOS** | Apple Silicon (ARM64) | Disk Image (`.dmg`) | [crbyok-2.0.9-beta.5-macos-arm64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.5/crbyok-2.0.9-beta.5-macos-arm64.dmg) |
+| **macOS** | Intel (x64) | Disk Image (`.dmg`) | [crbyok-2.0.9-beta.5-macos-amd64.dmg](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.5/crbyok-2.0.9-beta.5-macos-amd64.dmg) |
+| **Windows** | x64 (Recommended) | Installer (`.exe`) | [CR.BYOK_2.0.9-beta.5_x64-setup.exe](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.5/CR.BYOK_2.0.9-beta.5_x64-setup.exe) |
+| **Windows** | x64 (Portable) | Archive (`.zip`) | [crbyok-2.0.9-beta.5-windows-amd64.zip](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.5/crbyok-2.0.9-beta.5-windows-amd64.zip) |
+| **Linux** | x64 Universal | `.AppImage` | [CR.BYOK_2.0.9-beta.5_amd64.AppImage](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.5/CR.BYOK_2.0.9-beta.5_amd64.AppImage) |
+| **Linux** | Debian / Ubuntu (x64) | `.deb` | [CR.BYOK_2.0.9-beta.5_amd64.deb](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.5/CR.BYOK_2.0.9-beta.5_amd64.deb) |
+| **Linux** | Fedora / RHEL (x64) | `.rpm` | [CR.BYOK-2.0.9-beta.5-1.x86_64.rpm](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.5/CR.BYOK-2.0.9-beta.5-1.x86_64.rpm) |
 | **iOS** | iOS 14.0+ (ARM64) | Remote control app (unsigned IPA) | [crbyok-2.0.9-beta.3-ios-arm64-unsigned.ipa](https://github.com/chuzhongyun/crbyok/releases/download/v2.0.9-beta.3/crbyok-2.0.9-beta.3-ios-arm64-unsigned.ipa) |
 
 > **iOS version note** — The remote control app hasn’t changed since `v2.0.9-beta.1`, so we’re still using the IPA published with `v2.0.9-beta.3`. **If you already have the app installed, you don’t need to download or install it again.**
 
-> On macOS, open the `.dmg` and drag `CR BYOK.app` into `Applications` (`.tar.gz` archives are also available on [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/tag/v2.0.9-beta.4)).
+> On macOS, open the `.dmg` and drag `CR BYOK.app` into `Applications` (`.tar.gz` archives are also available on [GitHub Releases](https://github.com/chuzhongyun/crbyok/releases/tag/v2.0.9-beta.5)).
 
 > **First-time iOS installation** — Sign and install the IPA with AltStore, SideStore, or Sideloadly. On the desktop, open **Remote control**, enable **Mobile app**, and scan the pairing QR code with your phone. See the [mobile guide](./apps/mobile/README.md).
 

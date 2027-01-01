@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { CursorHarnessStatus, MoltenRelayState } from "../../../api/generated";
 import { useCursorHarness, useRestartCursor, useSetCursorMoltenRelay } from "../../../api/harness";
 import { CursorRestartDialog } from "./CursorRestartDialog";
@@ -73,6 +73,7 @@ export function CursorMoltenRelayRow({
   status?: CursorHarnessStatus | null;
   disabled?: boolean;
 }) {
+  const switchId = useId();
   const harnessQuery = useCursorHarness();
   const setMoltenRelayRequest = useSetCursorMoltenRelay();
   const restartCursorRequest = useRestartCursor();
@@ -141,7 +142,7 @@ export function CursorMoltenRelayRow({
   return (
     <>
       <div className={className}>
-        <div className={copyClassName}>
+        <label htmlFor={switchId} className={copyClassName}>
           <strong className={harnessStyles.cardActions}>
             <span>{t("Beta Agents Window 远端会话")}</span>
             {needsAttention && (
@@ -154,7 +155,7 @@ export function CursorMoltenRelayRow({
             )}
           </strong>
           <small>{description}</small>
-        </div>
+        </label>
         <span className={styles.control}>
           {unconfiguredNotice && (
             <button
@@ -177,11 +178,12 @@ export function CursorMoltenRelayRow({
             </button>
           )}
           {loaded && (
-            <span className={[styles.stateLabel, badge.className].filter(Boolean).join(" ")}>
-              {badge.label}
-            </span>
+            <label htmlFor={switchId} aria-live="polite" className={[styles.stateLabel, badge.className].filter(Boolean).join(" ")}>
+              {setMoltenRelayRequest.isPending ? t("正在应用…") : badge.label}
+            </label>
           )}
           <Switch
+            id={switchId}
             checked={moltenRelayEnabled}
             disabled={busy || switchUnavailable}
             label={t("Beta Agents Window 远端会话")}

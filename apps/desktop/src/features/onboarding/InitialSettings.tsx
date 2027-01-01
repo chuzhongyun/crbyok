@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { HarnessClient, TabMode } from "../../api/generated";
 import { useCursorHarness, useSetCursorMoltenRelay } from "../../api/harness";
-import { useSetTabSettings, useTabSettings } from "../../api/settings";
+import { PUBLIC_TAB_SERVICE_URL, useSetTabSettings, useTabSettings } from "../../api/settings";
 import { useStorageQuota, useUpdateStorageQuota } from "../../api/storage";
 import { FormField, TextInput } from "../../ui/FormControls";
 import { SIDEBAR_HARNESS_CLIENTS, useHarnessClientList } from "../../shared/harnessClients";
@@ -73,7 +73,7 @@ export function InitialSettings({
     tabMode === "direct"
       ? t("默认推荐直接连接当前账号对应的官方 TAB 服务，稳定可靠，不经第三方中转。")
       : tabMode === "public"
-        ? t("使用内置多节点公益 TAB 服务，自动切换可用节点；若不可用可随时切回直连。")
+        ? t("TAB 请求将发送到 {address}，可随时切回直连。", { address: PUBLIC_TAB_SERVICE_URL })
         : t("填写自行部署的 TAB 服务地址，原接口路径会自动追加到该地址后。");
 
   const confirm = async () => {
@@ -208,7 +208,7 @@ export function InitialSettings({
               {tabMode === "custom" && (
                 <TextInput
                   value={tabAddress}
-                  placeholder="https://cr-tab.cznova.com"
+                  placeholder={PUBLIC_TAB_SERVICE_URL}
                   aria-label={t("TAB 服务地址")}
                   disabled={busy}
                   onChange={(event) => setTabAddress(event.target.value)}

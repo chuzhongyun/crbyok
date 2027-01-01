@@ -347,31 +347,31 @@ export function ReviewSettingsCard() {
                 </div>
               </div>
 
-              <div className={harnessStyles.row}>
-                <div className={harnessStyles.rowLabel}>
+              <label className={harnessStyles.row}>
+                <span className={harnessStyles.rowLabel}>
                   <strong>{t("瞬态失败重试一次")}</strong>
                   <small>{t("仅在网络抖动或输出格式无效且仍有预算时自动重试一次。")}</small>
-                </div>
+                </span>
                 <Switch
                   checked={draft.auto_review_retry_once}
                   label={t("瞬态失败重试一次")}
                   disabled={update.isPending}
                   onChange={(checked) => setDraft({ ...draft, auto_review_retry_once: checked })}
                 />
-              </div>
+              </label>
 
-              <div className={harnessStyles.row}>
-                <div className={harnessStyles.rowLabel}>
+              <label className={harnessStyles.row}>
+                <span className={harnessStyles.rowLabel}>
                   <strong>{t("失败时切换兜底模型")}</strong>
                   <small>{t("官方直连或主分类模型失败时，尝试使用指定兜底模型。")}</small>
-                </div>
+                </span>
                 <Switch
                   checked={draft.auto_review_fallback_enabled}
                   label={t("失败时切换兜底模型")}
                   disabled={update.isPending}
                   onChange={(checked) => setDraft({ ...draft, auto_review_fallback_enabled: checked })}
                 />
-              </div>
+              </label>
 
               {draft.auto_review_fallback_enabled && (
                 <div className={harnessStyles.row}>

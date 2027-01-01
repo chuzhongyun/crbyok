@@ -73,6 +73,7 @@ impl DesktopRuntime {
 struct Lifecycle {
     supervisor: Option<Supervisor>,
     store: Option<Store>,
+    plugins: Option<crbyok_server::plugin::PluginRegistry>,
     /// Kept so an expired WebView session can be re-minted without
     /// restarting the backend.
     control_auth: Option<crbyok_server::control::ControlAuth>,
@@ -93,11 +94,20 @@ const MAIN_WINDOW_PERMISSIONS: &[&str] = &[
     "allow-backend-status",
     "allow-retry-backend",
     "allow-refresh-control-session",
+    "allow-antigravity-accounts",
+    "allow-agent-status",
+    "allow-agent-connect",
+    "allow-agent-action",
     "clipboard-manager:allow-write-text",
     "autostart:default",
     "process:allow-restart",
     "updater:default",
 ];
+
+// On macOS generate_context! embeds a single Info.plist symbol per binary.
+fn app_context() -> tauri::Context<tauri::Wry> {
+    tauri::generate_context!()
+}
 
 fn main_window_capability() -> CapabilityBuilder {
     MAIN_WINDOW_PERMISSIONS.iter().fold(
@@ -558,16 +568,11 @@ async fn prepare_backend(app: &AppHandle) -> std::result::Result<App, String> {
         .await
         .map_err(|error| error.to_string())?
         .merge_router(desktop_api_router(app.clone()));
-    app.state::<DesktopRuntime>()
-        .lifecycle
-        .lock()
-        .expect("lifecycle lock poisoned")
-        .store = Some(server.store());
-    app.state::<DesktopRuntime>()
-        .lifecycle
-        .lock()
-        .expect("lifecycle lock poisoned")
-        .control_auth = Some(server.control_auth_handle());
+    let runtime = app.state::<DesktopRuntime>();
+    let mut lifecycle = runtime.lifecycle.lock().expect("lifecycle lock poisoned");
+    lifecycle.store = Some(server.store());
+    lifecycle.plugins = server.desktop_plugins();
+    lifecycle.control_auth = Some(server.control_auth_handle());
     Ok(server)
 }
 
@@ -592,6 +597,63 @@ fn refresh_control_session(
         .as_ref()
         .map(crbyok_server::control::ControlAuth::mint_session)
         .ok_or_else(|| "the embedded backend is not ready".to_owned())
+}
+
+// Native process I/O is confined to the main WebView. No loopback HTTP bridge.
+fn desktop_plugins(
+    window: &WebviewWindow,
+) -> Result<crbyok_server::plugin::PluginRegistry, String> {
+    if window.label() != MAIN_WINDOW_LABEL {
+        return Err("disabled".into());
+    }
+    window
+        .state::<DesktopRuntime>()
+        .lifecycle
+        .lock()
+        .expect("lifecycle lock poisoned")
+        .plugins
+        .clone()
+        .ok_or_else(|| "closed".into())
+}
+
+#[tauri::command]
+async fn antigravity_accounts(
+    window: WebviewWindow,
+    operation: crbyok_server::plugin::agent::profiles::Operation,
+) -> Result<crbyok_server::plugin::agent::profiles::Accounts, String> {
+    desktop_plugins(&window)?
+        .antigravity_accounts(operation)
+        .await
+}
+
+#[tauri::command]
+async fn agent_status(
+    kind: crbyok_server::plugin::agent::Kind,
+    window: WebviewWindow,
+) -> Result<&'static str, String> {
+    desktop_plugins(&window)?.agent_status(kind).await
+}
+
+#[tauri::command]
+async fn agent_connect(
+    kind: crbyok_server::plugin::agent::Kind,
+    window: WebviewWindow,
+    id: String,
+    events: tauri::ipc::Channel<serde_json::Value>,
+) -> Result<(), String> {
+    desktop_plugins(&window)?
+        .connect_agent(kind, id, move |event| events.send(event).is_ok())
+        .await
+}
+
+#[tauri::command]
+fn agent_action(
+    kind: crbyok_server::plugin::agent::Kind,
+    window: WebviewWindow,
+    id: String,
+    action: crbyok_server::plugin::agent::Action,
+) -> Result<(), String> {
+    desktop_plugins(&window)?.agent_command(kind, &id, action)
 }
 
 pub fn run() -> ExitCode {
@@ -635,6 +697,10 @@ pub fn run() -> ExitCode {
             crate::backend::backend_status,
             retry_backend,
             refresh_control_session,
+            antigravity_accounts,
+            agent_status,
+            agent_connect,
+            agent_action,
             crate::update::check_portable_update,
             crate::update::install_portable_update,
         ])
@@ -665,6 +731,7 @@ pub fn run() -> ExitCode {
                 lifecycle: Mutex::new(Lifecycle {
                     supervisor: Some(Supervisor::new()),
                     store: None,
+                    plugins: None,
                     control_auth: None,
                 }),
                 exiting: AtomicBool::new(false),
@@ -705,7 +772,7 @@ pub fn run() -> ExitCode {
             crate::update::signal_ready_if_requested()?;
             Ok(())
         })
-        .build(tauri::generate_context!());
+        .build(app_context());
     let app = match app {
         Ok(app) => app,
         Err(error) => {
@@ -778,6 +845,32 @@ mod tests {
     use crbyok_server::storage::DockIconMode;
 
     use super::{dock_activation_policy, DockActivationPolicy, MAIN_WINDOW_PERMISSIONS};
+
+    #[test]
+    fn agent_commands_are_only_available_to_the_local_main_window() {
+        use super::{main_window_capability, MAIN_WINDOW_LABEL};
+        use tauri::ipc::Origin;
+
+        let mut context = super::app_context();
+        let acl = context.runtime_authority_mut();
+        acl.add_capability(main_window_capability()).unwrap();
+        let remote = Origin::Remote {
+            url: "http://127.0.0.1:8080/".parse().unwrap(),
+        };
+        for command in [
+            "antigravity_accounts",
+            "agent_status",
+            "agent_connect",
+            "agent_action",
+        ] {
+            let allowed = |label: &str, origin: &Origin| {
+                acl.resolve_access(command, label, label, origin).is_some()
+            };
+            assert!(allowed(MAIN_WINDOW_LABEL, &Origin::Local), "{command}");
+            assert!(!allowed("other", &Origin::Local), "{command}");
+            assert!(!allowed(MAIN_WINDOW_LABEL, &remote), "{command}");
+        }
+    }
 
     #[test]
     fn main_window_capability_grants_no_shell_execution() {

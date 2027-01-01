@@ -573,5 +573,91 @@ async fn both_cursor_config_routes_honor_the_saved_protocol_only_for_proxied_req
             }
         }
     }
+    // One legacy version header must also affect later configuration
+    // requests on the other endpoint, without changing the saved preference.
+    for (endpoint, version) in [
+        (routes::AI_SERVICE_GET_SERVER_CONFIG, Some("3.27.14")),
+        (routes::SERVER_CONFIG_SERVICE_GET_SERVER_CONFIG, None),
+    ] {
+        let mut request = Request::post(endpoint.path).header(
+            cursor::proxy::UPSTREAM_URL_HEADER,
+            format!("https://api2.cursor.sh{}", endpoint.path),
+        );
+        if let Some(version) = version {
+            request = request.header("x-cursor-client-version", version);
+        }
+        let response = app
+            .clone()
+            .oneshot(request.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = to_bytes(response.into_body(), 4096).await.unwrap();
+        assert_eq!(Config::decode(bytes).unwrap().http2_config, 1);
+    }
+    let saved: String = sqlx::query_scalar(
+        "SELECT value_json FROM service_settings WHERE setting_key='cursor_http2_preferred'",
+    )
+    .fetch_one(store.configuration_pool())
+    .await
+    .unwrap();
+    assert_eq!(saved, "true");
+    registry.shutdown().await;
+}
+
+#[tokio::test]
+async fn poll_reads_one_transport_across_slices_and_signals_eof() {
+    let (_dir, store) = fixtures::temp_store().await;
+    let registry = TransportRegistry::new(
+        store.clone(),
+        Arc::new(fake_provider::FakeProvider::default()),
+        PromptCompiler::new(PromptAssets::embedded().unwrap()),
+    );
+    let app = cursor::router(
+        registry.clone(),
+        NetworkClients::new(store),
+        Default::default(),
+    )
+    .unwrap();
+    let id = "poll-test";
+    let handle = registry.get_or_create(id).await.unwrap();
+    let poll = |start| {
+        let app = app.clone();
+        async move {
+            let packet = pb::BidiPollRequest {
+                request_id: Some(pb::BidiRequestId {
+                    request_id: id.into(),
+                }),
+                start_request: start,
+            };
+            let req = Request::post("/agent.v1.AgentService/RunPoll")
+                .header(header::CONTENT_TYPE, "application/connect+proto")
+                .body(Body::from(connect::encode_message(&packet).unwrap()))
+                .unwrap();
+            let res = app.oneshot(req).await.unwrap();
+            assert_eq!(res.status(), StatusCode::OK);
+            let bytes = to_bytes(res.into_body(), 4096).await.unwrap();
+            let frames = connect::decode_frames(&bytes).unwrap();
+            assert_eq!(frames.len(), 2);
+            assert_eq!(frames[1].0, connect::END_STREAM_FLAG);
+            pb::BidiPollResponse::decode(frames[0].1.clone()).unwrap()
+        }
+    };
+    for seqno in 0..2 {
+        let frame = connect::encode_message(&pb::BidiRequestId {
+            request_id: format!("message-{seqno}"),
+        })
+        .unwrap();
+        assert!(handle.emit_frame(frame.clone()));
+        let result = poll((seqno == 0).then_some(true)).await;
+        assert_eq!(result.seqno, seqno);
+        assert_eq!(result.data, hex::encode(&frame[5..]));
+        assert!(!result.eof.unwrap_or(false));
+    }
+    assert!(handle.emit_frame(connect::encode_end_stream()));
+    let last = poll(None).await;
+    assert_eq!(last.seqno, 2);
+    assert_eq!(last.eof, Some(true));
+    assert!(last.data.is_empty());
     registry.shutdown().await;
 }

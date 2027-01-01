@@ -269,6 +269,22 @@ pub(super) async fn update_resource_settings(
     Ok(StatusCode::NO_CONTENT)
 }
 
+pub(super) async fn agent_models(
+    State(service): State<ControlService>,
+    Path(plugin_id): Path<String>,
+) -> ApiResult<Json<api::PluginAgentModels>> {
+    let models = service.plugin_registry().agent_models(&plugin_id).await?;
+    Ok(Json(api::PluginAgentModels {
+        items: models
+            .into_iter()
+            .map(|model| api::PluginAgentModel {
+                id: model.id,
+                name: model.name,
+            })
+            .collect(),
+    }))
+}
+
 pub(super) async fn sync_models(
     State(service): State<ControlService>,
     Path((plugin_id, provider_id)): Path<(String, String)>,
@@ -308,6 +324,8 @@ pub(super) async fn update_settings(
             crate::plugin::PluginSettingsPatch {
                 enabled: body.enabled,
                 enabled_clients: body.enabled_clients,
+                cursor_acp: body.cursor_acp,
+                hidden_cursor_models: body.hidden_cursor_models,
                 custom_name: body.custom_name,
                 login_browser: body.login_browser,
             },

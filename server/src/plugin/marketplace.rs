@@ -1,5 +1,9 @@
-//! Dual-source remote plugin catalog (custom CR BYOK registries + community OpenCode plugins)
+//! Remote plugin catalog (custom registries, OpenCode and GitHub topic discovery)
 //! and verified ZIP / npm tarball installer.
+mod github;
+mod tagged;
+
+use super::magpie::{Listing, Package};
 use std::{
     collections::HashMap,
     fs,
@@ -140,6 +144,8 @@ struct CustomRegistryResponse {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CustomRegistryPlugin {
+    #[serde(flatten)]
+    listing: Listing,
     id: String,
     name: String,
     version: String,
@@ -172,8 +178,8 @@ struct CommunityRegistryResponse {
 struct CommunityRegistryPlugin {
     package: String,
     name: String,
-    #[serde(default)]
-    kind: Option<String>,
+    #[serde(flatten)]
+    listing: Listing,
     #[serde(default)]
     icon: Option<String>,
     #[serde(default)]
@@ -192,6 +198,10 @@ struct LocalizedSummary {
 
 #[derive(Debug, Deserialize)]
 struct NpmLatestMetadata {
+    #[serde(flatten)]
+    package: Package,
+    #[serde(default)]
+    repository: serde_json::Value,
     version: String,
     dist: NpmDist,
 }
@@ -220,7 +230,7 @@ pub async fn fetch_catalog(
         .map(|info| (info.manifest.id.clone(), info.manifest.version.clone()))
         .collect();
 
-    let mut catalog = fetch_catalog_with_client(
+    let registries = fetch_catalog_with_client(
         &client,
         &settings.custom_registry_urls,
         settings
@@ -229,8 +239,14 @@ pub async fn fetch_catalog(
             .filter(|url| !url.trim().is_empty()),
         &installed_map,
         &DEFAULT_NPM_REGISTRIES,
-    )
-    .await?;
+    );
+    let (catalog, (tagged, warning)) = tokio::join!(
+        registries,
+        tagged::fetch(&client, settings.community_enabled)
+    );
+    let mut catalog = catalog?;
+    catalog.errors.extend(warning);
+    tagged::merge(&mut catalog, tagged, &installed_infos);
 
     let existing_ids: std::collections::HashSet<String> =
         catalog.items.iter().map(|item| item.id.clone()).collect();
@@ -311,7 +327,10 @@ async fn fetch_custom_registry(
     let body: CustomRegistryResponse = response.json().await?;
     let mut items = Vec::with_capacity(body.plugins.len());
     for entry in body.plugins {
-        if validate_id(&entry.id, "plugin id").is_err() || entry.download_url.trim().is_empty() {
+        if !entry.listing.provider()
+            || validate_id(&entry.id, "plugin id").is_err()
+            || entry.download_url.trim().is_empty()
+        {
             continue;
         }
         let installed_version = installed_versions.get(&entry.id).cloned();
@@ -367,9 +386,9 @@ async fn fetch_community_registry(
     let mut items = Vec::new();
     let mut cached_dist_index: Option<Option<CommunityDistIndex>> = None;
     for entry in body.plugins {
-        if entry.kind.as_deref() == Some("middleware")
+        if !entry.listing.provider()
             || entry.providers.is_empty()
-            || entry.package.trim().is_empty()
+            || validate_npm_package_name(&entry.package).is_err()
         {
             continue;
         }
@@ -378,6 +397,7 @@ async fn fetch_community_registry(
         // Query npm latest (with dist/index.json fallback) for installed community plugins.
         let latest_version = if installed_version.is_some() {
             match fetch_npm_latest(client, &entry.package, npm_registries).await {
+                Ok(meta) if meta.package.require_provider().is_err() => continue,
                 Ok(meta) => Some(meta.version),
                 Err(_) => {
                     if cached_dist_index.is_none() {
@@ -834,7 +854,7 @@ fn parse_github_spec(raw: &str) -> Option<GithubSpec> {
 }
 
 fn is_safe_github_segment(value: &str) -> bool {
-    !value.is_empty()
+    !matches!(value, "" | "." | "..")
         && value.len() <= 100
         && value
             .bytes()
@@ -1040,6 +1060,11 @@ fn stage_auto_detected_plugin(
     origin_label: Option<String>,
 ) -> Result<StagedPlugin> {
     if let Ok(plugin_root) = locate_manifest_root(search_root, "plugin.json") {
+        if input.source == PluginSourceKind::Community && input.id.is_some() {
+            return Err(Error::Config(
+                "community archive must be an OpenCode provider".into(),
+            ));
+        }
         let manifest: PluginManifest =
             serde_json::from_slice(&fs::read(plugin_root.join("plugin.json"))?)?;
         manifest.validate(&plugin_root)?;
@@ -1083,6 +1108,11 @@ fn stage_auto_detected_plugin(
             icon_url: input.icon_url.clone(),
         };
         let manifest = load_opencode_manifest(&plugin_root, Some(&source_meta))?;
+        if input.id.as_ref().is_some_and(|id| id != &manifest.id) {
+            return Err(Error::Config(
+                "GitHub plugin ID differs from requested ID".into(),
+            ));
+        }
         source_meta.write(&plugin_root)?;
         return Ok(StagedPlugin {
             staging_dir: staging_dir.to_path_buf(),
@@ -1132,6 +1162,19 @@ async fn stage_community_opencode(
             }
         }
     };
+    meta.package.require_provider()?;
+    if let Some(repo) = input
+        .registry_url
+        .as_deref()
+        .and_then(|url| url.strip_prefix("https://github.com/"))
+        .filter(|repo| tagged::valid_repo(repo))
+    {
+        if !github::same_repo(&meta.repository, repo) {
+            return Err(Error::Config(
+                "npm package does not belong to the selected GitHub repository".into(),
+            ));
+        }
+    }
     validate_download_url(&meta.dist.tarball)?;
     let bytes = download_limited(client, &meta.dist.tarball, progress).await?;
     let total_len = bytes.len() as u64;
@@ -1168,6 +1211,11 @@ async fn stage_community_opencode(
                 icon_url: input.icon_url.clone(),
             };
             let manifest = load_opencode_manifest(&plugin_root, Some(&source_meta))?;
+            if input.id.as_ref().is_some_and(|id| id != &manifest.id) {
+                return Err(Error::Config(
+                    "npm plugin ID differs from requested ID".into(),
+                ));
+            }
             source_meta.write(&plugin_root)?;
             Ok(StagedPlugin {
                 staging_dir: staging.clone(),
@@ -1317,6 +1365,8 @@ async fn fetch_community_dist_latest(
         entry.file.trim_start_matches('/')
     );
     Ok(NpmLatestMetadata {
+        package: Package::default(),
+        repository: serde_json::Value::Null,
         version: version.to_owned(),
         dist: NpmDist {
             tarball,
@@ -1357,6 +1407,12 @@ async fn fetch_github_manifest_version(
         return None;
     }
     let body: serde_json::Value = response.json().await.ok()?;
+    if kind == PluginKind::Opencode {
+        serde_json::from_value::<Package>(body.clone())
+            .ok()?
+            .require_provider()
+            .ok()?;
+    }
     body.get("version")
         .and_then(|v| v.as_str())
         .map(str::trim)
@@ -1382,7 +1438,10 @@ async fn check_direct_installed_updates(
         let github_origin = meta
             .registry_url
             .as_deref()
-            .filter(|url| parse_github_spec(url).is_some())
+            .filter(|url| {
+                parse_github_spec(url).is_some()
+                    && (meta.package_name.is_none() || !url.starts_with("https://github.com/"))
+            })
             .map(str::to_owned);
 
         let (latest_version, package_name, download_url, registry_url) =
@@ -1399,6 +1458,7 @@ async fn check_direct_installed_updates(
                 let latest = fetch_npm_latest(client, pkg, npm_registries)
                     .await
                     .ok()
+                    .filter(|m| m.package.require_provider().is_ok())
                     .map(|m| m.version);
                 (
                     latest,
@@ -1468,7 +1528,16 @@ fn verify_npm_integrity(bytes: &[u8], dist: &NpmDist) -> Result<()> {
 }
 
 fn validate_npm_package_name(name: &str) -> Result<()> {
-    let valid = !name.is_empty()
+    let valid = match name.split_once('/') {
+        Some((scope, package)) => {
+            scope.starts_with('@')
+                && scope.len() > 1
+                && !scope[1..].contains('@')
+                && !package.is_empty()
+                && !package.contains(['@', '/'])
+        }
+        None => !name.is_empty() && !name.contains('@'),
+    } && name != "."
         && name.len() <= 214
         && !name.contains("..")
         && !name.contains('\\')
@@ -1842,15 +1911,15 @@ mod tests {
         .unwrap();
 
         assert!(catalog.errors.is_empty());
-        // 3 bundled official plugins + 1 custom + 1 community (middleware filtered out)
-        assert_eq!(catalog.items.len(), 5);
+        // 5 bundled official plugins + 1 custom + 1 community (middleware filtered out)
+        assert_eq!(catalog.items.len(), 7);
         assert_eq!(
             catalog
                 .items
                 .iter()
                 .filter(|item| item.source == PluginSourceKind::Builtin)
                 .count(),
-            3
+            5
         );
         let custom = catalog
             .items

@@ -8,6 +8,21 @@ use crate::{
     Error, Result,
 };
 
+pub(crate) fn selected_model_id(request: &pb::AgentRunRequest) -> Option<&str> {
+    request
+        .requested_model
+        .as_ref()
+        .map(|m| m.model_id.as_str())
+        .filter(|id| !id.is_empty())
+        .or_else(|| {
+            request
+                .model_details
+                .as_ref()
+                .map(|m| m.model_id.as_str())
+                .filter(|id| !id.is_empty())
+        })
+}
+
 pub fn requested_model(request: &pb::AgentRunRequest) -> Result<ModelSpec> {
     let details = request.model_details.as_ref();
     let model = if let Some(requested) = request.requested_model.as_ref() {

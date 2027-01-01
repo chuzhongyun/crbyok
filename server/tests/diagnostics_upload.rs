@@ -83,6 +83,21 @@ async fn only_confirmed_snapshot_leaves_process() {
         service,
         ControlAuth::new(Arc::from("local-only"), "127.0.0.1:3000".parse().unwrap()).unwrap(),
     );
+    let start = json!({"action":"start"});
+    call(
+        &router,
+        "capture",
+        json!({"action":"start","url":"forbidden"}),
+        400,
+    )
+    .await;
+    let capture = call(&router, "capture", start.clone(), 200).await;
+    assert_eq!(capture["state"], "recording");
+    call(&router, "capture", start, 409).await;
+    call(&router, "preview", json!({}), 409).await;
+    let capture = call(&router, "capture", json!({"action":"stop"}), 200).await;
+    assert_eq!(capture["state"], "finished");
+    assert_eq!(capture["findings"], json!(["no_traffic"]));
     call(&router, "preview", json!({"url":"forbidden"}), 400).await;
     call(&router, "preview", json!({"note":"😀".repeat(2001)}), 400).await;
     let p = call(&router, "preview", json!({}), 200).await;
@@ -107,6 +122,9 @@ async fn only_confirmed_snapshot_leaves_process() {
         200,
     )
     .await;
+    assert_eq!(p["capture"], capture);
+    let cleared = call(&router, "capture", json!({"action":"discard"}), 200).await;
+    assert_eq!(cleared["state"], "recent");
     assert!(!p.to_string().contains("private123"));
     assert!(bodies.lock().unwrap().is_empty());
     let payload = json!({"preview_id":p["preview_id"]});
@@ -127,6 +145,17 @@ async fn only_confirmed_snapshot_leaves_process() {
             b[start..start + p["zip_bytes"].as_u64().unwrap() as usize].to_vec()
         };
         assert_eq!(zip(&data[0]), zip(&data[2]));
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip(&data[0]))).unwrap();
+        assert_eq!(archive.len(), 2);
+        let logs = std::io::read_to_string(archive.by_name("logs/redacted.log").unwrap()).unwrap();
+        assert!(logs.contains("Cursor environment "));
+        assert!(logs.contains(&format!(
+            "Cursor findings {}",
+            serde_json::to_string(
+                &serde_json::from_value::<control_api::DiagnosticsCapture>(capture).unwrap()
+            )
+            .unwrap()
+        )));
         assert!(!String::from_utf8_lossy(&data[0]).contains("private123"));
     }
     server.abort();

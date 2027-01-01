@@ -49,7 +49,7 @@ impl Target {
 
     pub fn visible(&self, e: &RouteEntry) -> bool {
         match e {
-            RouteEntry::ExternalApi => true,
+            RouteEntry::ExternalApi => crate::plugin::allowed_for_external_api(&self.id),
             RouteEntry::GrokCli => self.clients.contains(&HarnessClient::Cursor),
             _ => self.clients.iter().any(|c| entry_for(*c) == *e),
         }

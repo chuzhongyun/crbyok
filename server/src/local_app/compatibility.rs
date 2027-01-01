@@ -411,6 +411,16 @@ fn save_disk_cache(
     Ok(())
 }
 
+#[cfg(windows)]
+static LAUNCH_PACKAGE: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+#[cfg(windows)]
+pub(super) fn remember_executable(path: &Path) {
+    // User Setup can be installed outside LOCALAPPDATA. Keep only the path
+    // selected for this process, so an upgrade is read from disk.
+    *LAUNCH_PACKAGE.lock() = path.parent().map(|p| p.join("resources/app/package.json"));
+}
+
 pub fn detect_version() -> Option<String> {
     package_paths()
         .into_iter()
@@ -448,6 +458,28 @@ fn read_version(path: &PathBuf) -> Option<String> {
     (!package.version.is_empty()).then_some(package.version)
 }
 
+pub(super) fn installed_needs_http1() -> bool {
+    needs_http1(detect_version().as_deref())
+}
+
+/// Only the affected legacy clients need the pre-beta.3 SSE configuration.
+/// The advertised support range is independent of transport selection.
+pub(crate) fn needs_http1(version: Option<&str>) -> bool {
+    version
+        .and_then(|v| version_key(v.split_whitespace().next()?))
+        .is_some_and(|v| v < [3, 28, 0])
+}
+
+#[test]
+fn http1_compatibility_is_scoped_to_old_clients() {
+    for v in ["3.27.14", "3.27.14 (user setup)", "3.27.99-beta.1"] {
+        assert!(needs_http1(Some(v)));
+    }
+    for v in [None, Some("unknown"), Some("3.28.0"), Some("3.36.13")] {
+        assert!(!needs_http1(v));
+    }
+}
+
 fn version_key(version: &str) -> Option<[u32; 3]> {
     let mut parts = version.split('.');
     let major = parts.next()?.parse().ok()?;
@@ -477,6 +509,10 @@ fn package_paths() -> Vec<PathBuf> {
             }
         }
         "windows" => {
+            #[cfg(windows)]
+            if let Some(path) = LAUNCH_PACKAGE.lock().clone() {
+                paths.push(path);
+            }
             if let Some(local) = env::var_os("LOCALAPPDATA") {
                 paths
                     .push(PathBuf::from(&local).join("Programs/Cursor/resources/app/package.json"));

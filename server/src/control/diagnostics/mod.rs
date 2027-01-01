@@ -1,5 +1,6 @@
 //! Exports an allowlisted state summary and bounded, aggressively redacted startup log events.
 mod crash_reports;
+mod cursor;
 mod logs;
 mod preview;
 mod redact;
@@ -68,10 +69,9 @@ async fn sources(
 
     #[cfg(windows)]
     if let Some(port) = service.cursor_harness().proxy_port().await {
-        if crate::local_app::observed_proxy_connection(port).await
-            && service.cursor_harness().proxy_port().await == Some(port)
-        {
-            summary.harness.cursor_proxy_connection = Some("observed");
+        let sample = crate::local_app::proxy_sample(port).await;
+        if service.cursor_harness().proxy_port().await == Some(port) {
+            summary.cursor.cursor_proxy_connection = Some(sample);
         }
     }
     summary.mode = Some(service.store().run_mode());
@@ -94,10 +94,19 @@ async fn sources(
 /// This endpoint performs no network probes. Only allowlisted state and sanitized log events enter the ZIP.
 pub async fn download(State(service): State<ControlService>) -> Result<Response> {
     let (summary, redactor, log_directory) = sources(&service).await?;
-    let archive =
-        tokio::task::spawn_blocking(move || build_archive(summary, &log_directory, &redactor, &[]))
-            .await
-            .map_err(|_| Error::Store("diagnostics export task failed".into()))??;
+    let report = service.capture.report();
+    let archive = tokio::task::spawn_blocking(move || {
+        build_archive(
+            summary,
+            &log_directory,
+            &redactor,
+            &[],
+            &report,
+            Destination::Local,
+        )
+    })
+    .await
+    .map_err(|_| Error::Store("diagnostics export task failed".into()))??;
     Ok(Response::builder()
         .header(header::CONTENT_TYPE, "application/zip")
         .header(
@@ -122,6 +131,8 @@ struct DiagnosticsSummary {
     platform: &'static str,
     architecture: &'static str,
     network_probes_run: bool,
+    #[serde(skip)]
+    cursor: cursor::Environment,
     harness: SafeHarnessSummary,
     plugins: SafePluginSummary,
     logs: LogSummary,
@@ -164,8 +175,6 @@ struct SafeHarnessSummary {
     molten_relay_configured: bool,
     molten_relay_state: MoltenRelayState,
     proxy_running: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    cursor_proxy_connection: Option<&'static str>,
 }
 
 #[derive(Default, Serialize)]
@@ -250,6 +259,7 @@ impl DiagnosticsSummary {
             architecture: std::env::consts::ARCH,
             network_probes_run: false,
             // Do not serialize CursorHarnessStatus wholesale: it includes paths and commands.
+            cursor: cursor::Environment::new(&status),
             harness: SafeHarnessSummary {
                 ca: status.ca,
                 cursor_version: status
@@ -265,7 +275,6 @@ impl DiagnosticsSummary {
                 molten_relay_configured: status.molten_relay_configured,
                 molten_relay_state: status.molten_relay_state,
                 proxy_running: status.proxy_url.is_some(),
-                cursor_proxy_connection: (status.platform == "windows").then_some("unknown"),
             },
             plugins: SafePluginSummary {
                 runtime_state: plugin_runtime.state.clone(),
@@ -316,13 +325,38 @@ struct Archive {
     event_count: usize,
 }
 
+#[derive(PartialEq, Eq)]
+enum Destination {
+    Local,
+    Upload,
+}
+
 fn build_archive(
     mut summary: DiagnosticsSummary,
     log_directory: &Path,
     redactor: &SecretRedactor,
     crashes: &[Vec<u8>],
+    report: &crate::cursor::diagnostics::Report,
+    destination: Destination,
 ) -> Result<Archive> {
-    let (logs, log_summary) = collect_logs(log_directory, redactor);
+    let (mut logs, mut log_summary) = collect_logs(log_directory, redactor);
+    if let Some((start, end)) = report.range {
+        logs = logs
+            .lines()
+            .filter(|line| {
+                line.split_once(' ')
+                    .and_then(|(stamp, _)| chrono::DateTime::parse_from_rfc3339(stamp).ok())
+                    .is_some_and(|dt| (start..=end).contains(&dt.timestamp_millis()))
+            })
+            .map(|line| format!("{line}\n"))
+            .collect();
+    }
+    let cursor = &summary.cursor;
+    if destination == Destination::Upload {
+        summary.plugins.plugins.clear();
+        logs = cursor::upload_log(cursor, report, &logs)?;
+    }
+    log_summary.exported_bytes = logs.len();
     let source_log_count = log_summary.files_read;
     summary.logs = log_summary;
     let summary = serde_json::to_vec_pretty(&summary)
@@ -350,6 +384,17 @@ fn build_archive(
     };
     append("summary.json".into(), &summary)?;
     append("logs/redacted.log".into(), logs.as_bytes())?;
+    if destination == Destination::Local {
+        append("cursor.json".into(), &serde_json::to_vec_pretty(cursor)?)?;
+        append(
+            "inference.json".into(),
+            &serde_json::to_vec_pretty(&report.events)?,
+        )?;
+        append(
+            "findings.json".into(),
+            &serde_json::to_vec_pretty(&report.capture)?,
+        )?;
+    }
     for (index, crash) in crashes.iter().enumerate() {
         append(format!("crashes/{:02}.json", index + 1), crash)?;
     }

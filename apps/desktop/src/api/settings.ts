@@ -128,6 +128,8 @@ export function useSetProxySettings() {
   });
 }
 
+export const PUBLIC_TAB_SERVICE_URL = "https://crbyok-tab.cznova.com/";
+
 export function useTabSettings() {
   const scope = useApiScope();
   return useQuery<TabSettings>({

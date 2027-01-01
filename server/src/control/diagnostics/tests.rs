@@ -70,6 +70,7 @@ fn status() -> CursorHarnessStatus {
         auto_update_enabled: true,
         official_models: Default::default(),
         http2_preferred: true,
+        http1_fallback: false,
         last_agent_http_version: None,
         agent_busy: false,
         molten_relay_enabled: false,
@@ -99,7 +100,7 @@ fn no_windows_connection_sample_means_unknown() {
         error: None,
     };
     let summary = DiagnosticsSummary::new("0.1.0", harness, &runtime, &[], &redactor());
-    assert_eq!(summary.harness.cursor_proxy_connection, Some("unknown"));
+    assert_eq!(summary.cursor.cursor_proxy_connection, Some("unknown"));
     assert!(!summary.network_probes_run);
 }
 
@@ -216,6 +217,8 @@ fn zip_only_contains_safe_summary_and_log_events_without_free_form_data() {
         "2026-11-21T10:20:31.123461Z INFO crbyok_server::api: Cursor inference stage stage=completed flow=81234567\n",
         "2026-11-21T10:20:31.123462Z WARN crbyok_server::api: Cursor inference stage stage=bidi_decode error=private-response flow=888\n",
         "2026-11-21T10:20:31.123463Z WARN crbyok_server::api: Cursor inference stage stage=private-response flow=999\n",
+        "2026-11-21T10:20:31.123464Z WARN crbyok_server::cursor::transport: Cursor will use HTTP/1.1 on next negotiation reason=legacy_client url=https://private.invalid\n",
+        "2026-11-21T10:20:31.123465Z INFO crbyok_server::api: Cursor inference proxy rpc=Run http=2 dispatch=direct flow=81234567\n",
         "multiline private payload or private key continuation\n",
         "2026-11-21T10:20:32.123456Z DEBUG crbyok_server::provider: dynamic-private-message payload=private-response\n",
     )).unwrap();
@@ -229,10 +232,38 @@ fn zip_only_contains_safe_summary_and_log_events_without_free_form_data() {
         total_bytes: None,
         error: None,
     };
+    let recorder = crate::cursor::diagnostics::Recorder::default();
+    recorder.stage("private-id", "unlisted_model");
+    recorder.stage("private-id", "official");
+    recorder.stage("private-id", "upstream_unknown_model");
+    let report = recorder.report();
+    let mut summary = DiagnosticsSummary::new("0.1.0", status(), &runtime, &[], &redactor);
+    summary.cursor.cursor_proxy_connection = Some("agent_no_connection_observed");
+    let upload =
+        build_archive(summary, &logs, &redactor, &[], &report, Destination::Upload).unwrap();
+    let mut zip = zip::ZipArchive::new(Cursor::new(upload.zip)).unwrap();
+    let body = std::io::read_to_string(zip.by_name("logs/redacted.log").unwrap()).unwrap();
+    assert!(body.contains("agent_no_connection_observed"));
+    assert!(body.contains("Cursor observation "));
+    assert!(body.contains("upstream_unknown_model"));
+    assert!(!body.contains("private-id"));
+    let uploaded = std::io::read_to_string(zip.by_name("summary.json").unwrap()).unwrap();
+    assert!(!uploaded.contains("cursor_proxy_connection"));
     let summary = DiagnosticsSummary::new("0.1.0", status(), &runtime, &[], &redactor);
-    let archive = build_archive(summary, &logs, &redactor, &[]).unwrap().zip;
+    let archive = build_archive(summary, &logs, &redactor, &[], &report, Destination::Local)
+        .unwrap()
+        .zip;
     let mut zip = zip::ZipArchive::new(Cursor::new(archive)).unwrap();
-    assert_eq!(zip.len(), 2);
+    assert_eq!(zip.len(), 5);
+    for name in ["cursor.json", "inference.json", "findings.json"] {
+        let body = std::io::read_to_string(zip.by_name(name).unwrap()).unwrap();
+        assert!(!body.contains("private-id"));
+        let value: serde_json::Value = serde_json::from_str(&body).unwrap();
+        if name == "inference.json" {
+            assert_eq!(value[2]["flow"], 1);
+            assert_eq!(value[2]["stage"], "upstream_unknown_model");
+        }
+    }
     let mut exported_logs = String::new();
     zip.by_name("logs/redacted.log")
         .unwrap()
@@ -242,6 +273,8 @@ fn zip_only_contains_safe_summary_and_log_events_without_free_form_data() {
     assert!(exported_logs.contains("request failed"));
     assert!(exported_logs.contains("[message omitted]"));
     for expected in [
+        "reason=legacy_client",
+        "rpc=Run http=2 dispatch=direct",
         "mode=proxy",
         "rpc=Run http=2 dispatch=passthrough",
         "stage=byok flow=1",

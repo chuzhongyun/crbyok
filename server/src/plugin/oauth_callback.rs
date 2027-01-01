@@ -18,6 +18,7 @@ const CALLBACK_RESPONSE_TIMEOUT: Duration = Duration::from_secs(120);
 
 pub(super) struct CallbackRequest {
     pub result: std::result::Result<String, String>,
+    pub client_id: Option<String>,
     pub response: oneshot::Sender<CallbackOutcome>,
 }
 
@@ -52,6 +53,7 @@ struct CallbackState {
 #[derive(Deserialize)]
 struct CallbackQuery {
     code: Option<String>,
+    client_id: Option<String>,
     state: Option<String>,
     error: Option<String>,
     error_description: Option<String>,
@@ -124,8 +126,8 @@ async fn handle_callback(
     }
 
     let result = match query.code.filter(|code| !code.trim().is_empty()) {
-        Some(code) => Ok(code),
-        None => Err(query.error_description.or(query.error).unwrap_or_else(|| {
+        Some(code) if query.error.is_none() => Ok(code),
+        _ => Err(query.error_description.or(query.error).unwrap_or_else(|| {
             localized(locale, "授权被取消。", "Authorization was cancelled.").to_owned()
         })),
     };
@@ -142,7 +144,14 @@ async fn handle_callback(
         ));
     };
     let (response, completion) = oneshot::channel();
-    if sender.send(CallbackRequest { result, response }).is_err() {
+    if sender
+        .send(CallbackRequest {
+            result,
+            client_id: query.client_id,
+            response,
+        })
+        .is_err()
+    {
         return Html(render_page(
             &state,
             locale,
@@ -296,6 +305,35 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn error_takes_precedence_over_code() {
+        let mut callback = bind(
+            None,
+            "/auth/callback",
+            "expected".into(),
+            "Plugin".into(),
+            String::new(),
+            serde_json::json!("Account"),
+        )
+        .await
+        .unwrap();
+        let uri = format!(
+            "{}?state=expected&code=ignored&error=access_denied",
+            callback.redirect_uri
+        );
+        let browser = tokio::spawn(reqwest::get(uri));
+        let request = (&mut callback.receiver).await.unwrap();
+        assert_eq!(request.result.unwrap_err(), "access_denied");
+        request
+            .response
+            .send(CallbackOutcome {
+                success: false,
+                message: None,
+            })
+            .unwrap();
+        assert!(browser.await.unwrap().is_ok());
+    }
+
+    #[tokio::test]
     async fn callback_rejects_wrong_state_then_delivers_code() {
         let mut callback = bind(
             None,
@@ -325,7 +363,9 @@ mod tests {
         let redirect_uri = callback.redirect_uri.clone();
         let browser = tokio::spawn(async move {
             client
-                .get(format!("{redirect_uri}?state=expected&code=accepted"))
+                .get(format!(
+                    "{redirect_uri}?state=expected&code=accepted&client_id=issued"
+                ))
                 .send()
                 .await
                 .unwrap()
@@ -335,6 +375,7 @@ mod tests {
         });
         let request = (&mut callback.receiver).await.unwrap();
         assert_eq!(request.result.unwrap(), "accepted");
+        assert_eq!(request.client_id.as_deref(), Some("issued"));
         request
             .response
             .send(CallbackOutcome {

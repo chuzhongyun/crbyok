@@ -34,6 +34,7 @@ const readyStatus: CursorHarnessStatus = {
   auto_update_enabled: false,
   official_models: "show_all",
   http2_preferred: true,
+  http1_fallback: false,
   agent_busy: false,
   proxy_url: "http://127.0.0.1:8787",
   ca_install_command: "sudo security add-trusted-cert -d -r trustRoot -p ssl -k /Library/Keychains/System.keychain '/tmp/ca.crt'",

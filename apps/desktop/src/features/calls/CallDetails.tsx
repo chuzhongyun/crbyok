@@ -7,7 +7,7 @@ import { JsonEditor } from "../../ui/JsonEditor";
 import { SourceBadge } from "../../ui/SourceBadge";
 import { Tabs, type TabItem } from "../../ui/Tabs";
 import { callRouteLabel, callStatusLabel } from "./CallTable";
-import { resolveCallClient } from "./callSource";
+import { agentCallFields, callKindLabel, resolveCallClient } from "./callSource";
 import styles from "./CallDetails.module.scss";
 
 const show = (value: string | number | null | undefined) => value ?? "-";
@@ -88,7 +88,18 @@ export function CallDetails({
   const totalCount = totalChunks ?? chunks.length;
 
   const clientInfo = resolveCallClient(call);
-  const fields: Array<[string, ReactNode]> = [
+  const acp = call.call_id.startsWith("acp:");
+  const agent = acp ? agentCallFields(call) : null;
+  const hasHeaders = !acp || Object.keys(request?.headers ?? {}).length > 0;
+  const fields: Array<[string, ReactNode]> = agent ? [
+    [t("显示名称"), <code>{call.display_name || call.model_id}</code>],
+    [t("客户端"), <SourceBadge label={clientInfo.label} />],
+    ...(sourceLabel ? [[t("来源"), <SourceBadge label={sourceLabel} />] as [string, ReactNode]] : []),
+    [t("状态"), <code>{callStatusLabel(call.status)}</code>],
+    ...[...agent.summary, ...agent.technical].map(
+      ([label, value]): [string, ReactNode] => [label, <code>{value}</code>],
+    ),
+  ] : [
     ...(call.routing
       ? ([
           [t("路由组"), <code>{call.routing.group_name}</code>],
@@ -100,7 +111,7 @@ export function CallDetails({
       : []),
     ["Call ID", <code>{call.call_id}</code>],
     [t("客户端"), <SourceBadge key="client" label={clientInfo.label} />],
-    [t("调用类型"), <code>{call.call_kind === "cursor_official" ? t("Cursor 官方") : "LLM"}</code>],
+    [t("调用类型"), <code>{callKindLabel(call)}</code>],
     [t("路由"), <code>{callRouteLabel(call)}</code>],
     ...(sourceLabel ? [[t("来源"), <SourceBadge key="source" label={sourceLabel} />] as [string, ReactNode]] : []),
     ["Run ID", <code>{call.run_id}</code>],
@@ -210,6 +221,7 @@ export function CallDetails({
     t("路由组"),
     t("实际模型"),
     t("显示名称"),
+    ...(acp ? [t("调用类型"), t("思考强度")] : []),
     t("来源"),
     t("客户端"),
     t("状态"),
@@ -220,6 +232,7 @@ export function CallDetails({
   const summary = fields
     .filter(([key]) => primary.includes(key))
     .sort((a, b) => primary.indexOf(a[0]) - primary.indexOf(b[0]));
+  const technical = fields.filter(([key]) => !primary.includes(key));
   const renderFields = (values: typeof fields) => (
     <dl className={styles.details}>
       {values.map(([label, value]) => (
@@ -232,6 +245,7 @@ export function CallDetails({
                 ? jump(sourcePath, value)
                 : (label === t("实际模型") || label === t("显示名称")) &&
                     call.model_hash &&
+                    !acp &&
                     call.call_kind === "provider_llm"
                   ? jump(destination("/models", { model: call.model_hash }), value)
                   : value}
@@ -252,10 +266,12 @@ export function CallDetails({
             call.routing &&
             jump(groupPage(call.routing.group_id, "advanced", "rate-limit"), t("被限流时"))}
           {call.redaction?.blocked && jump(settingsPage("privacy", "privacy"), t("隐私与脱敏"))}
-          <details className={styles.technical}>
-            <summary>{t("技术详情")}</summary>
-            {renderFields(fields.filter(([key]) => !primary.includes(key)))}
-          </details>
+          {technical.length > 0 && (
+            <details className={styles.technical}>
+              <summary>{t("技术详情")}</summary>
+              {renderFields(technical)}
+            </details>
+          )}
         </section>
       ),
     },
@@ -269,8 +285,12 @@ export function CallDetails({
               <div className={styles.meta}>
                 {t("字节数")}：{request.byte_count}
               </div>
-              <h4>{t("请求头")}</h4>
-              <JsonEditor ariaLabel={t("请求头")} value={formattedHeaders} readOnly />
+              {hasHeaders && (
+                <>
+                  <h4>{t("请求头")}</h4>
+                  <JsonEditor ariaLabel={t("请求头")} value={formattedHeaders} readOnly />
+                </>
+              )}
               <h4>{t("请求体")}</h4>
               <JsonEditor ariaLabel={t("请求体")} value={formattedBody} readOnly detail />
             </>
@@ -392,7 +412,7 @@ export function CallDetails({
     });
   }
 
-  if (trace || (onTabChange && clientInfo.kind === "cursor"))
+  if (trace || (acp ? call.agent_details?.cursor_trace : onTabChange && clientInfo.kind === "cursor"))
     tabs.push({
       value: "cursor-trace",
       label: t("Cursor 追踪"),
@@ -408,18 +428,26 @@ export function CallDetails({
       ),
     });
 
+  const visibleTabs = tabs.filter(({ value }) => {
+    if (!acp) return true;
+    if (value === "request") return request || call.agent_details?.request;
+    if (value === "response") return chunks.length > 0 || call.agent_details?.response;
+    return true;
+  });
+  if (visibleTabs.length === 1) return <div className={styles.root}>{visibleTabs[0].content}</div>;
+
   return (
     <div className={styles.root}>
       <Tabs
         onChange={onTabChange}
         items={
           panelState
-            ? tabs.map((tab) =>
+            ? visibleTabs.map((tab) =>
                 ["request", "response", "cursor-trace"].includes(tab.value)
                   ? { ...tab, content: panelState }
                   : tab,
               )
-            : tabs
+            : visibleTabs
         }
       />
     </div>

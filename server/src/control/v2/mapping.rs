@@ -257,6 +257,7 @@ pub(super) fn call(summary: &CallSummary) -> api::CallSummary {
 
 pub(super) fn call_summary(route: &str, call: &LlmCallSummary) -> api::CallSummary {
     api::CallSummary {
+        agent_details: None,
         call_kind: "provider_llm".into(),
         routing: call.routing.clone(),
         failover: call.failover.clone(),
@@ -540,6 +541,7 @@ pub(super) fn harness_status(
         auto_update_enabled: status.auto_update_enabled,
         official_models: status.official_models,
         http2_preferred: status.http2_preferred,
+        http1_fallback: status.http1_fallback,
         last_agent_http_version: status.last_agent_http_version,
         agent_busy: status.agent_busy,
         molten_relay_enabled: status.molten_relay_enabled,

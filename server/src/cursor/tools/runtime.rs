@@ -16,7 +16,7 @@ use super::edit::EditWrite;
 
 #[derive(Clone, Default)]
 pub struct CursorToolRuntime {
-    pub(super) image_cancel: Arc<parking_lot::Mutex<CancellationToken>>,
+    pub(super) local_cancel: Arc<parking_lot::Mutex<CancellationToken>>,
     next_id: Arc<AtomicU32>,
     execs: Arc<Mutex<HashMap<u32, PendingExec>>>,
     interactions: Arc<Mutex<HashMap<u32, PendingInteraction>>>,
@@ -49,6 +49,7 @@ pub struct ExecContext {
     pub default_subagent_model: String,
     pub subagent_model: Option<SubagentModel>,
     pub allow_subagents: bool,
+    pub agents: Vec<crate::plugin::agent::Delegate>,
     pub subagents_disabled: bool,
     pub terminals_folder: String,
     pub admin_command_denylist: Vec<String>,
@@ -89,7 +90,7 @@ impl ExecContext {
             .get("subagent_type")
             .and_then(serde_json::Value::as_str)
             .unwrap_or("generalPurpose");
-        if self.task_disabled(call) {
+        if self.task_disabled(call) || super::agents::matches(call) {
             return Ok(call.clone());
         }
         let model = match &self.subagent_model {
@@ -126,7 +127,7 @@ pub(crate) struct PendingInteraction {
 impl CursorToolRuntime {
     pub(crate) fn next_run(&self) -> Self {
         Self {
-            image_cancel: Default::default(),
+            local_cancel: Default::default(),
             next_id: self.next_id.clone(),
             execs: Arc::new(Mutex::new(HashMap::new())),
             interactions: Arc::new(Mutex::new(HashMap::new())),
@@ -292,7 +293,7 @@ impl CursorToolRuntime {
     }
 
     pub async fn drain_running(&self) -> Vec<u32> {
-        std::mem::take(&mut *self.image_cancel.lock()).cancel();
+        std::mem::take(&mut *self.local_cancel.lock()).cancel();
         let mut entries = self.execs.lock().await;
         let mut ids = entries.drain().map(|(id, _)| id).collect::<Vec<_>>();
         ids.sort_unstable();
@@ -303,7 +304,7 @@ impl CursorToolRuntime {
     }
 
     pub async fn interrupt_for_run_replacement(&self) -> Vec<u32> {
-        std::mem::take(&mut *self.image_cancel.lock()).cancel();
+        std::mem::take(&mut *self.local_cancel.lock()).cancel();
         let mut execs = self.execs.lock().await;
         let mut abort_ids = execs.keys().copied().collect::<Vec<_>>();
         let mut interrupted_ids = abort_ids.clone();
@@ -322,7 +323,7 @@ impl CursorToolRuntime {
     }
 
     pub async fn interrupt_for_message(&self) -> Vec<u32> {
-        std::mem::take(&mut *self.image_cancel.lock()).cancel();
+        std::mem::take(&mut *self.local_cancel.lock()).cancel();
         let (abort_ids, interrupted_ids) = {
             let mut entries = self.execs.lock().await;
             let mut abort_ids = Vec::new();

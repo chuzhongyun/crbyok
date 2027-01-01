@@ -6,7 +6,7 @@ export const CONTROL_PROTOCOL_VERSION = 2 as const;
 export const DEFAULT_PAGE_SIZE = 50 as const;
 export const MAX_PAGE_SIZE = 200 as const;
 
-export const CONTROL_SCHEMA_HASH = "27eadff0d43d1877e2697ca6e0501e1ffb69a793b784e7ede351d6283f65a64d" as const;
+export const CONTROL_SCHEMA_HASH = "8b9d684132deb8438ffaaf4f77c6018d163c1f89681ad1c24dcb638ce45b4d15" as const;
 
 export type ChangeTopic = "meta" | "models" | "calls" | "settings" | "storage" | "plugins" | "harness" | "remote";
 
@@ -55,6 +55,8 @@ export const CONTROL_OPERATION_TOPICS = {
   harnessCursorSetMoltenRelay: "harness",
   harnessCursorRestart: "harness",
   harnessCursorSwitchAccount: "harness",
+  diagnosticsCaptureGet: "settings",
+  diagnosticsCaptureUpdate: "settings",
   diagnosticsPreview: "settings",
   diagnosticsUpload: "settings",
   diagnosticsCancel: "settings",
@@ -100,6 +102,7 @@ export const CONTROL_OPERATION_TOPICS = {
   pluginsResourceAction: "plugins",
   pluginsDeleteResource: "plugins",
   pluginsUpdateResourceSettings: "plugins",
+  pluginsAgentModels: "plugins",
   pluginsSyncModels: "plugins",
   pluginsSetModelEnabled: "plugins",
   pluginsUpdateSettings: "plugins",
@@ -288,6 +291,12 @@ export interface AdTarget {
   title?: string;
 }
 
+export interface AgentCallDetails {
+  cursor_trace: boolean;
+  request: boolean;
+  response: boolean;
+}
+
 export type AgentReviewBudget = "compact" | "standard" | "deep";
 
 export type AgentReviewMode = "official" | "byok";
@@ -371,6 +380,7 @@ export interface CallResponseQuery {
 }
 
 export interface CallSummary {
+  agent_details?: AgentCallDetails | null;
   cache_read_tokens?: number | null;
   cache_write_tokens?: number | null;
   call_id: string;
@@ -420,6 +430,10 @@ export interface CallSummary {
   ttfr_ms?: number | null;
   ttft_ms?: number | null;
 }
+
+export type CaptureAction = "start" | "stop" | "discard";
+
+export type CaptureState = "recent" | "recording" | "finished";
 
 export interface ClaudeCodeHarnessConfig {
   default_model_id?: string | null;
@@ -608,6 +622,8 @@ export interface CursorErrorSettingsInput {
   localize_enabled?: boolean | null;
 }
 
+export type CursorFinding = "no_traffic" | "catalog_only" | "empty_catalog" | "catalog_failed" | "passthrough" | "unknown_model" | "protocol_error" | "upstream_error" | "local_failure" | "local_completed" | "incomplete" | "http_fallback" | "truncated";
+
 export interface CursorHarnessStatus {
   account_email?: string | null;
   account_mode?: CursorAccountMode;
@@ -623,6 +639,7 @@ export interface CursorHarnessStatus {
   cursor_version?: string | null;
   enabled_models: number;
   has_real_account_backup?: boolean;
+  http1_fallback: boolean;
   http2_preferred: boolean;
   integration: IntegrationState;
   last_agent_http_version?: string | null;
@@ -743,7 +760,24 @@ export interface DiagnosticsCancelResult {
 
 export type DiagnosticsCancelState = "discarded" | "stopping" | "unknown" | "accepted";
 
+export interface DiagnosticsCapture {
+  catalog_responses: number;
+  duration_ms: number;
+  event_count: number;
+  findings: CursorFinding[];
+  inference_requests: number;
+  local_routes: number;
+  model_attempts: number;
+  official_routes: number;
+  state: CaptureState;
+}
+
+export type DiagnosticsCaptureInput = {
+  action: CaptureAction;
+};
+
 export interface DiagnosticsPreview {
+  capture: DiagnosticsCapture;
   destination_host: string;
   event_count: number;
   expires_in_seconds: number;
@@ -1063,6 +1097,15 @@ export interface PluginAddMethod {
   type: string;
 }
 
+export interface PluginAgentModel {
+  id: string;
+  name: string;
+}
+
+export interface PluginAgentModels {
+  items: PluginAgentModel[];
+}
+
 export interface PluginBrowserList {
   items: PluginBrowserOption[];
 }
@@ -1079,10 +1122,12 @@ export type PluginConcurrencyMode = "inherit" | "unlimited" | "custom";
 export interface PluginDescriptor {
   author?: string | null;
   canUninstall: boolean;
+  cursorAcp?: boolean | null;
   customName?: string | null;
   defaultName?: string;
   enabled?: boolean;
   enabledClients?: HarnessClient[];
+  hiddenCursorModels?: string[] | null;
   icon: string;
   id: string;
   kind: PluginKind;
@@ -1352,9 +1397,11 @@ export interface PluginRuntimeStatus {
 }
 
 export interface PluginSettingsRequest {
+  cursorAcp?: boolean | null;
   customName?: string | null;
   enabled?: boolean | null;
   enabledClients?: HarnessClient[] | null;
+  hiddenCursorModels?: string[] | null;
   loginBrowser?: string | null;
 }
 
@@ -2323,6 +2370,8 @@ export function createControlApi(transport: ControlTransport) {
     harnessCursorSetMoltenRelay: (body: SetCursorEnabledRequest, options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("PUT", `/harness/cursor/molten-relay`, { ...options, body }),
     harnessCursorRestart: (body: RestartCursorRequest, options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("POST", `/harness/cursor/restart`, { ...options, body }),
     harnessCursorSwitchAccount: (body: SwitchCursorAccountRequest, options?: ControlRequestOptions) => transport.request<CursorHarnessStatus>("POST", `/harness/cursor/account/switch`, { ...options, body }),
+    diagnosticsCaptureGet: (options?: ControlRequestOptions) => transport.request<DiagnosticsCapture>("GET", `/diagnostics/capture`, options),
+    diagnosticsCaptureUpdate: (body: DiagnosticsCaptureInput, options?: ControlRequestOptions) => transport.request<DiagnosticsCapture>("POST", `/diagnostics/capture`, { ...options, body }),
     diagnosticsPreview: (body: DiagnosticsPreviewInput, options?: ControlRequestOptions) => transport.request<DiagnosticsPreview>("POST", `/diagnostics/preview`, { ...options, body }),
     diagnosticsUpload: (body: DiagnosticsUploadInput, options?: ControlRequestOptions) => transport.request<DiagnosticsUploadResult>("POST", `/diagnostics/upload`, { ...options, body }),
     diagnosticsCancel: (body: DiagnosticsCancelInput, options?: ControlRequestOptions) => transport.request<DiagnosticsCancelResult>("POST", `/diagnostics/cancel`, { ...options, body }),
@@ -2368,6 +2417,7 @@ export function createControlApi(transport: ControlTransport) {
     pluginsResourceAction: (pluginId: string, resourceType: string, resourceId: string, actionId: string, body: PluginResourceActionInput, options?: ControlRequestOptions) => transport.request<PluginResourceActionResult>("POST", `/plugins/${pathParam(pluginId)}/resources/${pathParam(resourceType)}/${pathParam(resourceId)}/actions/${pathParam(actionId)}`, { ...options, body }),
     pluginsDeleteResource: (pluginId: string, resourceType: string, resourceId: string, options?: ControlRequestOptions) => transport.request<void>("DELETE", `/plugins/${pathParam(pluginId)}/resources/${pathParam(resourceType)}/${pathParam(resourceId)}`, options),
     pluginsUpdateResourceSettings: (pluginId: string, resourceType: string, resourceId: string, body: PluginResourceSettingsRequest, options?: ControlRequestOptions) => transport.request<void>("PUT", `/plugins/${pathParam(pluginId)}/resources/${pathParam(resourceType)}/${pathParam(resourceId)}/settings`, { ...options, body }),
+    pluginsAgentModels: (pluginId: string, options?: ControlRequestOptions) => transport.request<PluginAgentModels>("GET", `/plugins/${pathParam(pluginId)}/agent-models`, options),
     pluginsSyncModels: (pluginId: string, providerId: string, options?: ControlRequestOptions) => transport.request<PluginModelSyncResult>("POST", `/plugins/${pathParam(pluginId)}/providers/${pathParam(providerId)}/models/sync`, options),
     pluginsSetModelEnabled: (pluginId: string, providerId: string, body: PluginModelEnabledRequest, options?: ControlRequestOptions) => transport.request<void>("PUT", `/plugins/${pathParam(pluginId)}/providers/${pathParam(providerId)}/models/enabled`, { ...options, body }),
     pluginsUpdateSettings: (pluginId: string, body: PluginSettingsRequest, options?: ControlRequestOptions) => transport.request<void>("PUT", `/plugins/${pathParam(pluginId)}/settings`, { ...options, body }),

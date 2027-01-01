@@ -881,7 +881,11 @@ async fn cursor_call_trace_and_http_version_follow_the_original_request() {
     .into_iter()
     .enumerate()
     {
-        let id = format!("link-{i}");
+        let id = if i == 2 {
+            "acp:cursor:codex:2".to_owned()
+        } else {
+            format!("link-{i}")
+        };
         store
             .start_llm_call(&NewLlmCall {
                 call_id: id.clone(),
@@ -932,7 +936,7 @@ async fn cursor_call_trace_and_http_version_follow_the_original_request() {
     .unwrap();
     for (id, version) in [
         ("link-0", "HTTP/1.1"),
-        ("link-2", "HTTP/1.1"),
+        ("acp:cursor:codex:2", "HTTP/1.1"),
         ("link-3", "HTTP/2"),
         ("link-4", "HTTP/1.1"),
         ("cursor%3Aofficial", "HTTP/2"),
@@ -947,6 +951,42 @@ async fn cursor_call_trace_and_http_version_follow_the_original_request() {
         .await;
         assert_eq!(result.status, StatusCode::OK);
         assert_eq!(result.body["cursor_http_version"], version);
+        if id.starts_with("acp:") {
+            assert_eq!(
+                result.body["agent_details"],
+                json!({"request":false, "response":false, "cursor_trace":true})
+            );
+        } else {
+            assert!(result.body.get("agent_details").is_none());
+        }
+    }
+    let agent = "acp:cursor:codex:2";
+    store
+        .record_llm_request(agent, &json!({}), "{}", true)
+        .await
+        .unwrap();
+    for (request, response) in [(true, false), (true, true), (false, false)] {
+        if response {
+            store
+                .record_llm_chunk(agent, 0, 10, b"text", true)
+                .await
+                .unwrap();
+        } else if !request {
+            store.clear_statistics_storage().await.unwrap();
+        }
+        let result = send(
+            router.clone(),
+            "GET",
+            &format!("/__byok-api__/api/v2/calls/{agent}"),
+            None,
+            json!({}),
+        )
+        .await;
+        assert_eq!(result.body["request_bytes"], 2);
+        assert_eq!(
+            result.body["agent_details"],
+            json!({"request":request, "response":response, "cursor_trace":true})
+        );
     }
     drop(router);
     let config = store.configuration_path().to_owned();

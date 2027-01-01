@@ -23,18 +23,18 @@ export function CursorErrorSettingsCard() {
   return (
     <TitledCard title={t("错误提示")}>
       <div className={styles.cardBody}>
-        <div className={styles.row}>
-          <div className={styles.rowLabel}>
+        <label className={styles.row}>
+          <span className={styles.rowLabel}>
             <strong>{t("本地化 Cursor 错误提示")}</strong>
             <small>{t("保留原始报错，在非英文界面补充排查建议。")}</small>
-          </div>
+          </span>
           <Switch
             label={t("本地化 Cursor 错误提示")}
             checked={localizeEnabled}
             disabled={busy}
             onChange={(checked) => void toggle(checked)}
           />
-        </div>
+        </label>
       </div>
     </TitledCard>
   );

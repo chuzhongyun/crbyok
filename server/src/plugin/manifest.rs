@@ -89,12 +89,12 @@ pub fn community_plugin_id(package_name: &str) -> String {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 struct OpenCodePackageJson {
     name: String,
     version: String,
-    #[serde(default)]
-    main: Option<String>,
+    #[serde(flatten)]
+    package: super::magpie::Package,
     #[serde(default)]
     author: Option<serde_json::Value>,
 }
@@ -107,15 +107,19 @@ pub(super) fn load_opencode_manifest(
 ) -> Result<PluginManifest> {
     let raw = std::fs::read(directory.join("package.json"))?;
     let pkg: OpenCodePackageJson = serde_json::from_slice(&raw)?;
+    pkg.package.require_provider()?;
+    if let Some(expected) = source_meta.and_then(|m| m.package_name.as_deref()) {
+        if expected != pkg.name && !expected.starts_with("github:") && !expected.starts_with("gh:")
+        {
+            return Err(Error::Config(
+                "plugin package name differs from the requested package".into(),
+            ));
+        }
+    }
     let entry_rel = if directory.join("opencode.mjs").is_file() {
         "opencode.mjs".to_owned()
-    } else if let Some(main) = pkg.main.as_deref() {
-        main.trim_start_matches("./").to_owned()
     } else {
-        return Err(Error::Config(format!(
-            "OpenCode plugin '{}' is missing opencode.mjs or main entry",
-            pkg.name
-        )));
+        pkg.package.entry().trim_start_matches("./").to_owned()
     };
     validate_entry_path(directory, &entry_rel)?;
     parse_version(&pkg.version).ok_or_else(|| {
@@ -179,6 +183,12 @@ pub struct PluginPermissions {
 
 impl PluginManifest {
     pub fn validate(&self, directory: &Path) -> Result<()> {
+        // A mixed archive must not evade Magpie classification by adding plugin.json.
+        let package = directory.join("package.json");
+        if package.is_file() {
+            serde_json::from_slice::<super::magpie::Package>(&std::fs::read(package)?)?
+                .require_provider()?;
+        }
         if self.api_version != PLUGIN_API_VERSION {
             return Err(Error::Config(format!(
                 "plugin '{}' uses unsupported API version {}",
@@ -193,7 +203,17 @@ impl PluginManifest {
             parse_version(minimum)
                 .ok_or_else(|| Error::Config(format!("invalid plugin minAppVersion: {minimum}")))?;
         }
-        validate_entry_path(directory, &self.entry)?;
+        if self.id == super::builtin::ANTIGRAVITY_ACP_ID {
+            // This native entry is metadata. Downloads use only the host's embedded copy.
+            if self.entry != "cli.json" || !directory.join("cli.json").symlink_metadata()?.is_file()
+            {
+                return Err(Error::Config(
+                    "Invalid bundled Antigravity CLI manifest".into(),
+                ));
+            }
+        } else {
+            validate_entry_path(directory, &self.entry)?;
+        }
         validate_asset_path(directory, &self.icon)?;
         let mut hosts = HashSet::new();
         for host in &self.permissions.network {

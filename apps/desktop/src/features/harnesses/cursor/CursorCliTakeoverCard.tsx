@@ -117,8 +117,8 @@ export function CursorCliTakeoverCard({ cursorProxyReady }: { cursorProxyReady: 
   return (
     <TitledCard title={t("命令行工具接管")}>
       <div className={styles.cardBody}>
-        <div className={styles.row} data-focus="cursor-cli">
-          <div className={styles.rowLabel}>
+        <label className={styles.row} data-focus="cursor-cli">
+          <span className={styles.rowLabel}>
             <strong>
               Cursor CLI (cursor-agent)
               {cursorCli && (
@@ -135,8 +135,8 @@ export function CursorCliTakeoverCard({ cursorProxyReady }: { cursorProxyReady: 
                 ? t("已写入 shell 包装函数，开启上方 Cursor 接管后将自动同步本地代理与 CA 环境变量。")
                 : t("通过可逆 shell 包装函数在执行 cursor-agent 时按需注入本地代理与 CA，不改动二进制、不污染全局终端环境。")}
             </small>
-          </div>
-          <div className={styles.rowValue}>
+          </span>
+          <span className={styles.rowValue}>
             {cursorCliBadge && <span className={cursorCliBadge.className}>{cursorCliBadge.label}</span>}
             <Switch
               label={t("Cursor CLI（cursor-agent）接管")}
@@ -144,11 +144,11 @@ export function CursorCliTakeoverCard({ cursorProxyReady }: { cursorProxyReady: 
               disabled={!cursorCli || setCursorCliEnabled.isPending}
               onChange={(enabled) => void toggleCursorCli(enabled)}
             />
-          </div>
-        </div>
+          </span>
+        </label>
 
-        <div className={styles.row} data-focus="grok-cli">
-          <div className={styles.rowLabel}>
+        <label className={styles.row} data-focus="grok-cli">
+          <span className={styles.rowLabel}>
             <strong>
               Grok CLI (grok)
               {grokCli && (
@@ -167,8 +167,8 @@ export function CursorCliTakeoverCard({ cursorProxyReady }: { cursorProxyReady: 
                   })
                 : t("通过可逆标记块向 ~/.grok/config.toml 注入自定义 [model.*] 路由，直连 CR BYOK 本地网关，不影响原有配置。")}
             </small>
-          </div>
-          <div className={styles.rowValue}>
+          </span>
+          <span className={styles.rowValue}>
             {grokCliBadge && <span className={grokCliBadge.className}>{grokCliBadge.label}</span>}
             <Switch
               label={t("Grok CLI（grok）接管")}
@@ -176,8 +176,8 @@ export function CursorCliTakeoverCard({ cursorProxyReady }: { cursorProxyReady: 
               disabled={!grokCli || setGrokCliEnabled.isPending}
               onChange={(enabled) => void toggleGrokCli(enabled)}
             />
-          </div>
-        </div>
+          </span>
+        </label>
 
         {detailItems.length > 0 && (
           <details className={styles.modelDetails}>

@@ -5,6 +5,7 @@
 //! modules: `generation` builds the next Run, `run_task` owns the compile →
 //! engine → output lifecycle, `background` tracks completion wake-ups that must
 //! survive turn boundaries, and `session` terminates the Connect stream.
+mod acp;
 mod background;
 mod generation;
 mod run_task;
@@ -689,7 +690,7 @@ impl ConversationRuntime {
                                             request.action = Some(conversation_action);
                                             // Local controls must return the existing roots verbatim.
                                             // Ordinary runtime messages load history from the store.
-                                            if crate::cursor::goal::control_request(&request).is_none() {
+                                            if acp::selection(&request).is_none() && crate::cursor::goal::control_request(&request).is_none() {
                                                 request.conversation_state = request.conversation_state.take()
                                                     .and_then(|state| state.goal_state)
                                                     .map(|goal| pb::ConversationStateStructure {
@@ -726,6 +727,7 @@ impl ConversationRuntime {
                                             wakes.cancel_pending();
                                             registry.cancel_transport_subagents(handle.request_id());
                                             if let Some(generation) = current.as_ref() {
+                                                generation.acp_cancel.cancel();
                                                 if let Some(run) = generation.run.lock().clone() {
                                                     run.cancel();
                                                 }
@@ -759,6 +761,13 @@ impl ConversationRuntime {
                                             let Some(generation) = current.as_ref() else {
                                                 continue;
                                             };
+                                            if acp::selection(&generation.request).is_some() {
+                                                let _ = handle.emit(&events::context_injection_rejected(
+                                                    action.injection_id,
+                                                    "Antigravity ACP 请等待当前回复结束后再发送。".into(),
+                                                ));
+                                                continue;
+                                            }
                                             if generation
                                                 .runtime_actions
                                                 .send(compile::RuntimeAction::Inject(action))

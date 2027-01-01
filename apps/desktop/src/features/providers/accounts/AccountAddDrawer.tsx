@@ -11,6 +11,8 @@ import {
   submitPluginForm,
   useRefreshPlugin,
 } from "../../../api/plugins";
+import { useAccountDisplayMode } from "../../../app/preferences";
+import { maskAccountDisplay } from "../../../ui/accountMask";
 import { useI18n } from "../../../i18n/store";
 import { Button } from "../../../ui/Button";
 import { Card } from "../../../ui/Card";
@@ -53,6 +55,7 @@ export function AccountAddDrawer({
               key={method.id}
               pluginId={pluginId}
               loginBrowser={loginBrowser}
+              registrations={pluginId === "dev.crbyok.codex-plan" ? resource.resources : undefined}
               resourceType={resource.type}
               method={method}
               onConfigured={onClose}
@@ -270,16 +273,19 @@ function CredentialImportCard({
 function OAuthMethodCard({
   pluginId,
   loginBrowser,
+  registrations,
   resourceType,
   method,
   onConfigured,
 }: {
   pluginId: string;
   loginBrowser?: string | null;
+  registrations?: PluginResourceDescriptor["resources"];
   resourceType: string;
   method: PluginAddMethod;
   onConfigured: () => void;
 }) {
+  const displayMode = useAccountDisplayMode();
   const { locale } = useI18n();
   const refreshPlugin = useRefreshPlugin();
   const message = useMessage();
@@ -330,11 +336,11 @@ function OAuthMethodCard({
           await refreshPlugin(pluginId, { includeCatalog: true });
           if (result.modelSyncError) {
             setStatus("error");
-            setError(t("账号已保存，但同步模型失败：{error}", { error: result.modelSyncError }));
+            setError(registrations ? result.modelSyncError : t("账号已保存，但同步模型失败：{error}", { error: result.modelSyncError }));
             return;
           }
           setStatus("success");
-          message(t("账号已保存，模型目录已同步。"));
+          message(registrations ? t("ChatGPT 授权已保存。") : t("账号已保存，模型目录已同步。"));
           onConfigured();
           return;
         }
@@ -392,11 +398,11 @@ function OAuthMethodCard({
         await refreshPlugin(pluginId, { includeCatalog: true });
         if (result.modelSyncError) {
           setStatus("code");
-          setError(t("账号已保存，但同步模型失败：{error}", { error: result.modelSyncError }));
+          setError(registrations ? result.modelSyncError : t("账号已保存，但同步模型失败：{error}", { error: result.modelSyncError }));
           return;
         }
         setStatus("success");
-        message(t("账号已保存，模型目录已同步。"));
+        message(registrations ? t("ChatGPT 授权已保存。") : t("账号已保存，模型目录已同步。"));
         onConfigured();
         return;
       }
@@ -416,7 +422,24 @@ function OAuthMethodCard({
   const busyInputs = status === "starting" || status === "polling" || status === "submitting";
   return (
     <Card className={styles.methodCard}>
-      <strong>{pluginText(method.displayName, locale)}</strong>
+      {!registrations && <strong>{pluginText(method.displayName, locale)}</strong>}
+      {registrations && registrations.length > 0 && (
+        <FormField label={t("ChatGPT 授权账号")}>
+          <Select
+            ariaLabel={t("ChatGPT 授权账号")}
+            value={values.resourceId ?? ""}
+            disabled={busyInputs}
+            options={[
+              { value: "", label: t("授权新账号或工作区") },
+              ...registrations.map((record) => ({
+                value: record.id,
+                label: maskAccountDisplay(record.displayName, displayMode),
+              })),
+            ]}
+            onChange={(resourceId) => setValues({ resourceId })}
+          />
+        </FormField>
+      )}
       {method.description && <span>{pluginText(method.description, locale)}</span>}
       {fields.map((field) => {
         const label = pluginText(field.label, locale) || field.key;
@@ -517,7 +540,7 @@ function OAuthMethodCard({
                 ? hasBrowserUrl
                   ? t("等待网页端确认授权中…")
                   : t("正在验证登录态…")
-                : t("开始登录")}
+                : registrations ? pluginText(method.displayName, locale) : t("开始登录")}
           </Button>
         )}
         {begun && status === "polling" && hasBrowserUrl && (

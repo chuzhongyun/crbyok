@@ -5,6 +5,7 @@ import type { RunMode, RunModeSettings } from "../../api/generated";
 import { downloadDiagnostics } from "../../api/diagnostics";
 import { hasNativeAppLifecycle } from "../../app/native/appLifecycle";
 import { desktopPlatform } from "../../app/native/platform";
+import { CursorCapture, useCursorCapture } from "./CursorCapture";
 import { DiagnosticsUploadModal } from "./DiagnosticsUploadModal";
 import { Button } from "../../ui/Button";
 import { Select } from "../../ui/Select";
@@ -20,6 +21,8 @@ function runModeLabel(mode: RunMode) {
 }
 
 export function RuntimeModeCard() {
+  const capture = useCursorCapture();
+  const blockReport = capture.pending || capture.value?.state === "recording";
   const [uploadOpen, setUploadOpen] = useState(false);
   const [mode, setMode] = useState<RunModeSettings | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -103,10 +106,11 @@ export function RuntimeModeCard() {
           </div>
         </div>
 
+        <CursorCapture capture={capture} disabled={busyAction !== null || uploadOpen} />
         <div className={styles.row}>
           <div className={styles.copy}>
             <strong>{t("诊断日志")}</strong>
-            <small>{t("本地导出已筛选的启动日志和运行状态。只有确认上传后才会发送。")}</small>
+            <small>{t("诊断包包含脱敏日志、运行状态和 Cursor 诊断结果。只有确认上传后才会发送。")}</small>
           </div>
           <div className={styles.actions}>
             {hasNativeAppLifecycle() && <Button size="small" onClick={() => {
@@ -115,10 +119,10 @@ export function RuntimeModeCard() {
             }}>
               {desktopPlatform() === "macos" ? t("在访达中显示") : desktopPlatform() === "windows" ? t("在资源管理器中显示") : t("打开日志目录")}
             </Button>}
-            <Button size="small" disabled={busyAction !== null} onClick={() => void exportDiagnostics()}>
+            <Button size="small" disabled={busyAction !== null || blockReport} onClick={() => void exportDiagnostics()}>
               {busyAction === "diagnostics" ? t("正在导出…") : t("导出诊断包")}
             </Button>
-            <Button size="small" variant="primary" disabled={busyAction !== null} onClick={() => setUploadOpen(true)}>
+            <Button size="small" variant="primary" disabled={busyAction !== null || blockReport} onClick={() => setUploadOpen(true)}>
               {t("上传…")}
             </Button>
           </div>

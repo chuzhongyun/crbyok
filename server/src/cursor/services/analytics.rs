@@ -243,6 +243,14 @@ fn set_gate(config: &mut Value, name: &str, value: bool) -> Result<()> {
     // The client reads gates through different paths on different releases: one
     // resolves the name first, the other looks the hashed key up directly.
     // Writing both forms keeps either lookup working.
+    // A cached Molten gate can still use the decimal key after a change
+    // to the bootstrap's hash scheme. Don't leave a competing true value.
+    if name == LOCAL_LOOP_GATE {
+        let legacy = djb2(name);
+        if gate_key != legacy && gates.contains_key(&legacy) {
+            gates.insert(legacy.clone(), gate(&legacy, value));
+        }
+    }
     gates.insert(gate_key.clone(), gate(&gate_key, value));
     if gate_key != name {
         gates.insert(name.to_string(), gate(name, value));
@@ -500,8 +508,10 @@ mod tests {
             };
             let key = statsig_key(&config, LOCAL_LOOP_GATE);
             config["feature_gates"][&key] = json!({ "name": key, "value": true });
+            config["feature_gates"]["1967931573"] = json!({ "value": true });
 
             apply_overrides(&mut config).unwrap();
+            assert_eq!(config["feature_gates"]["1967931573"]["value"], false);
 
             assert_eq!(
                 config["feature_gates"][&key]["value"], false,

@@ -53,18 +53,20 @@ pub(crate) fn stream_model(
                     .find_resource(&entry, resource_type)
                     .ok()
                     .and_then(|resource| resource.default_max_concurrency);
-                if let Some(g)=&grant{
+                let (record, guard) = if let Some(g) = &grant {
                     // Group reservations are held by the outer attempt until the stream drops.
-                    let record=registry.state().resources(&plugin_id,resource_type).await?.into_iter()
-                        .find(|r|Some(&r.id)==g.resource_id.as_ref() && r.state.is_ready(crate::storage::now_ms()))
-                        .ok_or_else(||Error::Config("Reserved plugin account unavailable".into()))?;
-                    Some((resource_type.clone(),record,None))
-                }else{
+                    let record = registry.state().resources(&plugin_id,resource_type).await?.into_iter()
+                        .find(|r| Some(&r.id) == g.resource_id.as_ref() && r.state.is_ready(crate::storage::now_ms()))
+                        .ok_or_else(|| Error::Config("Reserved plugin account unavailable".into()))?;
+                    (record, None)
+                } else {
                     let (record, guard) = scheduler::acquire_slot(
                         registry.state(),registry.slots(),&plugin_id,resource_type,default_concurrency,&cancellation,
                     ).await?;
-                    Some((resource_type.clone(), record, Some(guard)))
-                }
+                    (record, Some(guard))
+                };
+                let record = registry.prepare_resource(&entry, resource_type, record).await?;
+                Some((resource_type.clone(), record, guard))
             }
             None => None,
         };

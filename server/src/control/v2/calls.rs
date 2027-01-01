@@ -146,10 +146,24 @@ pub(super) async fn trace(
 
 async fn call_summary(service: &ControlService, call_id: &str) -> ApiResult<CallSummary> {
     if let Some(call) = service.store().llm_call(call_id).await? {
-        return Ok(mapping::call_summary(
+        let mut summary = mapping::call_summary(
             service::call_route(&call.run_id, &call.provider_type),
             &call,
-        ));
+        );
+        if call_id.starts_with("acp:") {
+            let store = service.store();
+            let (request, response) = store.llm_call_payloads_present(call_id).await?;
+            let cursor_trace = store
+                .cursor_trace_for_run(&call.run_id, &call.conversation_id)
+                .await?
+                .is_some();
+            summary.agent_details = Some(control_api::AgentCallDetails {
+                request,
+                response,
+                cursor_trace,
+            });
+        }
+        return Ok(summary);
     }
     let trace = official_trace(service.store(), call_id).await?;
     Ok(mapping::call(&service::official_call(trace)))

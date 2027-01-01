@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { controlApi } from "../../../api/client";
+import { controlApi, openExternalUrl } from "../../../api/client";
 import type {
   PluginImportFile,
   PluginResourceAction,
@@ -84,7 +84,7 @@ export function AccountPoolSection({
   // 仅对 state=ready 且（无指标或超过 5 分钟 TTL）的账号，以最多 3 并发静默刷新，
   // 全部 settled 后仅失效当前 pluginId 缓存。
   useEffect(() => {
-    if (!resource.canRefresh) return;
+    if (pluginId === "dev.crbyok.codex-plan" || !resource.canRefresh) return;
     const now = Date.now();
     const targets = resource.resources.filter((item) => {
       if (item.state.status !== "ready") return false;
@@ -205,6 +205,7 @@ export function AccountPoolSection({
             : null;
           return (
             <AccountCard
+              manual={pluginId === "dev.crbyok.codex-plan"}
               key={item.id}
               item={item}
               locale={locale}
@@ -274,7 +275,11 @@ export function AccountPoolSection({
               />
             </>
           )}
-          {resource.resources.length > 0 && (
+          {pluginId === "dev.crbyok.codex-plan" ? (
+            <Button size="small" onClick={() => void openExternalUrl("https://chatgpt.com/settings/usage").catch((cause) => message(cause instanceof Error ? cause.message : String(cause)))}>
+              {t("查看 ChatGPT 用量")}
+            </Button>
+          ) : resource.resources.length > 0 && (
             <Button size="small" disabled={exporting} onClick={() => void handleExport()}>
               {exporting ? t("正在导出…") : t("导出账号")}
             </Button>

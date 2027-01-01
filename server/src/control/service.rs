@@ -42,6 +42,7 @@ use crate::{
 #[derive(Clone)]
 pub struct ControlService {
     pub(crate) startup: Option<super::Startup>,
+    pub(crate) capture: crate::cursor::diagnostics::Recorder,
     pub(super) diagnostics: super::diagnostics::Snapshots,
     store: Store,
     cursor_harness: CursorHarness,
@@ -149,6 +150,7 @@ impl ControlService {
         );
         Ok(Self {
             startup: None,
+            capture: Default::default(),
             diagnostics: Default::default(),
             cursor_harness,
             client_harnesses: ClientHarnessManager::new(

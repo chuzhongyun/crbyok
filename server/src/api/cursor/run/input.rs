@@ -99,7 +99,13 @@ impl Input {
         while self.pending.len() < 16 {
             let frame = self
                 .read()
-                .await?
+                .await
+                .inspect_err(|error| {
+                    if matches!(error, Error::Decode(_) | Error::Protocol(_)) {
+                        registry.diagnostics.stage(&self.id, "run_decode");
+                        registry.request_http1("run_decode");
+                    }
+                })?
                 .ok_or_else(|| Error::Protocol("Run ended before model selection".into()))?;
             bytes += frame.raw.len();
             if bytes > LIMIT {
@@ -151,10 +157,14 @@ impl Input {
 }
 
 async fn local(registry: &TransportRegistry, req: &bidi::DecodedAppend) -> Result<bool> {
-    let id = req
-        .model_id()
-        .ok_or_else(|| Error::Protocol("missing Run model".into()))?;
-    if bidi::local_model(registry, id).await? {
+    let id = req.model_id().ok_or_else(|| {
+        registry.diagnostics.stage(&req.request_id, "missing_model");
+        Error::Protocol("missing Run model".into())
+    })?;
+    if bidi::local_model(registry, id)
+        .await
+        .inspect_err(|_| registry.diagnostics.stage(&req.request_id, "lookup_failed"))?
+    {
         return Ok(true);
     }
     if let Some(Kind::RunRequest(run)) = &req.message.message {
@@ -168,12 +178,16 @@ async fn local(registry: &TransportRegistry, req: &bidi::DecodedAppend) -> Resul
                 .as_ref()
                 .is_some_and(|m| !m.model_id.is_empty() && m.model_id != id)
         {
+            registry
+                .diagnostics
+                .stage(&req.request_id, "ambiguous_model");
             return Err(Error::Protocol(
                 "ambiguous Run model credentials or identity".into(),
             ));
         }
     }
     if !registry.official_model(id) {
+        registry.diagnostics.stage(&req.request_id, "unknown_model");
         return Err(Error::Protocol(
             "unknown Run model, refresh Cursor model catalog".into(),
         ));

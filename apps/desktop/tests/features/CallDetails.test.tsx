@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { CallSummary, Model, PluginDescriptor } from "../../src/api/generated";
 import { CallDetails } from "../../src/features/calls/CallDetails";
-import { resolveCallSource } from "../../src/features/calls/callSource";
+import { callKindLabel, resolveCallClient, resolveCallSource } from "../../src/features/calls/callSource";
 
 function makeCall(overrides: Partial<CallSummary> = {}): CallSummary {
   return {
@@ -110,6 +110,69 @@ describe("resolveCallSource", () => {
 });
 
 describe("CallDetails", () => {
+  it.each(["acp:cursor:codex:1", "acp:cursor:antigravity:2", "acp:panel:codex:3", "acp:delegate:antigravity:4"])(
+    "shows only recorded fields for %s even when byte counters survive cleanup",
+    (call_id) => {
+      const call = makeCall({
+        call_id, detailed: true, route: "plugin", provider_type: "plugin",
+        agent_details: { request: false, response: false, cursor_trace: false },
+        http_status: null, ttfb_ms: null, ttfr_ms: null, ttft_ms: null,
+        reasoning_effort: null, total_tokens: null, output_tokens: 0, finish_reason: " ",
+      });
+      render(<CallDetails call={call} request={null} chunks={[]} trace={null} onTabChange={() => {}} />);
+      expect(screen.queryByRole("tablist")).toBeNull();
+      expect(screen.getByText("成功")).toBeVisible();
+      fireEvent.click(screen.getByText("技术详情"));
+      for (const label of [
+        "思考强度", "Total Token", "Finish Reason", "Fast", "TTFB", "HTTP Status", "Cursor HTTP 版本",
+        "最终请求地址", "工具数", "上游调用序号", "详细记录", "Error Kind", "未记录", "-",
+      ]) expect(screen.queryByText(label)).toBeNull();
+      expect(screen.getByText("Output Token").nextElementSibling).toHaveTextContent("0");
+      expect(screen.getByText(call_id)).toBeVisible();
+    },
+  );
+
+  it("offers only available agent payloads before lazy loading and keeps failures visible", () => {
+    const call = makeCall({ call_id: "acp:cursor:codex:1", status: "failed", error_message: "Agent failed" });
+    const details = (agent_details: CallSummary["agent_details"]) => (
+      <CallDetails call={{ ...call, agent_details }} request={null} chunks={[]} trace={null} onTabChange={() => {}} />
+    );
+    const { rerender } = render(details({ request: true, response: false, cursor_trace: false }));
+    const tabs = () => screen.getAllByRole("tab").map((el) => el.textContent);
+    expect(tabs()).toEqual(["调用信息", "请求"]);
+    fireEvent.click(screen.getByText("技术详情"));
+    expect(screen.getByText("Agent failed")).toBeVisible();
+    rerender(details({ request: false, response: true, cursor_trace: true }));
+    expect(tabs()).toEqual(["调用信息", "响应流", "Cursor 追踪"]);
+    rerender(<CallDetails call={makeCall()} request={null} chunks={[]} trace={null} onTabChange={() => {}} />);
+    expect(tabs()).toEqual(["调用信息", "请求", "响应流", "Cursor 追踪"]);
+  });
+
+  it("labels Codex App Server separately for standalone chat, Cursor and subagents", () => {
+    const call = makeCall({ call_id: "acp:panel:codex:1", route: "plugin", provider_type: "plugin" });
+    expect(resolveCallClient(call).label).toBe("CR BYOK · Codex");
+    expect(callKindLabel(call)).toBe("App Server");
+    expect(callKindLabel({ ...call, call_id: "acp:delegate:codex:2" })).toBe("App Server · Task");
+    expect(resolveCallClient({ ...call, call_id: "acp:cursor:codex:3" }).kind).toBe("cursor");
+  });
+
+  it("shows ACP effort and distinguishes panel prompts from Cursor turns and Task calls", () => {
+    const call = makeCall({
+      call_id: "acp:panel:1", route: "plugin", provider_type: "plugin",
+      model_hash: "acp:antigravity:neon", display_name: "Antigravity · Neon",
+      provider_url: "plugin://dev.crbyok.antigravity-acp/panel", reasoning_effort: "xhigh",
+    });
+    const delegate = { ...call, call_id: "acp:delegate:2" };
+    expect(resolveCallClient(delegate).kind).toBe("cursor");
+    expect(callKindLabel(delegate)).toBe("ACP · Task");
+    expect(resolveCallClient({ ...call, call_id: "acp:cursor:3" }).kind).toBe("cursor");
+    render(<CallDetails call={call} request={null} chunks={[]} trace={null} />);
+    expect(screen.getByText("CR BYOK · ACP")).toBeVisible();
+    expect(screen.getByText("ACP")).toBeVisible();
+    expect(screen.getByText("xhigh")).toBeVisible();
+    expect(screen.getByText("Antigravity · Neon").closest("a")).toBeNull();
+  });
+
   it("separates actual calls from skipped candidates and hides irrelevant account ordinals", () => {
     const call = makeCall({
       routing: {

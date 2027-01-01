@@ -25,14 +25,14 @@ fn other_method(method: RouteMethod) -> Method {
 
 #[test]
 fn route_contract_has_expected_counts_and_methods() {
-    assert_eq!(ALWAYS_LOCAL_ROUTES.len(), 34);
+    assert_eq!(ALWAYS_LOCAL_ROUTES.len(), 35);
     assert_eq!(TAB_ROUTES.len(), 16);
     assert_eq!(
         ALWAYS_LOCAL_ROUTES
             .iter()
             .filter(|route| route.method == RouteMethod::Post)
             .count(),
-        32
+        33
     );
     assert_eq!(
         ALWAYS_LOCAL_ROUTES

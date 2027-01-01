@@ -1,4 +1,7 @@
 //! Reversibly applies Cursor's flat JSONC settings, with a durable write-ahead journal.
+#[cfg(any(windows, test))]
+pub(super) mod local_loop;
+
 use std::{
     collections::BTreeMap,
     fs::{self, OpenOptions},
@@ -14,9 +17,11 @@ use serde_json::Value;
 use crate::{config, Error, Result};
 
 const LEGACY_KERBEROS_SPN_KEY: &str = "http.proxyKerberosServicePrincipal";
-const KEYS: [&str; 6] = [
+const SSE_DISABLED: &str = "cursor.general.disableHttp1SSE";
+const KEYS: [&str; 7] = [
     "http.proxy",
     LEGACY_KERBEROS_SPN_KEY,
+    SSE_DISABLED,
     "http.proxySupport",
     "cursor.general.disableHttp2",
     "http.experimental.systemCertificatesV2",
@@ -64,6 +69,9 @@ fn managed_values(proxy_url: &str, native: bool) -> BTreeMap<String, Value> {
     ]);
     if native {
         values.remove(APPLIED_KEYS[2]);
+    } else {
+        // disableHttp2 alone can select long polling when SSE was disabled.
+        values.insert(SSE_DISABLED.into(), Value::Bool(false));
     }
     values
 }
@@ -341,7 +349,7 @@ fn apply_settings(files: &SettingsFiles, proxy_url: &str, native: bool) -> Resul
                 .snapshots()
                 .find(|snapshot| {
                     snapshot.values.iter().all(|(key, value)| {
-                        (native && key == APPLIED_KEYS[2])
+                        (native && (key == APPLIED_KEYS[2] || key == SSE_DISABLED))
                             || property_value(&object, key).as_ref() == Some(value)
                     })
                 })
@@ -462,6 +470,8 @@ fn apply_settings(files: &SettingsFiles, proxy_url: &str, native: bool) -> Resul
 /// Otherwise, restores only flat properties still holding an applied value.
 /// A failed restore leaves the journal available for a later recovery attempt.
 pub fn clear_proxy_settings() -> Result<()> {
+    #[cfg(windows)]
+    local_loop::configure(false);
     clear_proxy_settings_in(&SettingsFiles::managed()?)
 }
 
@@ -771,13 +781,19 @@ mod tests {
         for original in [
             r#"{}"#,
             r#"{"cursor.general.disableHttp2":false}"#,
+            r#"{"cursor.general.disableHttp1SSE":true}"#,
             r#"{"cursor.general.disableHttp2":true}"#,
         ] {
             let settings = TempSettings::new();
             settings.write(original);
             apply_settings(&settings.files, PROXY, false).unwrap();
+            assert_eq!(settings.value()[SSE_DISABLED], false);
             apply_settings(&settings.files, PROXY, true).unwrap();
             let expected: Value = serde_json::from_str(original).unwrap();
+            assert_eq!(
+                settings.value().get(SSE_DISABLED),
+                expected.get(SSE_DISABLED)
+            );
             assert_eq!(
                 settings.value().get(APPLIED_KEYS[2]),
                 expected.get(APPLIED_KEYS[2])

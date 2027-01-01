@@ -247,6 +247,10 @@ pub(crate) fn router(startup: Option<startup::Startup>) -> Router<ControlService
             post(plugins::resource_action),
         )
         .route(
+            "/plugins/{plugin_id}/agent-models",
+            get(plugins::agent_models),
+        )
+        .route(
             "/plugins/{plugin_id}/providers/{provider_id}/models/sync",
             post(plugins::sync_models),
         )

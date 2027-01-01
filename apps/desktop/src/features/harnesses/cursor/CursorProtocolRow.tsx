@@ -24,14 +24,16 @@ export function CursorProtocolRow({ status, disabled }: {
   };
 
   return (
-    <div className={styles.row}>
-      <div className={styles.rowLabel}>
+    <label className={styles.row}>
+      <span className={styles.rowLabel}>
         <strong>{t("Cursor 通信协议")}</strong>
         <small>
           {t("适用于普通 IDE 和 Agents Window 中的 Agent。")}{" "}
           {status?.agent_busy
             ? t("Agent 任务进行中，请等待任务结束后再切换。")
-            : t("开启后优先使用 HTTP/2，若 Cursor 已禁用则保留其设置。关闭后使用 HTTP/1.1。")}
+            : status?.http1_fallback
+              ? t("已保留 HTTP/2 偏好。下次连接将使用 HTTP/1.1，重启 Cursor 后新建对话即可验证。")
+              : t("优先使用 HTTP/2，遇到旧版 Cursor 或协议不兼容时自动回退到 HTTP/1.1。关闭后固定使用 HTTP/1.1。")}
         </small>
         {status?.proxy_url && (
           <small aria-live="polite">
@@ -40,8 +42,8 @@ export function CursorProtocolRow({ status, disabled }: {
               : t("等待 Agent 请求以确认实际协议")}
           </small>
         )}
-      </div>
-      <div className={styles.rowValue}>
+      </span>
+      <span className={styles.rowValue}>
         <span>{preferred ? t("HTTP/2 优先") : "HTTP/1.1"}</span>
         <Switch
           label={t("优先使用 HTTP/2")}
@@ -49,7 +51,7 @@ export function CursorProtocolRow({ status, disabled }: {
           disabled={!status || disabled || status.agent_busy || update.isPending}
           onChange={(enabled) => void change(enabled)}
         />
-      </div>
-    </div>
+      </span>
+    </label>
   );
 }

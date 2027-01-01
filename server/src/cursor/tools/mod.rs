@@ -6,6 +6,7 @@ use std::{
 
 use tokio::sync::Mutex;
 
+pub(crate) mod agents;
 pub mod codec;
 pub(crate) mod compat;
 pub(crate) mod edit;

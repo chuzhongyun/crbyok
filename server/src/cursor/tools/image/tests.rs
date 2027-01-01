@@ -429,6 +429,7 @@ async fn agent_without_inline_context_recovers_image_tool_from_cursor() {
         commands,
         Arc::new(OutputHub::default()),
         CursorTraceRecorder::detached(),
+        Default::default(),
     );
     let mut output = handle.subscribe();
     let blobs = BlobSynchronizer::new("grass".into(), store.clone(), handle.clone());

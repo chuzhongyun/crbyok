@@ -1352,7 +1352,7 @@ dependencies = [
 
 [[package]]
 name = "crbyok-desktop"
-version = "2.0.9-beta.4"
+version = "2.0.9-beta.5"
 dependencies = [
  "axum",
  "crbyok-server",

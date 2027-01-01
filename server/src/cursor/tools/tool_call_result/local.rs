@@ -21,29 +21,41 @@ pub(crate) fn local(call: &ToolCall, message_index: usize) -> Result<ToolComplet
 }
 
 pub(crate) fn subagents_disabled(call: &ToolCall) -> Result<ToolCompletion> {
+    task(call, now_ms(), Err(SUBAGENTS_DISABLED_REMINDER.into()))
+}
+
+pub(crate) fn task(
+    call: &ToolCall,
+    started: u64,
+    outcome: std::result::Result<String, String>,
+) -> Result<ToolCompletion> {
+    use pb::task_result::Result as Outcome;
     let mut rendered = interaction::render_tool_call(call, false)?;
     let Some(pb::tool_call::Tool::TaskToolCall(tool)) = rendered.tool.as_mut() else {
         return Err(Error::Protocol("Task has no Cursor representation".into()));
     };
+    let (result, content, failed) = match outcome {
+        Ok(text) => (
+            Outcome::Success(pb::TaskSuccess {
+                result_suffix: Some(text.clone()),
+                duration_ms: Some(now_ms().saturating_sub(started)),
+                ..Default::default()
+            }),
+            text,
+            false,
+        ),
+        Err(error) => (
+            Outcome::Error(pb::TaskError {
+                error: error.clone(),
+            }),
+            error,
+            true,
+        ),
+    };
     tool.result = Some(pb::TaskResult {
-        result: Some(pb::task_result::Result::Error(pb::TaskError {
-            error: SUBAGENTS_DISABLED_REMINDER.into(),
-        })),
+        result: Some(result),
     });
-    let tool = rendered
-        .tool
-        .ok_or_else(|| Error::Protocol("Task has no Cursor representation".into()))?;
-    Ok(ToolCompletion::new(
-        call,
-        now_ms(),
-        ToolResult {
-            call_id: call.call_id.clone(),
-            content: SUBAGENTS_DISABLED_REMINDER.into(),
-            is_error: true,
-            image: None,
-        },
-        tool,
-    ))
+    ToolCompletion::from_rendered(call, started, content, failed, rendered)
 }
 
 fn update_goal(call: &ToolCall) -> Result<ToolCompletion> {

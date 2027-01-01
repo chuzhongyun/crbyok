@@ -1,3 +1,4 @@
+import { agentSummary, isAgent } from "./agents/plugin";
 import { Button } from "../../ui/Button";
 import type { PluginDescriptor } from "../../api/generated";
 import type { Provider } from "../../api/providers";
@@ -100,11 +101,12 @@ export function ProviderList({
           <Card className={styles.providerTableCard}>
             {filteredPlugins.map((plugin) => {
               const summary = summarizePlugin(plugin);
+              const agent = isAgent(plugin);
               const pluginEnabled = plugin.enabled ?? true;
               const statusClass =
                 plugin.loadError || !pluginEnabled
                   ? styles.statusDotDisabled
-                  : summary.configured
+                  : agent || summary.configured
                     ? styles.statusDotReady
                     : styles.statusDotWarn;
               return (
@@ -127,18 +129,22 @@ export function ProviderList({
                   <div className={styles.providerRowMain}>
                     <div className={styles.providerRowName}>{plugin.name}</div>
                     <div className={styles.providerRowMeta}>
-                      <span>{t("{accounts} 个账号", { accounts: summary.accounts })}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        {t("已启用 {enabled} / {total} 模型", {
-                          enabled: summary.enabledModels,
-                          total: summary.totalModels,
-                        })}
-                      </span>
+                      {agent ? agentSummary(plugin) : (
+                        <>
+                          <span>{t("{accounts} 个账号", { accounts: summary.accounts })}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>
+                            {t("已启用 {enabled} / {total} 模型", {
+                              enabled: summary.enabledModels,
+                              total: summary.totalModels,
+                            })}
+                          </span>
+                        </>
+                      )}
                     </div>
                   </div>
                   <div className={styles.providerRowRight}>
-                    <ClientBadges clients={plugin.enabledClients} />
+                    {!agent && <ClientBadges clients={plugin.enabledClients} />}
 
                     <span className={styles.providerRowStatus}>
                       <span className={`${styles.statusDot} ${statusClass}`} aria-hidden="true" />
@@ -147,7 +153,7 @@ export function ProviderList({
                           ? t("加载失败")
                           : !pluginEnabled
                             ? t("已停用")
-                            : summary.configured
+                            : agent || summary.configured
                               ? t("已就绪")
                               : t("待配置")}
                       </span>

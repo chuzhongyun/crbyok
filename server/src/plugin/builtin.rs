@@ -66,6 +66,29 @@ const CODEX_AUTH: &[(&str, &str)] = &[
     ),
 ];
 
+pub(super) const CODEX_PLAN_ID: &str = "dev.crbyok.codex-plan";
+
+pub(super) const CODEX_RELEASES: &str = include_str!("../../plugins/build-in/codex-plan/cli.json");
+pub(super) const CODEX_PLAN: &[(&str, &str)] = &[
+    (
+        "plugin.json",
+        include_str!("../../plugins/build-in/codex-plan/plugin.json"),
+    ),
+    (
+        "main.ts",
+        include_str!("../../plugins/build-in/codex-plan/main.ts"),
+    ),
+    (
+        "oauth.ts",
+        include_str!("../../plugins/build-in/codex-plan/oauth.ts"),
+    ),
+    ("cli.json", CODEX_RELEASES),
+    (
+        "assets/codex.svg",
+        include_str!("../../plugins/build-in/codex-plan/assets/codex.svg"),
+    ),
+];
+
 const GROK_AUTH: &[(&str, &str)] = &[
     (
         "plugin.json",
@@ -115,6 +138,22 @@ const GROK_AUTH: &[(&str, &str)] = &[
             env!("CARGO_MANIFEST_DIR"),
             "/plugins/build-in/grok-auth/assets/grok.svg"
         )),
+    ),
+];
+
+pub(super) const ANTIGRAVITY_ACP_ID: &str = "dev.crbyok.antigravity-acp";
+pub(super) const AGY_RELEASES: &str =
+    include_str!("../../plugins/build-in/antigravity-acp/cli.json");
+
+const ANTIGRAVITY_ACP: &[(&str, &str)] = &[
+    (
+        "plugin.json",
+        include_str!("../../plugins/build-in/antigravity-acp/plugin.json"),
+    ),
+    ("cli.json", AGY_RELEASES),
+    (
+        "assets/antigravity.svg",
+        include_str!("../../plugins/build-in/antigravity-acp/assets/antigravity.svg"),
     ),
 ];
 
@@ -189,6 +228,13 @@ const BUILTIN_REGISTRY_URL: &str = "builtin://cr-byok";
 
 const PLUGINS: &[BuiltinBundle] = &[
     BuiltinBundle {
+        dir_name: "codex-plan",
+        providers: &[],
+        summary_zh: "使用 ChatGPT 登录，由官方 Codex App Server 独立处理对话和委派任务。",
+        summary_en: "Sign in with ChatGPT to run conversations and delegated tasks through the official Codex App Server.",
+        files: CODEX_PLAN,
+    },
+    BuiltinBundle {
         dir_name: "codex-auth",
         providers: &["codex"],
         summary_zh: "随包附带的 Codex OAuth 原生插件：通过 ChatGPT / OpenAI 订阅登录并同步可用模型。",
@@ -201,6 +247,13 @@ const PLUGINS: &[BuiltinBundle] = &[
         summary_zh: "随包附带的 Grok OAuth 原生插件：通过 xAI 账号登录并同步 Grok 模型目录。",
         summary_en: "Bundled Grok OAuth native plugin: sign in with your xAI account and sync the Grok model catalog.",
         files: GROK_AUTH,
+    },
+    BuiltinBundle {
+        dir_name: "antigravity-acp",
+        providers: &[],
+        summary_zh: "通过 Google 登录官方 Antigravity CLI。支持桌面会话，也可启用 Cursor 子 Agent 委派独立任务，不分发模型。",
+        summary_en: "Use Google sign-in with the official Antigravity CLI for desktop chat and optional Cursor subagent tasks. No model routing.",
+        files: ANTIGRAVITY_ACP,
     },
     BuiltinBundle {
         dir_name: "antigravity-auth",
@@ -220,6 +273,10 @@ pub(super) fn catalog_items(installed_versions: &HashMap<String, String>) -> Vec
             let installed_version = installed_versions.get(&manifest.id).cloned();
             let status = match installed_version.as_deref() {
                 None => RemotePluginInstallStatus::NotInstalled,
+                // trusted_codex requires the exact bundled manifest, even after a version reset.
+                Some(current) if manifest.id == CODEX_PLAN_ID && current != manifest.version => {
+                    RemotePluginInstallStatus::UpdateAvailable
+                }
                 Some(current) if version_greater(&manifest.version, current) => {
                     RemotePluginInstallStatus::UpdateAvailable
                 }
@@ -369,10 +426,34 @@ mod tests {
     }
 
     #[test]
+    fn codex_can_be_realigned_to_the_bundled_version() {
+        let catalog = catalog_items(&HashMap::from([
+            (CODEX_PLAN_ID.to_owned(), "0.2.0".to_owned()),
+            (ANTIGRAVITY_ACP_ID.to_owned(), "0.1.0".to_owned()),
+        ]));
+        let item = |id: &str| catalog.iter().find(|item| item.id == id).unwrap();
+        let codex = item(CODEX_PLAN_ID);
+        let antigravity = item(ANTIGRAVITY_ACP_ID);
+        assert_eq!(codex.version.as_deref(), Some("0.1.0"));
+        assert_eq!(antigravity.version, codex.version);
+        assert_eq!(codex.status, RemotePluginInstallStatus::UpdateAvailable);
+        assert_eq!(antigravity.status, RemotePluginInstallStatus::UpToDate);
+    }
+
+    #[test]
     fn install_one_writes_bundled_plugin_and_catalog_reflects_status() {
         let root = tempfile::tempdir().unwrap();
         let before = catalog_items(&HashMap::new());
-        assert_eq!(before.len(), 3);
+        assert_eq!(before.len(), 5);
+        let plan = install_one(root.path(), CODEX_PLAN_ID).unwrap();
+        let dir = root.path().join("codex-plan");
+        assert_eq!(plan.plugin_id, CODEX_PLAN_ID);
+        let manifest = embedded_manifest(CODEX_PLAN).unwrap();
+        manifest.validate(&dir).unwrap();
+        assert_eq!(manifest.permissions.network, ["auth.openai.com"]);
+        for (path, contents) in CODEX_PLAN {
+            assert_eq!(std::fs::read_to_string(dir.join(path)).unwrap(), *contents);
+        }
         assert!(before
             .iter()
             .all(|item| item.source == PluginSourceKind::Builtin

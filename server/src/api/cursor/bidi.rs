@@ -26,18 +26,7 @@ impl DecodedAppend {
         else {
             return None;
         };
-        request
-            .requested_model
-            .as_ref()
-            .map(|model| model.model_id.as_str())
-            .filter(|model| !model.is_empty())
-            .or_else(|| {
-                request
-                    .model_details
-                    .as_ref()
-                    .map(|model| model.model_id.as_str())
-                    .filter(|model| !model.is_empty())
-            })
+        crate::cursor::compile::selected_model_id(request)
     }
 
     pub fn conversation_id(&self) -> Option<&str> {
@@ -258,7 +247,8 @@ pub(super) async fn deliver(
 }
 
 pub(super) async fn local_model(registry: &TransportRegistry, model_id: &str) -> Result<bool> {
-    Ok(model_id.starts_with(crate::provider::routing::PREFIX)
+    Ok(crate::plugin::agent::Kind::selection(model_id).is_some()
+        || model_id.starts_with(crate::provider::routing::PREFIX)
         || model_id.starts_with(crate::plugin::ADAPTER_ID_PREFIX)
         || registry.store().model(model_id).await?.is_some())
 }

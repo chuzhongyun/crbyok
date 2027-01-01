@@ -32,6 +32,7 @@ impl Store {
                 WHEN call_id GLOB 'harness:codex:*' THEN 'codex'
                 WHEN call_id GLOB 'harness:claude-code:*' THEN 'claude_code'
                 WHEN call_id GLOB 'harness:claude-desktop:*' THEN 'claude_desktop'
+                WHEN call_id GLOB 'acp:panel:*' THEN 'acp_panel'
                 WHEN call_id GLOB 'external-api:*' THEN 'external_api'
                 WHEN call_id GLOB 'model-test-*' THEN 'model_test'
                 ELSE 'cursor' END AS client, 0 AS official, route_request_id

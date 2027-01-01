@@ -657,6 +657,7 @@ mod tests {
             tx,
             Arc::new(OutputHub::default()),
             CursorTraceRecorder::detached(),
+            Default::default(),
         );
         (handle, rx)
     }
